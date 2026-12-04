@@ -28,6 +28,7 @@ import { chatList, importChat, exportChat } from '../play-chats.js';
 import { quickReplyRow, quickReplyEditor, slashAutocomplete } from '../play-composer.js';
 import { micButton } from '../voice.js';
 import { createPlaySound } from '../play-sound.js';
+import { sceneMotion } from '../scene-motion.js';
 import { quietAll, readAloud, setSpeakingFor } from '../play-portrait.js';
 import {
   INPUT_MODES, nextMode, placeholderFor, modeForSuggestion, playerTurns, sceneBannerAsset, ambienceFor
@@ -561,6 +562,7 @@ export async function mount(el, app, params = {}) {
   disposers.push(() => banner.destroy());
   const bannerWrap = h('div.play-banner', { hidden: true }, banner.el);
   let bannerId = null;
+  let bannerMotion = () => {};
   disposers.push(effect(() => {
     listRev.get();
     activeId.get();
@@ -571,8 +573,11 @@ export async function mount(el, app, params = {}) {
       bannerId = id;
       const loc = s && s.locationId ? getEntry(project, s.locationId) : null;
       banner.set({ assetId: id, hint: loc ? `${loc.name} ${loc.summary || ''}` : '' });
+      bannerMotion(); // "Animate scenes": the scene's clip loops over the banner too
+      bannerMotion = sceneMotion(app, project, id, bannerWrap);
     }
   }));
+  disposers.push(() => bannerMotion());
 
   const outfitsButton = (s) => (s.castIds.length ? IconButton({
     icon: 'layers', title: 'What they wear in this scene (pictures paint them in it)', size: 'sm', class: 'play-cast-outfits',

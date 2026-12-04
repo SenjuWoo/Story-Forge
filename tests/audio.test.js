@@ -186,6 +186,40 @@ test('GPU queue: a failing job does not block the next; one queue per context', 
   assert.notEqual(gpuQueue({}), gpuQueue(ctx));
 });
 
+test('GPU queue wiring: a local picture and a theme on one app context never overlap', async () => {
+  const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  let busy = 0;
+  let peak = 0;
+  const order = [];
+  const comfy = fakeComfy();
+  const fetchImpl = async (url, opts = {}) => {
+    if (url.includes('/sdapi/v1/txt2img')) {
+      busy++; peak = Math.max(peak, busy); order.push('picture');
+      await new Promise((r) => setTimeout(r, 40));
+      busy--;
+      return json({ images: [PNG_B64], info: JSON.stringify({ seed: 1 }) });
+    }
+    if (url.endsWith('/prompt')) { busy++; peak = Math.max(peak, busy); order.push('music'); }
+    const res = await comfy(url, opts);
+    if (url.includes('/view?')) { await new Promise((r) => setTimeout(r, 40)); busy--; }
+    return res;
+  };
+  const ctx = {
+    settings: { roles: { image: { providerId: 'a1111', model: '' } }, imageProviders: { a1111: { model: 'dream.safetensors', profileId: 'sdxl-tags' } }, sound: { comfyUrl: 'http://127.0.0.1:8188' } },
+    fetchImpl
+  };
+  const { generateImage } = await import('../app/js/core/images.js');
+  const server = await (await import('../app/js/core/audio-gen.js')).findMusicServer(ctx);
+  const [pic, music, pic2] = await Promise.all([
+    generateImage(ctx, { prompt: 'castle', width: 512, height: 512, seed: 3 }),
+    generateMusic(ctx, { tags: 'lute', seconds: 10, seed: 1, server }),
+    generateImage(ctx, { prompt: 'tower', width: 512, height: 512, seed: 4 })
+  ]);
+  assert.ok(pic.dataUrl && pic2.dataUrl && music.dataUrl);
+  assert.equal(peak, 1, 'one GPU job at a time');
+  assert.deepEqual([...order].sort(), ['music', 'picture', 'picture'], 'all three ran (order: whoever reached the queue first)');
+});
+
 // ---------- settings ----------
 
 test('sound settings: all off by default, clamped, unknown keys kept; app settings carry them', () => {

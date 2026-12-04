@@ -142,7 +142,30 @@ Defects these runs found, all fixed:
 | Starter face marks were off on six characters (one eye blinking, a mouth off the face) | Re-measured on zoomed overlays |
 | The built-in face finder was wrong on five of seven painted faces | Its confidence bar was raised; the starters ship with marks, and "Mark the face" takes three clicks |
 
+## Generated sound on a local GPU (Unreleased)
+
+Engine functions run from Node against the launcher started on port 0 (its PID recorded and only
+that process stopped afterwards), on an RTX 4080 SUPER. `docs/AUDIO.md`.
+
+| What | Result |
+|---|---|
+| `GET /api/sound` | AssetForge 0.11.2 found and ready (the `audio-sfx` provider available), ComfyUI 0.45.0 servers listed; 3-10 s, the AssetForge probe being most of it. |
+| Scene music, 10 s, through the launcher proxy | `findMusicServer` picked the all-in-one turbo checkpoint and `SaveAudioAdvanced` (0.1 s); `generateMusic` returned a 10.0 s MP3, 48 kHz stereo, 328,980 bytes, in 8.4 s with the model loading. |
+| Scene music, 30 s | 30.0 s MP3, 928,788 bytes, in 9.2 s with the model loading (ComfyUI: "Prompt executed in 8.57 seconds"). |
+| Sound effect, 2 s, 1 take, through `POST /api/sound/sfx` | A 2.0 s Vorbis file, 44.1 kHz mono, 24,815 bytes, in 83.8 s (the first run, model loading included). The log held one line with the job id and PID and no prompt. |
+
+Found on the way:
+
+| Seen | Fix |
+|---|---|
+| A ComfyUI that SwarmUI started and left running after SwarmUI closed failed every sampler (the ACE-Step encoder, `KSampler`, `SwarmKSampler`) with `OSError: [Errno 22]`: its console is gone, so the progress bar cannot be written | The music runs above used the same install started as its own ComfyUI with its output in a log file. The app now explains this error and what to do (start SwarmUI again, start ComfyUI from a terminal, or set another address) |
+| A key reader took "banana" for B major | Only a mode may follow the root |
+
 ## Not run for real
+
+- Generated sound: the Play flow in a browser with a model writing cues, Stable Audio Open (no
+  checkpoint installed), Animate scenes (no video model installed), and a warm sound effect after
+  the first. Covered by tests against stand-in servers and by the self-test.
 
 - 0.3.0: the face pass (SwarmUI fetches its face finder on first use, and nothing was downloaded
   for this run; Automatic1111 with ADetailer was not installed), picture to video (no video model

@@ -5,6 +5,21 @@ import { STARTERS } from '../../data/index.js';
 import { projectFromStarter } from '../../core/forge.js';
 import { newSession, newMsg, msgText, entriesOfType } from '../../core/schema.js';
 import { sessionHistory } from '../../core/prompt.js';
+import { sfxKey, rememberCue } from '../../core/audio-gen.js';
+import { normSound } from '../../core/sound-settings.js';
+import { linkAsset } from '../../core/images.js';
+
+/** A short silent WAV as a data URL (a stand-in for a made sound effect). */
+function silentWav(samples = 800) {
+  const b = new DataView(new ArrayBuffer(44 + samples * 2));
+  const put = (o, s) => { for (let i = 0; i < s.length; i++) b.setUint8(o + i, s.charCodeAt(i)); };
+  put(0, 'RIFF'); b.setUint32(4, 36 + samples * 2, true); put(8, 'WAVE'); put(12, 'fmt ');
+  b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true);
+  b.setUint32(28, 16000, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); put(36, 'data'); b.setUint32(40, samples * 2, true);
+  let bin = '';
+  for (const x of new Uint8Array(b.buffer)) bin += String.fromCharCode(x);
+  return `data:audio/wav;base64,${btoa(bin)}`;
+}
 
 let pid = null;
 const project = (app) => app.project.get();
@@ -297,6 +312,54 @@ export const steps = [
         app.settings.roles.image = before.image;
         app.ctx.fetchImpl = before.fetchImpl;
         s.live = before.live;
+      }
+    }
+  },
+  {
+    name: 'sound: a cached cue plays from the cache with no request, "Sound for this" shows, a linked clip loops over the picture (docs/AUDIO.md)',
+    async run(app, { go, waitFor, expect }) {
+      await ensureProject(app, go);
+      const p = project(app);
+      const s = active(app);
+      const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      const before = { sound: app.settings.sound, reduce: app.settings.ui.reduceMotion, fetchImpl: app.ctx.fetchImpl, run: app.ctx.run, play: HTMLMediaElement.prototype.play };
+      const requests = [];
+      const played = [];
+      const wav = silentWav();
+      app.ctx.fetchImpl = (url, init) => { requests.push(String((url && url.url) || url)); return before.fetchImpl(url, init); };
+      app.ctx.run = (task, o) => { requests.push(`task:${task}`); return before.run.call(app.ctx, task, o); };
+      HTMLMediaElement.prototype.play = function play() { played.push(this.currentSrc || this.src || ''); return Promise.resolve(); };
+      let m = null;
+      try {
+        app.settings.sound = { ...normSound(before.sound), sfx: true, animate: true, music: false };
+        app.settings.ui.reduceMotion = false;
+        const soundId = app.saveAsset({ mime: 'audio/wav', dataUrl: wav, provider: 'assetforge', meta: { role: 'sfx' } });
+        rememberCue(p, sfxKey('SLAM', 3), { assetId: soundId, kind: 'sfx', text: 'SLAM', prompt: 'a heavy door slams', seconds: 3 });
+        const still = app.saveAsset({ mime: 'image/png', dataUrl: png, width: 1, height: 1 });
+        const clip = app.saveAsset({ mime: 'image/png', dataUrl: png, width: 1, height: 1, meta: { role: 'video' } });
+        linkAsset(p, still, 'video', clip);
+        m = newMsg('narrator', '*The door shuts with a hard —SLAM— behind him.*', { assetId: still });
+        s.messages.push(m);
+        app.saveProject();
+        // Settings live in their own view, so Play is mounted again to pick them up.
+        await go('#/');
+        await ensureProject(app, go);
+        const el = await waitFor(`[data-msg-id="${m.id}"]`);
+        expect(el.querySelector('.play-sound-btn'), '"Sound for this" on a reply while effects are on');
+        await waitFor(() => el.querySelector('.play-msg-art > .scene-motion'));
+        app.emit('play:reply', { sessionId: s.id, messages: [m] });
+        await waitFor(() => played.includes(wav) || played.some((x) => x.startsWith('data:audio/wav')));
+        expect(!requests.some((u) => /\/api\/sound|task:audio\./.test(u)), `a cached cue costs no request and no model call (${requests.filter((u) => /sound|audio/.test(u)).join(', ')})`);
+        app.settings.ui.reduceMotion = true;
+        app.emit('settings:changed', app.settings);
+        await waitFor(() => !el.querySelector('.play-msg-art > .scene-motion'));
+      } finally {
+        app.settings.sound = before.sound;
+        app.settings.ui.reduceMotion = before.reduce;
+        app.ctx.fetchImpl = before.fetchImpl;
+        app.ctx.run = before.run;
+        HTMLMediaElement.prototype.play = before.play;
+        if (m) { s.messages.splice(s.messages.indexOf(m), 1); app.saveProject(); }
       }
     }
   }

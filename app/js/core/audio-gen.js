@@ -304,7 +304,7 @@ export async function detectAce(env, { variant = 'auto' } = {}) {
   for (const n of ACE_NODES) infos[n] = await nodeInfo(env, base, n);
   const missing = ACE_NODES.filter((n) => !infos[n]);
   if (missing.length) {
-    out.reason = `This ComfyUI has no ${missing.join(', ')} node${missing.length > 1 ? 's' : ''} (ACE-Step 1.5 needs ComfyUI 0.11 or newer).`;
+    out.reason = `This ComfyUI has no ${missing.join(', ')} node${missing.length > 1 ? 's' : ''} (update ComfyUI: ACE-Step 1.5 needs a recent build).`;
     return out;
   }
   const enc = infos['TextEncodeAceStepAudio1.5'];
@@ -727,10 +727,13 @@ export async function ensureSceneMusic(ctx, project, { locationId = '', ambience
   if (hit && (!exists || await exists(hit.assetId))) return { assetId: hit.assetId, cached: true, sig, key: known, entry: hit };
   if (inflight && inflight.has(sig)) return inflight.get(sig);
   const job = (async () => {
+    // The server first: without one, no model call is spent on a prompt nobody can render.
+    const server = await findMusicServer(ctx, { signal });
+    if (!server.ok) throw new ImageError('none', `Music cannot be made: ${server.reason}`);
     const p = await musicPrompt(ctx, project, { scene, place, mood, ambience, seconds: s.musicSeconds, signal });
-    const key = musicKey({ ...p, seconds: s.musicSeconds, variant: s.musicVariant, loop: s.musicLoop });
+    const key = musicKey({ ...p, seconds: s.musicSeconds, variant: server.variant, loop: s.musicLoop });
     const r = await ensureCue(project, key, async () => {
-      const asset = await generateMusic(ctx, { tags: p.tags, bpm: p.bpm, key: p.key, timeSignature: p.timeSignature, seconds: s.musicSeconds, loop: s.musicLoop, signal, meta: { scene: sig } });
+      const asset = await generateMusic(ctx, { tags: p.tags, bpm: p.bpm, key: p.key, timeSignature: p.timeSignature, seconds: s.musicSeconds, loop: s.musicLoop, signal, server, meta: { scene: sig } });
       const assetId = await save(asset);
       return assetId ? { assetId, kind: 'music', text: sig, prompt: asset.prompt, seconds: s.musicSeconds, source: p.source } : null;
     }, { exists });
@@ -760,6 +763,9 @@ export async function ensureCueSound(ctx, project, { cue = '', context = '', pla
   const secs = Number(seconds) > 0 ? Number(seconds) : s.sfxSeconds;
   const key = sfxKey(str(cue) || `text:${soundHash(str(context))}`, secs);
   const r = await ensureCue(project, key, async () => {
+    // The route first: without one, no model call is spent on a prompt nobody can render.
+    const route = await sfxRoute(ctx, { signal });
+    if (!route.route) throw new ImageError('none', `Sound effects cannot be made: ${route.reason}`);
     const p = await sfxPrompt(ctx, project, { cue, context, place, loud, seconds: secs, signal });
     const asset = await generateSfx(ctx, { prompt: p.prompt, seconds: p.seconds, signal, meta: { cue: str(cue) } });
     const assetId = await save(asset);

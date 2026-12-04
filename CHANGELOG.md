@@ -11,7 +11,7 @@
 - **Sound effects**: the sounds a reply writes (`*the door shuts with a hard —SLAM—*`, CAPS like
   CRASH inside narration) are made with AssetForge (`audio-sfx`) or Stable Audio Open in ComfyUI,
   once per sound, and played from the cache after that. "Sound for this" on a reply makes its
-  sounds now. A new sound takes 15-90 s, so its first time plays late or next time.
+  sounds now. A new sound takes much longer than reading it (84 s for the first one with the model loading), so its first time plays late or next time.
 - **Animate scenes**: a fresh scene picture becomes a short looping clip in place of the still
   where the picture source can make videos.
 - **One GPU job at a time**: pictures, videos, music and effects from local servers wait in one

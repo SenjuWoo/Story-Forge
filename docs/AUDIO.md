@@ -23,9 +23,9 @@ Forge. All three are off until you turn them on in **Settings > Interface > Soun
 
 | Feature | Route | Default | GPU cost (RTX 4080-class card) |
 |---|---|---|---|
-| Scene music | ACE-Step 1.5 in ComfyUI | off, 30 s (15-120), instrumental, plays once | 10 s of music in about 8 s, first run included; a 30 s theme in roughly 10-20 s |
-| Sound effects | AssetForge `audio-sfx` (MOSS-SoundEffect v2), else Stable Audio Open in ComfyUI | off, 3 s (1-10), 1 take, 2 per reply | 15-90 s per effect and per take whatever its length (the first one loads the model) |
-| Animate scenes | Picture to video in SwarmUI (Wan, LTX, Hunyuan, SVD, Cosmos image-to-video) or a ComfyUI video workflow with `%image%` | off | a minute or more per clip |
+| Scene music | ACE-Step 1.5 in ComfyUI | off, 30 s (15-120), instrumental, plays once | measured: 30 s of music in 9.2 s, 10 s in 8.4 s, each with the model loading |
+| Sound effects | AssetForge `audio-sfx` (MOSS-SoundEffect v2), else Stable Audio Open in ComfyUI | off, 3 s (1-10), 1 take, 2 per reply | measured: one 2 s effect in 84 s with the model loading; later ones are faster (not measured); each take costs the time again |
+| Animate scenes | Picture to video in SwarmUI (Wan, LTX, Hunyuan, SVD, Cosmos image-to-video) or a ComfyUI video workflow with `%image%` | off | not measured (no video model here); expect a minute or more |
 
 Every result is kept with the story (`project.sound`, `project.assetLinks`): a scene's theme and a
 cue's effect are made once and replayed from then on, so the cost is paid the first time only.
@@ -124,7 +124,7 @@ Python), else `assetforge` on PATH. Missing is fine: the routes say so and the a
 
 - **Sound effects**: install AssetForge and its sound-effect runtime: `assetforge audio-setup sfx`.
   Check with `assetforge providers --json` (`audio-sfx` available) or the **Check** button.
-- **Music**: ComfyUI 0.11 or newer (or SwarmUI's ComfyUI backend) with an ACE-Step 1.5 model;
+- **Music**: a ComfyUI recent enough to have the ACE-Step 1.5 nodes (tested with 0.45.0; SwarmUI's ComfyUI backend works too) with an ACE-Step 1.5 model;
   comfy-forge installs them with `TOOLS\Install-MusicModels.ps1` (the all-in-one turbo checkpoint
   is enough). **Try a theme** makes 15 s and plays it.
 - **Stable Audio Open** (effects without AssetForge): its checkpoint in `models/checkpoints` and

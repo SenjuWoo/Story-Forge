@@ -8,8 +8,8 @@
   `.github/workflows/release-verify.yml` (rebuilds a release from its tag).
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
 - **Tests**: `python server/storyforge.py verify` runs the three gates as one table:
-  `node --test tests/` (705), `python -I -m unittest discover -s tests/server -p "test_*.py"` (109),
-  `python tests/e2e/smoke.py` (109 interface steps in headless Edge or Chrome, offline demo).
+  `node --test tests/` (706), `python -I -m unittest discover -s tests/server -p "test_*.py"` (109),
+  `python tests/e2e/smoke.py` (110 interface steps in headless Edge or Chrome, offline demo).
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
@@ -24,7 +24,7 @@
   real runs (picture reader needs a vision model).
 - Generated sound (branch `feature/audio-gen`, rebased on `d2a1f58`): `docs/AUDIO.md`, SPEC 6.25,
   CHANGELOG "Unreleased". Real runs done: a 10 s ACE-Step aio instrumental through the launcher
-  proxy (8.4 s, 328,980-byte mp3) on a ComfyUI started with a console, and a 2 s AssetForge
+  proxy (8.4 s, 328,980-byte mp3), a 30 s one (9.2 s), on a ComfyUI started with a console, and a 2 s AssetForge
   effect through `POST /api/sound/sfx` (83.8 s cold, 24,815-byte ogg). Not run for real yet: the
   in-browser Play flow with a model writing cues, Stable Audio Open (no checkpoint installed),
   Animate scenes (no video model). SwarmUI's orphaned ComfyUI on 7822 fails every sampler with

@@ -131,7 +131,12 @@ export function createPlaySound(app, { project, session }) {
       tell(err, 'Scene music');
     }
     if (!alive) return;
-    if (!r) { if (playingSig === sig) playingSig = ''; return; }
+    if (!r) {
+      // Stopped (or failed): not asked again for this scene until the settings change.
+      failedSigs.add(sig);
+      if (playingSig === sig) playingSig = '';
+      return;
+    }
     if (!r.cached) app.saveProject();
     if (playingSig !== sig || !settings().music) return;
     const url = await app.asset(r.assetId);
