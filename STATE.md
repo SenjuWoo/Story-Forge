@@ -9,7 +9,7 @@
 - **Tests**: `node --test tests/` (427), `python -I -m unittest discover -s tests/server -p "test_*.py"` (24),
   `python tests/e2e/smoke.py` (76 interface steps in headless Edge or Chrome, offline demo)
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: tag `v0.1.0` (code at `23d4930`: all ten views, every gate exit 0, real-model browser run recorded, verifier PASS).
+- **Last known good**: tag and release `v0.1.0` (every gate exit 0 locally and in CI, verifier PASS, zero open alerts).
 
 ## NEXT ACTION
 - 0.1.0 is published: tag and release `v0.1.0` on GitHub. After a push, check CI and the open

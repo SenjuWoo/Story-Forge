@@ -21,6 +21,7 @@ images and an OLED-first interface. Contract: `docs/SPEC.md`.
 | T10 | Real-model run in the browser through the launcher | complete | T08 | file:docs/EVIDENCE.md | file:docs/EVIDENCE.md (forge, draft resume, write, continue, outline, play on AI Horde; four defects fixed @ 4c83686); cmd:node --test tests/field.test.js @ 4c83686 exit=0 |
 | T11 | Docs (README, CHANGELOG, guides), version, licence | complete | T09, T10 | file:README.md | file:README.md, file:CHANGELOG.md, file:docs/EVIDENCE.md, file:LICENSE; version 0.1.0 in app/js/version.js and package.json |
 | T12 | Independent verification, fixes, commit, tag v0.1.0 | complete | T11 | cmd:node --test tests/ && python -I -m unittest discover -s tests/server -p "test_*.py" && python tests/e2e/smoke.py | cmd:node --test tests/ @ 23d4930 exit=0 (427 pass); cmd:python -I -m unittest discover -s tests/server -p "test_*.py" @ 23d4930 exit=0 (24); cmd:python tests/e2e/smoke.py @ 23d4930 exit=0 (76 steps); verifier: FAIL @ fdfe030 (3 defects, 4 nits), fixed, PASS @ 23d4930 |
+| T13 | Publish: public MIT repository, CI, alerts at zero, release v0.1.0 with the product zip | complete | T12 | cmd:gh run list --repo SenjuWoo/Story-Forge --limit 1 | CI run 47298182394 @ 4330fb8 success (4 jobs: Ubuntu Python 3.14 and 3.10, Windows Python 3.14, headless interface self-test); CodeQL @ 4330fb8: 0 open alerts (6 raised, fixed in code); Dependabot 0, secret scanning 0; release asset checked against its local SHA-256 |
 
 ## Decisions
 
