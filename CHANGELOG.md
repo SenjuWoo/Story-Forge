@@ -7,6 +7,7 @@ First release.
 ### Stories
 - **Forge**: a world from one line or one picture: concept, cast, places, lore, outline and an
   opening chapter, built stage by stage with live progress, skip and stop. *Surprise me* ideas.
+  The story is saved after every finished stage, so a closed tab loses nothing that was made.
 - **Write**: chapters, outline beats, continue with a steer, regenerate with versions, edit in
   place, selection tools (rewrite modes, describe, expand, shorten, your own tools) with a
   preview before anything is replaced, brainstorm, twists, feedback, scene illustration.
@@ -39,6 +40,8 @@ First release.
   your own uploads.
 - Model picker with free, unmoderated and vision filters; context inspector; every failure
   explains itself and offers the next route.
+- Built for small community models as well as large ones: thin or oddly shaped answers are
+  repaired or asked for again, and prose never ends on half a sentence.
 
 ### App
 - OLED-first interface with four themes, command palette, immersive mode, phone layout.

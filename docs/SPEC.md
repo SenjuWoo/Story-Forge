@@ -919,3 +919,20 @@ ms)`, `expect(cond, message)`, `text(sel)`.
   `usage.estimated`.
 - **Room for JSON.** `forge.concept`, `forge.lore` and `forge.outline` ask for 1500 / 1300 / 1500
   output tokens: 900 cut the concept off before its cast and places on a verbose model.
+
+#### Found by the first real-model run in the browser
+
+- **Drafts.** The Forge view saves the story being built after every finished stage, so closing
+  the page mid-forge loses at most the running stage. Discard deletes the draft.
+- **Wrapped lists.** `coerceShape` with a list shape takes the list out of a wrapping object
+  (`{ "title": "...", "beats": [...] }`, two levels deep at most); a single object with no list
+  inside is still one item.
+- **Thin outlines.** `genOutline` asks once more when fewer than half the beats asked for came
+  back with both a title and a summary, and keeps the fuller answer.
+- **Cut-off prose, unreported.** `ctx.run` trims prose to its last whole sentence when the
+  provider says `length`, and also when the text reads as punctuated prose that stops
+  mid-sentence (`looksCutOff`); verse, lists and headings are left alone.
+- **Unnamed player.** A persona with no name (or the default "You") is sent as `UNNAMED_PLAYER`
+  from `app/js/data/stacks.js`: the reader, addressed in the second person.
+- **Stand-in names.** `NEW_CHARACTER` / `NEW_PLACE` live in `app/js/data/tasks.js`; the offline
+  writer treats them as no name given. `ADULTS_ONLY` is exported from `app/js/data/ratings.js`.

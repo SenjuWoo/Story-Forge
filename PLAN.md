@@ -16,11 +16,11 @@ images and an OLED-first interface. Contract: `docs/SPEC.md`.
 | T06b | Living images engine (WebGL parallax, particles, soundscape) | complete | T02 | cmd:node --test tests/living.test.js | cmd:node --test tests/ @ 89b2cb0 exit=0 |
 | T06c | Real-model run of the engines (AI Horde, no key) and the fixes it forced | complete | T06 | file:docs/EVIDENCE.md | file:docs/EVIDENCE.md (run 2 @ 0581870: every stage done, 2/2 cast, 2/2 places); cmd:node --test tests/ @ 0581870 exit=0 |
 | T07 | UI shell, onboarding, library, settings, self-test runner, browser smoke driver, shared pictures/sound module | complete | T05, T06 | cmd:python tests/e2e/smoke.py | cmd:python tests/e2e/smoke.py @ 16a29da exit=0 (16 steps); cmd:node --test tests/ @ 16a29da exit=0 (343 pass) |
-| T08 | Forge + Write + Bible views, immersive reader (vertical slice) | in progress | T07 | cmd:python tests/e2e/smoke.py | - |
-| T09 | Play, Visual Novel, Manga, Gallery, Living World, Codex, Presets views | in progress | T07 | cmd:python tests/e2e/smoke.py | - |
-| T10 | Real-model run in the browser through the launcher | pending | T08 | file:docs/EVIDENCE.md | - |
-| T11 | Docs (README, CHANGELOG, guides), version, licence | pending | T09, T10 | file:README.md | - |
-| T12 | Independent verification, fixes, commit, tag v0.1.0 | pending | T11 | cmd:node --test tests/ && python -I -m unittest discover -s tests/server -p "test_*.py" && python tests/e2e/smoke.py | - |
+| T08 | Forge + Write + Bible views, immersive reader (vertical slice) | complete | T07 | cmd:python tests/e2e/smoke.py | cmd:python tests/e2e/smoke.py @ 4c83686 exit=0 (76 steps) |
+| T09 | Play, Visual Novel, Manga, Gallery, Living World, Codex, Presets views | complete | T07 | cmd:python tests/e2e/smoke.py | cmd:python tests/e2e/smoke.py @ 4c83686 exit=0 (76 steps); cmd:node --test tests/ @ 4c83686 exit=0 (422 pass) |
+| T10 | Real-model run in the browser through the launcher | complete | T08 | file:docs/EVIDENCE.md | file:docs/EVIDENCE.md (forge, draft resume, write, continue, outline, play on AI Horde; four defects fixed @ 4c83686); cmd:node --test tests/field.test.js @ 4c83686 exit=0 |
+| T11 | Docs (README, CHANGELOG, guides), version, licence | complete | T09, T10 | file:README.md | file:README.md, file:CHANGELOG.md, file:docs/EVIDENCE.md, file:LICENSE; version 0.1.0 in app/js/version.js and package.json |
+| T12 | Independent verification, fixes, commit, tag v0.1.0 | in progress | T11 | cmd:node --test tests/ && python -I -m unittest discover -s tests/server -p "test_*.py" && python tests/e2e/smoke.py | - |
 
 ## Decisions
 

@@ -1,21 +1,22 @@
 # STATE - Story Forge
 
-- **Version**: 0.1.0 in progress (source of truth `app/js/version.js`)
+- **Version**: 0.1.0 (source of truth `app/js/version.js`; tag `v0.1.0` once the verifier pass is clean)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: local Git, branch `main`, no remote (publication is the owner's decision).
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
-- **Tests**: `node --test tests/` and `python -I -m unittest discover -s tests/server -p "test_*.py"`
+- **Tests**: `node --test tests/` (422), `python -I -m unittest discover -s tests/server -p "test_*.py"` (24),
+  `python tests/e2e/smoke.py` (76 interface steps in headless Edge or Chrome, offline demo)
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: commit `16a29da` (the app opens: Home, onboarding, Settings; no story views yet).
+- **Last known good**: commit `4c83686` (all ten views; every gate green; real-model browser run recorded).
 
 ## NEXT ACTION
-- Five view packages are being built against `docs/SHELL.md`, each in its own files
-  (`app/js/ui/views/<name>.js`, helpers `<name>-*.js`, `app/css/view-<name>.css`,
-  `app/js/ui/selftest/<name>.js`): Forge + Write + Bible; Play + Visual Novel; Manga + Gallery;
-  World; Codex + Presets. When each lands: run `node --test tests/` and
-  `python tests/e2e/smoke.py`, look at it in a browser, fix, commit. Then the full smoke run with
-  every step file, a real-model run in the browser, README, verifier pass, tag `v0.1.0`.
+- Release 0.1.0: independent verifier pass over the three gates and the release constraints
+  (keys never in exports, no machine paths in public docs, adults-only line intact), fix what it
+  finds, tag `v0.1.0`. Publication to GitHub waits for the owner's yes.
+- After 0.1.0, in order of value: run the image providers from inside the views against real
+  services; OpenRouter sign-in round trip with a real account; a second real-model pass on a
+  long story (20+ chapters) to exercise memory and summaries.
 
 ## Done
 - Spec (`docs/SPEC.md`), plan, ownership record, repository skeleton.
@@ -31,11 +32,22 @@
   `tests/e2e/smoke.py`; shared pictures and sound for views (`app/js/ui/media.js`).
 - Real model, no key: a forge and a continuation ran through AI Horde from Node; its defects are
   fixed and covered by `tests/field.test.js`.
+- All ten views against `docs/SHELL.md`: Forge, Write (with the immersive reader), Story bible,
+  Play, Visual novel, Manga, World, Codex, Presets, Gallery; each with a self-test step file in
+  `app/js/ui/selftest/`.
+- Real model in the browser through the launcher (`docs/EVIDENCE.md`): forge with a mid-run
+  close and resume from the saved draft, write, continue, outline, play. Four more field defects
+  fixed and covered.
 
 ## Open items
 - See PLAN.md rows that are not `complete`.
 - Headless Edge under `--virtual-time-budget` freezes CSS animations and animation frames: the
   self-test must run on timers.
+- Not run for real yet (listed in `docs/EVIDENCE.md`): image providers inside the views,
+  OpenRouter sign-in, soundscape by ear.
+- Demo-only screenshot states (`?demo=1&...&shot=<state>`, files `*-shot.js`, `manga-demo.js`)
+  ship with the app on purpose: they are how a maintainer captures every view without a model.
+- `lessons/` holds four findings from the 0.1.0 build; read them before the next change.
 
 ## Research already done (do not redo)
 - 2026-12-04 probes: OpenRouter `/api/v1/models` unauthenticated (468 models, 12 `:free`,

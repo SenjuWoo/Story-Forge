@@ -50,4 +50,48 @@ The continuation, as stored:
 
 What this proves: a new user with no account and no key gets a complete story bible and prose
 from the default route in about four minutes. What it does not prove: speed on a busy day (the
-queue is shared and community-run), or the browser path, which is recorded below once run.
+queue is shared and community-run). The browser path is recorded next.
+
+## Real model, no key: the whole path in a browser
+
+- **When**: 2026-12-04. **Route**: the launcher (`python server/storyforge.py serve`) with a fresh
+  library folder, first-run settings (AI Horde, anonymous, model on auto), driven by hand through
+  the interface in a Chromium browser pane.
+- **Forge, interrupted**: "A lighthouse keeper on a drowned coast finds a woman washed ashore who
+  claims the light is a lock, not a warning.", 2 characters, 2 places, 4 beats. The browser pane
+  was closed while the places stage ran. The story was already in the library folder (the forge
+  saves a draft after every finished stage): title, logline, 2 characters, 2 places. Reopened
+  from Home, it went straight to Write.
+- **Write**: *Begin from the premise* wrote a 150-word opening in under 30 s; *Continue* with the
+  steer "He sees a body in the surf below." added 132 words that follow it. *Sketch an outline*
+  returned 8 beats with summaries in one call.
+- **Forge, complete**: "Two rival perfumers in a canal city are hired by the same widow to
+  recreate the scent of her dead husband." Every stage finished (concept 8 s, characters 66 s,
+  places 21 s, lore 15 s, outline 11 s, opening about 30 s); the app opened the story bible with
+  "The Sillage of Decay", 2 of 2 characters, 2 of 2 places, 4 lore entries and a 222-word opening.
+  8 model calls, about 11.8k prompt and 6.0k completion tokens, cost 0.
+- **Play**: an adventure session opened in the lantern room with both characters; one *Do* turn
+  ("I grab the deluge valve and ask Kaelen what the light is keeping out.") was answered in
+  character in under 30 s.
+- **Keys**: neither story file in the library contains a key or an authorisation header.
+
+Defects this run showed, all fixed in commit `4c83686` and covered by `tests/field.test.js`:
+
+| Seen | Cause | Fix |
+|------|-------|-----|
+| The outline stage stored 1 beat of 4, titled like the story | The model answered `{"title": "...", "beats": [...]}`; an object where a list was expected became a one-item list | Shape coercion takes the list out of a wrapping object; an outline with fewer than half the beats asked for (or titles only) is asked for once more and the fuller answer is kept |
+| A continuation ended on "the surf churned the body into smaller pieces" with no full stop | The worker reported `stop` for a reply that was cut off | Punctuated prose that stops mid-sentence is trimmed to its last whole sentence whatever the reported reason; verse and lists are left alone |
+| The narrator wrote "the back of Your neck" | A player who gave no name was sent to the model as a person called "You" | The persona block now says the reader is unnamed and addressed as "you" |
+| Screen readers would announce "false" for every labelled option of a segmented control | `aria-label` was set from a boolean | Fixed in the kit |
+
+After the fixes, on the same model route: a new play session opened with "The Soul-Quartz screams
+at a frequency that splits your molars. You stand pinned against the western porthole", and the
+outline call returned 8 full beats.
+
+## Not run for real
+
+- OpenRouter sign-in round trip and paid models (the model list, the free router and the request
+  shape are covered by tests and by the unauthenticated probes in `PLAN.md`).
+- Image providers from inside the views (Pollinations, AI Horde images, AUTOMATIC1111, SwarmUI):
+  request building and response handling are unit-tested; no picture was generated in a view.
+- Soundscape audio by ear, and living images on a real GPU beyond the headless screenshots.
