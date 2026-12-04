@@ -201,3 +201,14 @@ test('exports embed pictures only', async () => {
   assert.ok(!html.includes('javascript:'));
   assert.ok(storyToHtml(p, { assets: { a1: 'data:image/png;base64,AAAA' } }).includes('data:image/png;base64,AAAA'));
 });
+
+test('an outline wrapped in an overview with its own title and summary is still the outline', async () => {
+  const { genOutline } = await import('../app/js/core/forge.js');
+  const beats = [1, 2, 3, 4].map((n) => ({ title: `Beat ${n}`, summary: 'Something changes.' }));
+  let calls = 0;
+  const { ctx } = scriptedContext(byTask({ 'forge.outline': () => { calls++; return JSON.stringify({ title: 'Story', summary: 'Overview', beats }); } }));
+  const list = await genOutline(ctx, newProject({ premise: 'x' }), { count: 4 });
+  assert.deepEqual(list.map((b) => b.title), ['Beat 1', 'Beat 2', 'Beat 3', 'Beat 4']);
+  assert.equal(calls, 1);
+  assert.equal(completeProse('She looked at him for a long time before she answered. "No." She turned and'), 'She looked at him for a long time before she answered. "No."');
+});

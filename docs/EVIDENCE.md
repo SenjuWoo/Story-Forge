@@ -59,9 +59,9 @@ queue is shared and community-run). The browser path is recorded next.
   the interface in a Chromium browser pane.
 - **Forge, interrupted**: "A lighthouse keeper on a drowned coast finds a woman washed ashore who
   claims the light is a lock, not a warning.", 2 characters, 2 places, 4 beats. The browser pane
-  was closed while the places stage ran. The story was already in the library folder (the forge
-  saves a draft after every finished stage): title, logline, 2 characters, 2 places. Reopened
-  from Home, it went straight to Write.
+  closed mid-forge, after the places stage. The story was already in the library folder (the
+  forge saves a draft after every finished stage; the server log shows three saves): title,
+  logline, 2 characters, 2 places. Reopened from Home, it went straight to Write.
 - **Write**: *Begin from the premise* wrote a 150-word opening in under 30 s; *Continue* with the
   steer "He sees a body in the surf below." added 132 words that follow it. *Sketch an outline*
   returned 8 beats with summaries in one call.
@@ -75,12 +75,14 @@ queue is shared and community-run). The browser path is recorded next.
   character in under 30 s.
 - **Keys**: neither story file in the library contains a key or an authorisation header.
 
-Defects this run showed, all fixed in commit `4c83686` and covered by `tests/field.test.js`:
+Defects this run showed, fixed in commit `4c83686`, tightened after an independent review (which
+found the first version of the trimming and unwrapping too eager) and covered by
+`tests/field.test.js`:
 
 | Seen | Cause | Fix |
 |------|-------|-----|
 | The outline stage stored 1 beat of 4, titled like the story | The model answered `{"title": "...", "beats": [...]}`; an object where a list was expected became a one-item list | Shape coercion takes the list out of a wrapping object; an outline with fewer than half the beats asked for (or titles only) is asked for once more and the fuller answer is kept |
-| A continuation ended on "the surf churned the body into smaller pieces" with no full stop | The worker reported `stop` for a reply that was cut off | Punctuated prose that stops mid-sentence is trimmed to its last whole sentence whatever the reported reason; verse and lists are left alone |
+| A continuation ended on "the surf churned the body into smaller pieces" with no full stop | The reply stopped mid-sentence and was stored untrimmed. Its finish reason was not recorded; a direct probe of the same endpoint returned `length` for a capped reply, so the worker's report for this one is unknown | Punctuated prose that stops mid-sentence is trimmed to its last whole sentence whatever the reported reason; verse, lists, scene breaks and finished closing lines are left alone |
 | The narrator wrote "the back of Your neck" | A player who gave no name was sent to the model as a person called "You" | The persona block now says the reader is unnamed and addressed as "you" |
 | Screen readers would announce "false" for every labelled option of a segmented control | `aria-label` was set from a boolean | Fixed in the kit |
 

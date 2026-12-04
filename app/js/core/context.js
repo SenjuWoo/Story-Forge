@@ -368,7 +368,8 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
           attempts = cont + 1;
           text = cleanProse(text, task.instruction);
           // Still cut off: end on the last whole sentence instead of a fragment.
-          // Some community workers report "stop" for a capped reply, so plain cut-off prose counts too.
+          // A reply can stop mid-sentence without the provider saying "length" (seen once on a
+          // community worker), so plain cut-off prose counts too.
           if (opts.trimIncomplete !== false && (finishReason === 'length' || looksCutOff(text))) text = completeProse(text);
         } else {
           const r = await call(built.messages, opts.onDelta, 1);

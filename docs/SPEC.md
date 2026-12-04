@@ -929,7 +929,9 @@ ms)`, `expect(cond, message)`, `text(sel)`.
   item shape best. An object that fits the shape at least as well as its lists' items is one item
   (a character with a nested list of allies stays a character).
 - **Thin outlines.** `genOutline` asks once more when fewer than half the beats asked for came
-  back with both a title and a summary, and keeps the fuller answer.
+  back with both a title and a summary, and keeps the fuller answer. One object holding a list
+  of beats (a story overview with its own title and summary around the outline) is read as
+  that list.
 - **Cut-off prose, unreported.** `ctx.run` trims prose to its last whole sentence when the
   provider says `length`, and also when the text reads as punctuated prose that stops
   mid-sentence (`looksCutOff`). Left alone: verse, lists, headings, a last line ending on a closing

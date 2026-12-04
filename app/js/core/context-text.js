@@ -96,7 +96,7 @@ const CUT_POINT = /[.!?…]["'”’»」』)\]*_]*/gu;
 // Text that ends like this is finished: the above, or a deliberate trailing dash or tilde.
 const ENDS_COMPLETE = /[.!?…—–~]["'”’»」』)\]*_]*\s*$/u;
 // A full stop after one of these does not end a sentence (titles, initials, common abbreviations).
-const ABBREVIATION = /(?:^|[\s("'“‘—–-])(?:Dr|Mr|Mrs|Ms|Mx|St|Prof|Sr|Jr|Lt|Col|Gen|Capt|Sgt|Rev|Hon|Mt|No|vs|etc|e\.g|i\.e|\p{Lu})$/u;
+const ABBREVIATION = /(?:^|[\s("'“‘—–-])(?:Dr|Mr|Mrs|Ms|Mx|St|Prof|Sr|Jr|Lt|Col|Gen|Capt|Sgt|Rev|Hon|Mt|vs|etc|e\.g|i\.e|\p{Lu})$/u;
 
 /** Offsets just after each sentence that ends inside `t` (followed by white space). */
 function cutPoints(t) {
