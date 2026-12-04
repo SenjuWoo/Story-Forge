@@ -322,6 +322,7 @@ All are query parameters before the hash (`/?demo=1&seed=1#/home`).
 | Parameter | Effect |
 | --- | --- |
 | `selftest=1` | Memory store, offline demo writer, runs the self-test. |
+| `only=shell,write` | With `selftest=1`: run only those step files (`python tests/e2e/smoke.py --url-extra "only=shell,write"`). |
 | `demo=1` | Memory store and the offline demo writer, onboarding skipped. Nothing is saved. |
 | `seed=1` | With `demo=1`: adds the first starter world to the library. |
 | `open=onboarding` | With `demo=1`: shows onboarding step 1. |

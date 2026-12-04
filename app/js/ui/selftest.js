@@ -130,7 +130,10 @@ export async function runSelfTest(app) {
   const out = ensureResultEl();
   out.textContent = JSON.stringify({ ok: false, running: true });
 
+  // ?only=shell,write runs just those step files (the rest are reported as skipped).
+  const only = (new URLSearchParams(globalThis.location.search).get('only') || '').split(',').map((s) => s.trim()).filter(Boolean);
   for (const name of STEP_FILES) {
+    if (only.length && !only.includes(name)) { result.skipped.push(name); continue; }
     let mod;
     try {
       const url = new URL(`./selftest/${name}.js`, import.meta.url).href;
