@@ -1,6 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.4.0 in progress, not released (source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
+- **Version**: 0.4.0, released (source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
@@ -8,27 +8,28 @@
   `.github/workflows/release-verify.yml` (rebuilds a release from its tag).
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
 - **Tests**: `python server/storyforge.py verify` runs the three gates as one table:
-  `node --test tests/` (706), `python -I -m unittest discover -s tests/server -p "test_*.py"` (109),
-  `python tests/e2e/smoke.py` (110 interface steps in headless Edge or Chrome, offline demo).
+  `node --test tests/` (716), `python -I -m unittest discover -s tests/server -p "test_*.py"` (109),
+  `python tests/e2e/smoke.py` (111 interface steps in headless Edge or Chrome, offline demo).
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: tag and release `v0.3.0` at `ec41b81` (CI, CodeQL and release-verify green; 0 open alerts;
-  release assets match `SHA256SUMS`).
+- **Last known good**: tag and release `v0.4.0` at `7c58a8f` (CI, CodeQL and release-verify green; 0 open alerts;
+  release assets match `SHA256SUMS`). Previous: `v0.3.0` at `ec41b81`.
 
 ## NEXT ACTION
-- 0.4.0 in progress (local commits on `main`, nothing pushed): Home modes, picture fidelity,
-  WooJuice presets, RPG mode with hot-seat co-op, company scale and the leader role, generated
-  sound (ACE-Step music, AssetForge effects) and animated scenes are all merged; living scenes
-  (wallpaper-style sky/water/lamp regions and scene beats from replies, no GPU) added. Left: verifier
-  pass, browser check of the merged app, new screenshots, then the owner's call on push/release.
+- 0.4.0 released: Home modes, picture fidelity, WooJuice presets, RPG mode with hot-seat co-op,
+  company scale and the leader role, generated sound (ACE-Step music, AssetForge effects), living
+  scenes (wallpaper-style sky/water/lamp regions, scene beats from replies, no GPU) and optional
+  clips. First CI run of the merged work caught three CI-only failures (company tick budget,
+  a zombie grandchild read as alive, the beats self-test expecting a strike on a hidden page) and
+  one code-scanning ReDoS in the sound-cue caps regex; all fixed before the tag.
+  Left: new README screenshots (Home, Play with a living scene).
   Not run for real: picture reading with a vision model (none installed), a live model writing
-  RPG turns and sound cues, Living + clips (no video model), Stable Audio Open (no checkpoint).
-  Living scenes checked in the browser on a drawn night lake (sky 39 %, water 46 %, 2 lights;
-  lightning and lights-out frames looked right) and on the starter scene art (harbour, saltmarsh,
-  lighthouse, canal: sky and water right; throne hall, crypt, cottage: no false sky).
-  Real runs done: ACE-Step 10 s / 30 s through the launcher (8.4 s / 9.2 s), AssetForge 2 s effect
-  (83.8 s cold).
+  RPG turns, sound cues and scene beats, Living + clips (no video model), Stable Audio Open (no
+  checkpoint). Living scenes checked in the browser on a drawn night lake and the starter scene
+  art (harbour, saltmarsh, lighthouse, canal: sky and water right; throne hall, crypt, cottage:
+  no false sky). Real runs: ACE-Step 10 s / 30 s through the launcher (8.4 s / 9.2 s), AssetForge
+  2 s effect (83.8 s cold).
 - In order of value: run what 0.3.0 only tested against stand-in servers (list in
   `docs/EVIDENCE.md`, "Not run for real"): a voice server, a video model, the face pass, recall by
   embeddings, a local text server on first run.
