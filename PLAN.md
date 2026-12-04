@@ -7,17 +7,20 @@ images and an OLED-first interface. Contract: `docs/SPEC.md`.
 | ID | Task | Status | Depends on | Verify | Evidence |
 |----|------|--------|------------|--------|----------|
 | T01 | Orient, research, live API probes | complete | - | file:docs/SPEC.md | probes recorded under Decisions |
-| T02 | Spec: data model, core API, server, engine layer | complete | T01 | file:docs/SPEC.md | - |
-| T03 | Built-in content: ratings, styles, genres, stacks, task prompts, visuals, sim rules, starters | complete | T02 | cmd:node --test tests/data.test.js | - |
-| T04 | Core foundation (util, sse, llm, json, schema, store, cards, exporters) | pending | T02 | cmd:node --test tests/ | - |
-| T05 | Local server and launchers | pending | T02 | cmd:python -I -m unittest discover -s tests/server -p "test_*.py" | - |
-| T06 | Engine layer (settings, presets, prompt, context, memory, forge, write, play, vn, manga, images, sim, demo) | pending | T03, T04 | cmd:node --test tests/ | - |
-| T07 | UI shell, component kit, themes, onboarding, library, settings | pending | T05, T06 | cmd:python tests/e2e/smoke.py | - |
-| T08 | Forge + Write views (vertical slice) and a real-model run | pending | T07 | file:docs/EVIDENCE.md | - |
-| T09 | Play, Visual Novel, Manga, Living World, Codex, Presets, Gallery views | pending | T08 | cmd:python tests/e2e/smoke.py | - |
-| T10 | Living images engine, immersive reader, exports | pending | T07 | cmd:python tests/e2e/smoke.py | - |
+| T02 | Spec: data model, core API, server, engine layer, interface | complete | T01 | file:docs/SPEC.md | file:docs/SPEC.md @ b5077fd |
+| T03 | Built-in content: ratings, styles, genres, stacks, task prompts, visuals, sim rules, starters | complete | T02 | cmd:node --test tests/data.test.js | cmd:node --test tests/ @ 0581870 exit=0 |
+| T04 | Core foundation (util, sse, llm, json, schema, store, cards, exporters) | complete | T02 | cmd:node --test tests/ | cmd:node --test tests/ @ b5077fd exit=0 |
+| T05 | Local server and launcher | complete | T02 | cmd:python -I -m unittest discover -s tests/server -p "test_*.py" | cmd:python -I -m unittest discover -s tests/server -p "test_*.py" @ 0581870 exit=0 (24 tests) |
+| T06 | Engine layer (settings, presets, prompt, context, memory, forge, write, play, vn, manga, images, sim, demo) and the offline chain on every starter | complete | T03, T04 | cmd:node --test tests/ | cmd:node --test tests/ @ 0581870 exit=0 (330 pass) |
+| T06a | Design system and component kit | complete | T02 | cmd:node --test tests/kit.test.js | cmd:node --test tests/ @ 47a571a exit=0 |
+| T06b | Living images engine (WebGL parallax, particles, soundscape) | complete | T02 | cmd:node --test tests/living.test.js | cmd:node --test tests/ @ 89b2cb0 exit=0 |
+| T06c | Real-model run of the engines (AI Horde, no key) and the fixes it forced | in progress | T06 | file:docs/EVIDENCE.md | - |
+| T07 | UI shell, onboarding, library, settings, self-test runner, browser smoke driver | in progress | T05, T06 | cmd:python tests/e2e/smoke.py | - |
+| T08 | Forge + Write + Bible views, immersive reader (vertical slice) | pending | T07 | cmd:python tests/e2e/smoke.py | - |
+| T09 | Play, Visual Novel, Manga, Gallery, Living World, Codex, Presets views | pending | T07 | cmd:python tests/e2e/smoke.py | - |
+| T10 | Real-model run in the browser through the launcher | pending | T08 | file:docs/EVIDENCE.md | - |
 | T11 | Docs (README, CHANGELOG, guides), version, licence | pending | T09, T10 | file:README.md | - |
-| T12 | Independent verification, fixes, commit, tag v0.1.0 | pending | T11 | cmd:node --test tests/ && python -I -m unittest discover -s tests/server -p "test_*.py" | - |
+| T12 | Independent verification, fixes, commit, tag v0.1.0 | pending | T11 | cmd:node --test tests/ && python -I -m unittest discover -s tests/server -p "test_*.py" && python tests/e2e/smoke.py | - |
 
 ## Decisions
 
