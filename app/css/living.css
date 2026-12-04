@@ -58,3 +58,32 @@
 @media (prefers-reduced-motion: reduce) {
   .living-img { transition: none; will-change: auto; }
 }
+
+/* media.js LivingFrame: a positioned box that holds a living image, a still, or a placeholder. */
+.media-frame {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  background: #000;
+  border-radius: inherit;
+  isolation: isolate;
+}
+.media-frame:not([style*="aspect-ratio"]) { height: 100%; }
+.media-frame > .media-still { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; }
+.media-frame[data-state="empty"],
+.media-frame[data-state="loading"] {
+  background:
+    radial-gradient(120% 90% at 30% 20%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%),
+    radial-gradient(90% 80% at 80% 90%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 65%),
+    #000;
+}
+.media-frame[data-state="loading"]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--text) 5%, transparent) 50%, transparent 70%);
+  background-size: 220% 100%;
+  animation: media-sheen 1.6s linear infinite;
+}
+@keyframes media-sheen { from { background-position: 120% 0; } to { background-position: -100% 0; } }
+[data-reduce-motion="true"] .media-frame[data-state="loading"]::after { animation: none; }

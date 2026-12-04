@@ -339,3 +339,16 @@ Screenshot recipes used for visual QA (1440x900 unless noted):
 - `/?demo=1&seed=1&open=palette&motion=off` command palette
 - `/?demo=1&seed=1&open=project&tab=manga&motion=off` a project route showing the placeholder
 - the Home URL at 390x844 with mobile emulation
+
+## 8. Pictures and sound (`app/js/ui/media.js`)
+
+Every view uses these instead of calling `images.js`, `living.js` and `soundscape.js` directly.
+`css/living.css` (already on the page) styles them.
+
+| Export | Does |
+| --- | --- |
+| `makeImage(app, request, { label, caption, link, project, gallery = true, save = true })` | Runs the image engine as an `app.task` (top bar, Stop, queue status, explained errors), stores the asset, files it in `project.gallery` and saves. `request` is what `characterImageRequest`, `locationImageRequest`, `sceneImageRequest` or `panelImageRequest` return. Resolves the asset id, `undefined` when stopped, `null` when it failed or pictures are turned off (it says so). `link` is `{ type, id }` of what the picture belongs to. You still set the id on your own object (`entry.portraitId`, `panel.assetId`, ...). |
+| `importImage(app, fileOrDataUrl, { caption, link, project, gallery = true })` | A picture from the user (drop, paste, file picker) becomes an asset, scaled to 1600 px. Resolves `{ id, dataUrl, width, height }`. |
+| `addToGallery(project, { assetId, caption, prompt, link })` | Gallery item, newest first. |
+| `LivingFrame(app, { assetId, src, preset, hint, fit, interactive, ratio, label, class, living })` | `{ el, set({ assetId, src, preset, hint }), snapshot(), pause(), resume(), destroy() }`. Shows an asset as a living image (a plain picture when living images are off), a soft placeholder when empty. Fills its parent, or pass `ratio` (`'16 / 9'`). `hint` (a prompt or scene text) picks the motion preset when `preset` is not given. Call `destroy()` in `unmount`. |
+| `ambience(app)` | The app's one soundscape: `play(ambienceId)`, `stop()`, `toggle(ambienceId)`, `on`, `current`. `play` does nothing while `settings.ui.soundscape` is off. Ambience ids come from the genre (`GENRES[].ambience`) or a living preset's `particles`. |
