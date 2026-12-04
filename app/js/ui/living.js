@@ -930,9 +930,10 @@ export function createLivingImage(container, opts = {}) {
      * reduced motion, while hidden or off-screen and on the "Still" preset; returns true when it plays.
      */
     shot(kind, strength = 1) {
-      if (destroyed || !SHOT_LIFE[kind] || reduced() || hidden || !onScreen || motion() <= 0) return false;
+      if (destroyed || !SHOT_LIFE[kind]) return false;
+      const why = reduced() ? 'reduced' : hidden ? 'hidden' : !onScreen ? 'offscreen' : motion() <= 0 ? 'still' : '';
       const k = Math.min(1, Math.max(0, Number(strength) || 0));
-      if (!k) return false;
+      if (why || !k) { el.dataset.shotSkipped = `${kind}:${why || 'zero'}`; return false; } // self-test, QA
       if (shots.length >= 8) shots.shift();
       shots.push({ kind, strength: k, t: clock, seed: (shotSeed += 13.7) });
       el.dataset.shot = kind; // the last one played (self-test, QA)

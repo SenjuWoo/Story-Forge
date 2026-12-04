@@ -390,15 +390,17 @@ export const steps = [
         app.saveProject();
         await go('#/');
         await ensureProject(app, go);
-        const living = await waitFor(() => document.querySelector('.play-banner:not([hidden]) .living:not([data-mode="loading"])') || document.querySelector('.play-theatre-bg .living:not([data-mode="loading"])'));
+        const living = await waitFor(function sceneLivingPictureReady() { return document.querySelector('.play-banner:not([hidden]) .living:not([data-mode="loading"])') || document.querySelector('.play-theatre-bg .living:not([data-mode="loading"])'); });
         app.emit('play:reply', { sessionId: s.id, messages: [m] });
         expect(s.beats && s.beats.state && s.beats.state.lights === 'out', `the scene state is kept on the session (${JSON.stringify(s.beats)})`);
-        await waitFor(() => living.dataset.dark === '0.8');
-        await waitFor(() => living.dataset.shot === 'lightning' || living.dataset.shot === 'shake');
+        await waitFor(function lightsDownTo08() { return living.dataset.dark === '0.8'; });
+        // The strike plays, or is skipped for a stated reason (a headless browser may report the
+        // page hidden or the frame off-screen).
+        await waitFor(function strikePlayedOrSkipped() { return /^(lightning|shake)$/.test(living.dataset.shot || '') || /^(lightning|shake):(hidden|offscreen|reduced)$/.test(living.dataset.shotSkipped || ''); });
         // A new mount opens in the same state (same place).
         await go('#/');
         await ensureProject(app, go);
-        const again = await waitFor(() => document.querySelector('.play-banner:not([hidden]) .living[data-dark]') || document.querySelector('.play-theatre-bg .living[data-dark]'));
+        const again = await waitFor(function remountKeepsLightsDown() { return document.querySelector('.play-banner:not([hidden]) .living[data-dark]') || document.querySelector('.play-theatre-bg .living[data-dark]'); });
         expect(again.dataset.dark === '0.8', 'the lights stay out after a reload');
         // Off: nothing reads the replies.
         app.settings.sound = { ...app.settings.sound, animate: 'off' };

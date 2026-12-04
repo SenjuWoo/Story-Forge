@@ -35,6 +35,12 @@ def pid_alive(pid: int) -> bool:
     if os.name == 'nt':
         out = subprocess.run(['tasklist', '/FI', f'PID eq {pid}', '/NH', '/FO', 'CSV'], capture_output=True, text=True).stdout
         return f'"{pid}"' in out
+    # A killed process nobody has reaped yet is a zombie: it answers kill(pid, 0) but is gone.
+    try:
+        state = Path(f'/proc/{pid}/stat').read_text(encoding='utf-8').rsplit(')', 1)[1].split()[0]
+        return state not in ('Z', 'X')
+    except (OSError, IndexError):
+        pass
     try:
         os.kill(pid, 0)
     except OSError:
