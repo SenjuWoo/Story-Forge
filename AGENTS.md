@@ -14,7 +14,7 @@
 | --- | --- |
 | The contract | `docs/SPEC.md`; references `docs/API.md`, `docs/API-WORLD.md` (engines), `docs/UI.md` (component kit), `docs/SHELL.md` (app frame, views, self-test), `docs/SERVER.md` (server and CLI) |
 | Feature guides | `docs/CHAT.md` (chat, group chat, the SillyTavern table), `docs/MACROS.md`, `docs/IMAGES.md` (routes and look lock), `docs/LIVING.md`, `docs/VOICE.md`, `docs/SETUP.md` (first run and SillyTavern import); real runs in `docs/EVIDENCE.md` |
-| Version | `app/js/version.js` owns it. `VERSION`, `package.json` and the top `CHANGELOG.md` heading mirror it; move all with `python tools/bump.py <version>` (a test fails on drift) |
+| Version | `app/js/version.js` owns it. `VERSION`, `package.json` and the top released `CHANGELOG.md` heading mirror it (work in progress goes under `## Unreleased`, which the bump renames); move all with `python tools/bump.py <version>` (a test fails on drift) |
 | Views | `TOP_VIEWS` / `PROJECT_VIEWS` in `app/js/ui/router.js`, one module each in `app/js/ui/views/` |
 | Text and image routes | `PROVIDER_TEMPLATES` in `app/js/core/llm-providers.js`, `IMAGE_PROVIDERS` in `app/js/core/images-providers.js` |
 | Prompt text | `app/js/data/` |

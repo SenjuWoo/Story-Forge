@@ -25,10 +25,12 @@
 
 # Story Forge
 
-Story Forge turns one line, or one picture, into a world: people, places, lore, an outline and a
-first chapter. Then you write it, chat with its people one to one or as a group, watch it as a
-visual novel, read it as a manga, or let a house, a city, a country or a whole world live on its
-own while you watch, walk around in it, or play god. It runs on your machine, it is free, and it
+Story Forge is one app for every way to tell a story with a model. Home asks what you want to do
+tonight: chat with one character, run a group chat, play an adventure (free-form, or a game
+master with dice, sheets and co-op on one screen), write a novel with a co-writer, or simulate a
+house, a company, a city, a country or a whole world, as a watcher, as one of its people, as its
+CEO or ruler, or as a god. One line or one picture becomes a world with people, places and lore;
+it also plays as a visual novel and reads as a manga. It runs on your machine, it is free, and it
 does not tell you what your story may contain.
 
 ## What you get
@@ -41,6 +43,17 @@ does not tell you what your story may contain.
   The one fixed line in the built-in adult presets: sexual content involves adults.
 - **Pictures from your own GPU.** ComfyUI (built-in graph or your own workflow), SwarmUI and
   Automatic1111 / Forge, with the model list read from the server. Free cloud routes too.
+- **Every mode from one start screen.** Chat, Group chat, Adventure, Write and Simulate are the
+  first thing you see; characters come from any world, a starter, one line, a picture or a card.
+- **Adventures as games.** Free-form story play, or real rules: d20 checks the app rolls (never
+  the model), HP, XP, gear and quests that keep themselves, up to six players taking turns or
+  playing in rounds on one screen. Six scenarios and ten archetypes built in.
+- **Run a company, a city or a world.** A company with departments, a rival and investors, a
+  dashboard of cash, burn, morale and product; or lead any scale as CEO, mayor, ruler or sovereign,
+  with orders people react to and remember.
+- **Presets that write well.** Chats run on the WooJuice V12.1 preset and its format lock, voice
+  calls on its SPEECH variant, writing on the Story preset, adventures on a game master built from
+  them; character sheets, picture reading, manga pages and image tags have their own.
 - **Chat and group chat.** Everything a roleplay front end does, under plain names: swipes,
   branches, checkpoints, greetings, notes, personas, lore rules, macros, quick replies, slash
   commands, chat files. A group is a real group: each member answers as itself.
@@ -104,13 +117,14 @@ servers are out of reach).
 
 | | |
 |---|---|
+| **Home** | *What do you want to do tonight?* Chat, Group chat, Adventure, Write or Simulate, each a short sheet: pick the people (from any world or starter, or make one from a line, a picture or a card), the scenario or the scale, and go. Your worlds sit below; each reopens where you left it. |
 | **Forge** | One box: type an idea, drop a picture, or press *Surprise me*. Pick genres, rating, style, cast size. The world assembles stage by stage; skip a stage or stop and keep what was made. |
 | **Write** | Chapters and an outline. Continue with an optional steer, write a beat, regenerate with versions you can flip through. Select text to rewrite, describe with the five senses, expand, shorten or run your own tools; nothing is replaced until you say so. Brainstorm, twists, feedback, illustrations. Export to Markdown, text, HTML or EPUB. |
 | **Reader** | Immersive mode: the illustration behind the text moves, a voice reads to you, rain or fire plays underneath. |
-| **Play** | Step inside. An adventure with a narrator, a chat with one character, or a group where everyone answers as themselves and you choose who speaks next (or let them keep talking). Edit, swipe, regenerate, branch, checkpoint, hide, *Write for me*. Messages or a visual-novel Stage; faces blink and talk; the background follows the scene; pictures arrive on their own if you like. Guide and the "Coming from SillyTavern" table: [`docs/CHAT.md`](docs/CHAT.md). |
+| **Play** | Step inside. An adventure with a narrator, a chat with one character, or a group where everyone answers as themselves and you choose who speaks next (or let them keep talking). Edit, swipe, regenerate, branch, checkpoint, hide, *Write for me*, fix the format, rewrite, check continuity, ask out of character, take it to a voice call. Adventures can be games: dice, sheets, a party panel and hot-seat co-op ([`docs/RPG.md`](docs/RPG.md)). Messages or a visual-novel Stage; faces blink and talk; the background follows the scene; pictures arrive on their own if you like. Guide and the "Coming from SillyTavern" table: [`docs/CHAT.md`](docs/CHAT.md). |
 | **Visual novel** | A stage with living backgrounds, cut-out character sprites with expressions, a typewriter text box and branching choices. Build one from a chapter or a play session, paint what is missing, export a standalone player as one HTML file. |
 | **Manga** | Pages with real panel layouts, lettered balloons you can drag, panel art, right-to-left reading, PNG and CBZ export. |
-| **World** | The cast lives: schedules, a map of places inside places, talk, memory, changes of heart. At city scale and up, factions and crowds act too: treaties, wars, elections, shortages. Pick the scale (house to world) and your part: *Watch*, *Live in it*, or *Play god* with weather, disasters, miracles, time skips, checkpoints and rewind. Works with a model or on rules alone, with a hard cap on model calls. |
+| **World** | The cast lives: schedules, a map of places inside places, talk, memory, changes of heart. At city scale and up, factions and crowds act too: treaties, wars, elections, shortages. Pick the scale (house, company, town, city, country, world) and your part: *Watch*, *Live in it*, *Lead it* as CEO, mayor, ruler or sovereign, or *Play god* with weather, disasters, miracles, time skips, checkpoints and rewind. Works with a model or on rules alone, with a hard cap on model calls. |
 | **Codex** | Characters, places, factions, items and lore. Make them by hand, from one line, or from a picture. Portraits, outfits, reference and expression sheets. Lore rules in plain words (when these words appear, and also, chance, stays for N messages, where it goes). A data bank of documents the model can recall. SillyTavern character cards (V1, V2, V3, PNG) and world info in and out with every field. |
 | **Presets** | The control room: ratings, prose styles, genres, prompt stacks (reorder, toggle, edit every block and see exactly what will be sent), samplers, art styles, motion presets, every task prompt, your own tools. Imports SillyTavern presets. |
 | **Gallery** | Every picture of a story, alive, with how it was made, *Same again*, *Variation* and *Bring this picture to life*. |
