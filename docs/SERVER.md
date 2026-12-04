@@ -10,9 +10,14 @@ The contract is `docs/SPEC.md` section 4. This page covers operation.
 StoryForge.cmd                         double-click: serve, open the browser, window stays open on failure
 storyforge serve [--port 7707] [--library PATH] [--no-browser] [--allow-host HOST]...
 storyforge doctor [--online] [--json] [--port N] [--library PATH]
-storyforge version
+storyforge capabilities [--json] [--no-probe]
+storyforge route "<request>" [--json]
+storyforge verify [--quick] [--json]
+storyforge version [--json]            also: --version anywhere on the command line
 python server/storyforge.py <same commands>
 ```
+
+With `--json` a command prints one JSON object on stdout and nothing on stderr unless it failed.
 
 - On Windows `StoryForge.cmd` and `storyforge.cmd` are the same file name, so the repo ships one
   file for both jobs. It tries `py -3` first, then `python`, and works from folders whose names
@@ -26,15 +31,58 @@ python server/storyforge.py <same commands>
   Forge server answers `/api/ping` there, it opens the browser to that server and exits 0. If
   another program holds the port, it exits 2 with a message suggesting `--port`. Ctrl+C stops it
   cleanly. Use `--port 0` to get any free port (the banner prints the URL).
-- `doctor` reports the Python version, whether the app files are present, the version, the library
-  path and whether it is writable, the port state (`free`, `storyforge` or `other`) and which local
-  model servers answer. It probes LM Studio 1234, Ollama 11434, KoboldCpp 5001,
-  text-generation-webui 5000, SwarmUI 7801 and Stable Diffusion WebUI 7860, with a 2 s parallel
-  probe each. `--online` also checks openrouter.ai and aihorde.net. `--json` prints one JSON object
-  with `ok, version, python, app, library, port, local, online, problems`. It exits 0 when the app
-  can run and 1 otherwise. Doctor never creates the library or the log folder.
-- `version` prints the version read from `app/js/version.js`, which is the single source of the
-  version.
+- `doctor` checks four groups separately, because they fail for different reasons:
+  - `toolchain`: Python 3.10 or newer (a problem otherwise); Node.js and Microsoft Edge or Chrome
+    are only needed by the tests, so their absence is a warning.
+  - `payload`: `app/index.html` and every file it references, `app/js/version.js`, a module for
+    every routed view, and the app version equal to the server's (`VERSION`).
+  - `library`: the library folder (or its nearest existing parent) is writable.
+  - `port`: the port is free or already serves Story Forge (`free`, `storyforge` or `other`).
+
+  It also lists which local servers answer: LM Studio 1234, Ollama 11434, KoboldCpp 5001,
+  text-generation-webui 5000, SwarmUI 7801, Stable Diffusion WebUI 7860, ComfyUI 8188 and the
+  ComfyUI backend SwarmUI runs on 7821 (2 s parallel probes; ComfyUI only counts when
+  `GET /system_stats` answers its JSON). `--online` also checks openrouter.ai and aihorde.net.
+  `--json` prints `ok, health, version, python, app, library, port, local, online, toolchain,
+  payload, problems, warnings`; `health` is `{ok, groups: {<group>: {ok, problems, warnings}}}`
+  and every problem or warning is `{check, message, fix}`. `problems` and `warnings` are the same
+  messages as flat lists. Doctor never creates the library or the log folder.
+- `capabilities` prints what this version can do, generated from the code: the commands and their
+  options (from the argument parser), the views (`app/js/ui/router.js`), the text routes
+  (`PROVIDER_TEMPLATES`) and image routes (`IMAGE_PROVIDERS`), the import and export formats (each
+  backed by the function that implements it), the exit codes, and whether each local server is up
+  (`--no-probe` skips the probes). Anything it cannot read is listed under `warnings`.
+- `route "<request>"` maps a plain request ("make a manga page", "import a SillyTavern card",
+  "use my local ComfyUI", "export EPUB") to the view and its URL hash, the doc that matters and
+  the first step. An unknown request exits 0 with the list of things it knows.
+- `verify` runs the three test gates (`node --test tests/`, the server suite, the headless
+  smoke) in parallel as one table with one verdict; `--quick` skips the browser smoke and says so;
+  `--json` ends with a `failures` list of `{check, cause}`. A check that cannot run (no Node, no
+  browser, no `tests/` folder in a release archive) is reported as skipped with the reason and
+  makes the verdict `incomplete`, never a pass. See `docs/TESTING.md`.
+- `version` prints the version from `VERSION`, a mirror of `app/js/version.js` (the owner).
+  `--version` anywhere on the command line answers the same before anything else loads, so
+  `StoryForge.cmd --version` works too.
+- Every usage error names what was wrong and shows a working example; with `--json` it is
+  `{"ok": false, "error": {"code": "usage", "message", "example"}}` on stdout.
+
+### Exit codes
+
+| Command | Code | Meaning |
+| --- | --- | --- |
+| `serve` | 0 | stopped cleanly, or Story Forge already runs on that port (the browser was opened) |
+| `serve` | 1 | the library folder cannot be created |
+| `serve` | 2 | the port is used by another program |
+| `doctor` | 0 | healthy (warnings allowed) |
+| `doctor` | 1 | at least one problem; `health.groups` names each fix |
+| `capabilities` | 0 | always; unreadable app sources are listed under `warnings` |
+| `route` | 0 | matched, or an unknown request (the reply lists what is known) |
+| `verify` | 0 | every check that ran passed (with `--quick` the smoke is skipped by request) |
+| `verify` | 1 | a check failed; see `failures` |
+| `verify` | 3 | incomplete: a check could not run |
+| `version` | 0 | always |
+| any | 2 | usage error (bad or missing argument) |
+| any | 130 | Ctrl+C |
 - Hidden developer options: `--app PATH` (serve and doctor) points at another app folder, and
   `--log-dir PATH` (serve) moves the log. The tests use both.
 
@@ -123,8 +171,9 @@ Every error the server generates is JSON: `{"error":{"code":"…","message":"…
 | Library | `<repo>/library` | `--library PATH`, or env `STORYFORGE_LIBRARY` |
 | Log | `<repo>/logs/storyforge.log`, rotating 1 MB x 3 | `--log-dir` (developer) |
 
-- Log lines read `time method path status ms`. The path never includes the query string, and
-  header values and bodies are never logged. Corrupt library files are logged as `WARN` lines and
+- Log lines read `time method path status ms`. The path never includes the query string, a
+  proxied request is logged only as far as its host (`/api/proxy/https/openrouter.ai/...`, because
+  an upstream path can carry a prompt), and header values and bodies are never logged. Corrupt library files are logged as `WARN` lines and
   handler errors as `ERROR` lines.
 - The console prints a start banner (URL and library path) and after that only errors.
 - `library/` and `logs/` are git-ignored.
@@ -146,3 +195,8 @@ and never open a browser. They cover:
 - chunked and close-delimited streaming: the client must see chunk 1 while the upstream is
   still blocked
 - `version`, `doctor --json` and `serve`, including the port-busy paths and a clean Ctrl+C stop
+
+`tests/server/test_cli.py` covers the doctor groups and exit codes, the ComfyUI probe, capabilities
+against the real modules (cross-checked through Node when it is installed), route, and verify with
+an injected runner. `tests/server/test_version.py` keeps the version mirrors in step and covers
+`tools/bump.py`; `tests/server/test_release.py` covers the reproducible release build.

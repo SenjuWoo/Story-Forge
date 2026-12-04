@@ -9,8 +9,8 @@ import {
   shortcut, confirmDialog, promptDialog, toast, icon
 } from '../kit.js';
 import { createSim, tickSim, simTime, possess, SimPaused } from '../../core/sim.js';
-import { projectFromStarter } from '../../core/forge.js';
 import { SIM_DEFAULTS, STARTERS } from '../../data/index.js';
+import { illustratedStarter } from '../starter-art.js';
 import { LivingFrame } from '../media.js';
 import { formatRoute } from '../router.js';
 import { SPEEDS, initials, hueFor } from '../world-model.js';
@@ -44,7 +44,7 @@ export async function mount(el, app, params = {}) {
   if (Number.isInteger(starterIdx) && STARTERS[starterIdx] && project.starterId !== STARTERS[starterIdx].id) {
     const list = await app.listProjects();
     const found = list.find((x) => x.index && x.index.starterId === STARTERS[starterIdx].id);
-    const target = found ? found.id : (await app.addProject(projectFromStarter(STARTERS[starterIdx]))).id;
+    const target = found ? found.id : (await app.addProject(await illustratedStarter(app, STARTERS[starterIdx]))).id;
     app.navigate(formatRoute('world', target, { query }), { replace: true });
     return () => {};
   }

@@ -1,10 +1,11 @@
 // Pictures on a codex sheet: the portrait (paint, upload, choose from the gallery, drop, remove)
 // and a character's expression sheet (visual novel sprites: paint one, paint every missing one
-// as one stoppable run, upload, clear). Every picture goes through media.js.
+// as one stoppable run, upload, clear; painted from the portrait when there is one). Every picture
+// goes through media.js.
 
 import { h, signal, Button, IconButton, Modal, Meter, pickFile, toast, icon, confirmDialog } from './kit.js';
 import { makeImage, importImage, LivingFrame } from './media.js';
-import { characterImageRequest, locationImageRequest, ruleSceneRequest } from '../core/images.js';
+import { characterImageRequest, expressionImageRequest, locationImageRequest, ruleSceneRequest } from '../core/images.js';
 import { EXPRESSIONS } from '../data/index.js';
 import { missingExpressions, initials } from './codex-data.js';
 import { nowIso } from '../core/util.js';
@@ -160,9 +161,10 @@ export function ExpressionSheet(app, { project, entry, onChange }) {
     onChange();
   };
   const link = () => ({ type: 'character', id: entry.id });
-  // 'bust' is the frame the brief asks for; images.js falls back to the portrait frame for it.
+  // The portrait is the look reference: each sprite is painted from it (image to image, same seed,
+  // same visual tags) so face, hair and clothes hold. Without a portrait it is painted fresh.
   const paintOne = async (ex, label) => {
-    const req = characterImageRequest(project, app.presets, entry, { frame: 'bust', expression: ex.id });
+    const req = expressionImageRequest(project, app.presets, entry, ex.id);
     const id = await makeImage(app, req, { label: label || `Painting ${entry.name}: ${ex.name}`, caption: `${entry.name} - ${ex.name}`, link: link(), project });
     if (id) setSprite(ex.id, id);
     return id;
@@ -219,7 +221,8 @@ export function ExpressionSheet(app, { project, entry, onChange }) {
     h('div.cx-sprites-bar', null,
       h('p.cx-sub', null, () => {
         const n = missingCount();
-        return n ? `${EXPRESSIONS.length - n} of ${EXPRESSIONS.length} painted. The visual novel falls back to neutral, then the portrait.` : 'Every expression is painted.';
+        const ref = entry.imageAssetId ? ' Sprites are painted from the portrait, so they keep its look.' : ' Paint the portrait first and every sprite keeps its look.';
+        return (n ? `${EXPRESSIONS.length - n} of ${EXPRESSIONS.length} painted. The visual novel falls back to neutral, then the portrait.` : 'Every expression is painted.') + ref;
       }),
       h('div.cx-sprites-actions', null,
         () => (running.get()

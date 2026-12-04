@@ -9,5 +9,5 @@
 - Existing-repository maintenance: preserve its remote/visibility and follow the requested update, documentation, push and release scope.
 - Read-only inputs: the supplied prompt and preset reference folders (inspiration only; nothing is copied from them).
 - User data: `library/` and `logs/` are git-ignored and never part of a release.
-- Release staging: the product is `app/`, `server/`, `StoryForge.cmd`, `README.md`, `LICENSE`; ownership notes, STATE/PLAN, tests, lessons, logs and the library stay out of a release archive.
+- Release staging: the product is `app/`, `server/`, `StoryForge.cmd`, `README.md`, `LICENSE`, `VERSION`, built by `tools/build_release.py` from tracked files; ownership notes, STATE/PLAN, tests, lessons, logs and the library stay out of a release archive.
 - Recovery: read STATE.md and version/build/run metadata before continuing; keep one last known-good artifact (the previous release) and prune older release archives, snapshots and backups (bundle `TOOLS/prune_backups.py`).

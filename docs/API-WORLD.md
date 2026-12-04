@@ -61,27 +61,49 @@ cap the bubble width at ~45% of the panel, and let `long` bubbles wrap smaller.
 
 ## images.js
 
+The barrel for the picture engine: `images-providers.js` (routing, settings, `generateImage`),
+`images-local.js` (SwarmUI, Automatic1111), `images-comfy.js` (ComfyUI), `images-cloud.js`
+(Pollinations, Horde, OpenRouter), `images-net.js` (fetch, proxy, caches) and `images-prompts.js`
+(request builders). How to set each route up: [IMAGES.md](IMAGES.md).
+
 | Export | Notes |
 |---|---|
-| `generateImage(ctx, { prompt, negative, width, height, seed, signal, onProgress, pollMs = 4000 })` -> `Asset` | Provider = `ctx.settings.roles.image.providerId` (null -> `pollinations`), model = `roles.image.model`. Options = `ctx.settings.imageProviders` over `IMAGE_PROVIDER_DEFAULTS`. Key = `ctx.getKey(providerId)` (OpenRouter: `getKey(imageProviders.openrouter.providerId)`). Size is fitted per provider (`fitImageSize`). Asset: `{ id, kind: 'asset', mime, dataUrl, width, height, prompt, provider, createdAt, seed }`; store it in the `assets` collection and reference its id. |
-| `ImageError` | `code`: `none` (turned off / unknown provider), `network`, `auth`, `rate_limit` (`retryAfter` seconds), `failed` (`status` when HTTP), `aborted` (`name 'AbortError'`, so `isAbortError` matches). |
-| `IMAGE_PROVIDERS` | `[{ id, name, free, needsKey, local, note }]`: pollinations, horde, openrouter, a1111, swarmui, none. |
-| `IMAGE_PROVIDER_DEFAULTS` | `{ a1111: { baseUrl }, swarmui: { baseUrl }, openrouter: { providerId: 'openrouter' } }`. |
-| `fitImageSize(providerId, w, h, { keyed })` | Horde anonymous: multiples of 64, <= 1024 a side, <= 1024x1024 area (proportional). Horde keyed: 2048 a side, 1536x1536 area. Others: multiples of 8, 64..2048. |
-| `characterImageRequest(project, presets, entry, { frame = 'portrait', expression, artStyleId })` | Pure. `fields.visual` (else a line built from age/species/pronouns/appearance) + expression tags + frame + art style; frame size from `IMAGE_FRAMES`; `seed = seedFor(entry.id)` so every expression of a character shares a seed. |
-| `locationImageRequest(project, presets, entry, { artStyleId })` | Pure. Background frame (1280x720). |
+| `generateImage(ctx, request)` -> `Asset` | Provider = `ctx.settings.roles.image.providerId` (null -> `pollinations`). Request: `{ prompt, negative, width, height, seed, signal, onProgress, pollMs, parts, dialect, raw, init, reference, model, steps, cfg, sampler, scheduler, shift, guidance }`. Typed request values beat the provider settings, which beat the image profile. `parts` (from the builders) is recomposed in the provider's dialect, then the profile's quality prefix and negative are added; `raw: true` sends `prompt`/`negative` exactly as given ("Same again"). `init: { dataUrl \| assetId, strength }` paints from a picture (img2img) where the provider can; elsewhere it is dropped and `meta.initNote` says so. `reference` is the asset id the look came from. Asset: `{ id, kind: 'asset', mime, dataUrl, width, height, prompt, provider, model, seed, createdAt, meta }`, `meta = { provider, model, seed, steps, cfg, sampler, scheduler, shift, guidance, width, height, prompt, negative, init, strength, initAssetId, reference, profileId, dialect, seconds, workflow?, initNote? }`. |
+| `ImageError` | `code`: `none` (turned off / unknown provider), `network` (also the launcher's 502 `upstream_unreachable`), `auth`, `rate_limit` (`retryAfter` seconds), `failed` (`status` when HTTP; ComfyUI validation and execution errors are put in plain words), `aborted` (`name 'AbortError'`, so `isAbortError` matches). |
+| `IMAGE_PROVIDERS` | `[{ id, name, free, needsKey, local, note, caps }]`: pollinations, horde, openrouter, a1111, swarmui, comfyui, none. `caps = { listModels, img2img, negative, params, needsModel }`; `imageCaps(id)` reads it. |
+| `IMAGE_PROVIDER_DEFAULTS` | `a1111`/`swarmui`: `{ baseUrl, useProxy: true }`; `comfyui`: `{ baseUrl: 'http://127.0.0.1:8188', useProxy: true, workflow: '', workflowImg2img: '' }`; `openrouter`: `{ providerId: 'openrouter' }`. Per-provider optional keys: `model`, `profileId`, `dialect`, `steps`, `cfg`, `sampler`, `scheduler`, `shift`, `guidance`. |
+| `resolveImageSettings(settings, providerId)` | `{ providerId, conf, profile, caps, dialect, model, quality, negative, params }` as `generateImage` will use them. Automatic1111 gets its own sampler/scheduler names from the profile; providers without `caps.params` get nulls. |
+| `imageProfile(id)` | One of `IMAGE_PROFILES` (`data/visuals.js`): `auto`, `sdxl-tags`, `anima-tags`, `flux-natural`. |
+| `listImageModels(ctx, providerId, { refresh, signal })` | `[{ id, name, hint, loaded?, kind?, family }]`. SwarmUI ListModels, ComfyUI `/object_info` (checkpoints and diffusion models, `kind`), Automatic1111 `/sdapi/v1/sd-models`, Horde, Pollinations, OpenRouter. Cached per server for a minute; `refresh` asks again. A server that is down rejects with `network`. |
+| `listImageSamplers(ctx, providerId)` | `{ samplers, schedulers }` from ComfyUI's KSampler or Automatic1111. |
+| `findLocalImageServers(ctx, { signal, timeoutMs = 2500, servers })` | Asks the usual ports (`LOCAL_IMAGE_SERVERS`) through the launcher and resolves `[{ providerId, name, baseUrl }]` for each that answers. Never throws. |
+| `describeComfyWorkflow(text)`, `validateWorkflow(input)` | `{ ok, graph, errors, warnings, placeholders, canImg2img, nodes }`. Recognises the editor format (asks for Export (API)), a `/prompt` body, a missing `%prompt%`, a missing output node and broken links. |
+| `fillWorkflow(graph, values)`, `COMFY_PLACEHOLDERS`, `explainComfyErrors(body)` | Placeholder filling (a placeholder that fills a whole string becomes a number where the value is one) and the plain-words explanation of a refused `/prompt`. |
+| `pickModel(list, family)` | The automatic model: one that fits the profile family, the loaded one first, else the first listed. |
+| `fitImageSize(providerId, w, h, { keyed })` | Horde anonymous: multiples of 64, <= 1024 a side, <= 1024x1024 area (proportional). Horde keyed: 2048 a side, 1536x1536 area. SwarmUI and ComfyUI: multiples of 16. Others: multiples of 8, 64..2048. |
+| `characterImageRequest(project, presets, entry, { frame = 'portrait', expression, artStyleId, dialect, fromPortrait, strength })` | Pure. `fields.visual` (else a line built from age/species/pronouns/appearance) + expression + frame + art style, as `prompt` and `parts`. `seed = seedFor(entry.id)`, so every picture of a character shares a seed. `fromPortrait: true` with a `portraitId` adds `init: { assetId, strength = LOOK_REFERENCE.strength }` and `reference`. |
+| `expressionImageRequest(project, presets, entry, expression, { frame = 'bust', artStyleId, dialect, strength })` | Pure. The expression sprite painted from the portrait (look reference) when there is one. Used by the codex expression sheet and the VN sprite painter. |
+| `locationImageRequest(project, presets, entry, { artStyleId, fromPicture, extra, strength })` | Pure. Background frame (1280x720); `fromPicture` repaints the location's own picture (`extra` is added to the place, e.g. a time of day or weather). |
+| `repeatImageRequest(asset, { providerId, prompt, negative })` | Pure. "Same again": the stored prompt, negative, seed and size sent `raw`; model and sampling numbers only when `providerId` painted it; the starting picture kept. Pictures without a record fall back to `prompt`/`negative`. `null` without a prompt. |
+| `composePrompt(parts, dialect)`, `mergeTags(...lists)` | `natural`: the sentence order the app always used. `tags`: subjects, framing, expression, place, moment, style, deduplicated. |
 | `sceneImageRequest(ctx, project, { text, castIds, artStyleId, useModel = true, signal })` | `image.prompt` task with rule fallback. Returns the request plus `source: 'model' \| 'rules'`, `livingPresetId`, and `error` when it fell back. Abort is rethrown. |
 | `pickLivingPreset(text)` -> preset id | `LIVING_HINTS` whole-word occurrences, best score wins, ties to the earlier hint, default `gentle`. |
-| `seedFor(id)`, `artStyleFor(presets, project, id)`, `livingPresetFor(presets, id)`, `characterVisual(entry)`, `locationVisual(entry)`, `ruleSceneRequest(...)` | Builders. Art style id order: explicit, `project.settings.artStyleId`, `DEFAULT_ART_STYLE_ID`; `world.visualStyle` is appended only when neither is set. |
+| `seedFor(id)`, `artStyleFor(presets, project, id)`, `livingPresetFor(presets, id)`, `characterVisual(entry, { dialect })`, `locationVisual(entry)`, `ruleSceneRequest(..., { dialect })` | Builders. Art style id order: explicit, `project.settings.artStyleId`, `DEFAULT_ART_STYLE_ID`; `world.visualStyle` is appended only when neither is set. |
 | `blobToDataUrl(blob)`, `dataUrlToBytes(dataUrl)`, `dataUrlMime(dataUrl)`, `sniffMime(bytes)` | Byte helpers (Node and browser). |
 
-Provider notes: Horde polls `/generate/check/{id}` every `pollMs` and calls
-`onProgress({ wait, queue, done, processing })` after each check; cancelling (`signal`) stops polling
-and fires `DELETE /generate/status/{id}` best-effort. A direct fetch that fails at the network level
-(CORS, local server not reachable from the page) is retried once through
-`${ctx.proxyBase}/${scheme}/${host}/${path}?${query}` when `ctx.proxyBase` is set (pass `'/api/proxy'`
-when the launcher's `/api/ping` answered). Horde's `seed` is sent as a string (the Horde API types it
-so).
+Routing: a local provider (`a1111`, `swarmui`, `comfyui`) with `useProxy !== false` goes straight
+through `${ctx.proxyBase}/${scheme}/${host}/${path}?${query}` when `ctx.proxyBase` is set (pass
+`'/api/proxy'` when the launcher's `/api/ping` answered). Everything else is fetched directly; a
+fetch that fails at the network level is retried once through the proxy and that origin is then
+proxied for the rest of the session (per `ctx`).
+
+Progress and cancelling: Horde polls `/generate/check/{id}` every `pollMs` and calls
+`onProgress({ wait, queue, done, processing })`; Automatic1111 polls `/sdapi/v1/progress`
+(`progress` 0..1); ComfyUI polls `/history/{id}` and `/queue`; SwarmUI reports only that it is
+painting. Cancelling (`signal`) stops the job on the server, not only the request: Horde `DELETE
+/generate/status/{id}`, Automatic1111 `/sdapi/v1/interrupt`, SwarmUI `InterruptAll` for this
+session, ComfyUI deletes a pending job or interrupts the running one, and waits until it has left
+the queue. Horde's `seed` is sent as a string (the Horde API types it so).
 
 ## sim.js
 

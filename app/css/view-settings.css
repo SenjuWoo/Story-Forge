@@ -69,10 +69,35 @@
 .set-location > svg { color: var(--text-faint); margin-top: 2px; }
 .set-path { font-size: 12px; word-break: break-all; }
 
+/* Pictures */
+.set-img-provider { display: flex; flex-direction: column; gap: var(--s-3); }
+.set-img-find { display: flex; align-items: flex-end; gap: var(--s-2); flex-wrap: wrap; font-size: 12px; padding-bottom: 4px; }
+.set-found { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.set-found-item { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; font-size: 13px; padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface-1); }
+.set-found-item > svg { color: var(--ok); flex: none; }
+.set-found-item > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.set-img-model-row { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.set-img-model-row > .sf-select, .set-img-model-row > .sf-input, .set-img-model-row > input { flex: 1; min-width: 0; }
+.set-img-model { display: flex; flex-direction: column; gap: 6px; max-width: 720px; }
+.set-img-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--s-3); max-width: 720px; }
+.set-img-params-wrap { display: flex; flex-direction: column; gap: 6px; }
+.set-img-comfy { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3) var(--s-4); border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface-1); }
+.set-img-workflows { display: flex; flex-direction: column; gap: var(--s-3); }
+.set-img-workflow, .set-img-workflow2 { font-size: 12px; }
+.set-img-check { display: flex; flex-direction: column; gap: 4px; }
+.set-img-check ul { margin: 0; padding-left: 20px; font-size: 12.5px; line-height: 1.5; }
+.set-img-errors { color: var(--text); }
+.set-img-test-row { align-items: flex-start; }
+.set-img-result { align-items: flex-start; flex-wrap: wrap; }
+.set-img-result .set-test-img { width: 192px; height: 192px; object-fit: contain; background: var(--bg); }
+.set-img-status > span { overflow-wrap: anywhere; }
+
 @media (max-width: 719.98px) {
   .settings { padding: var(--s-4) var(--s-4) var(--s-7); }
   .settings-title { font-size: 24px; }
   .set-grid, .set-edit { grid-template-columns: 1fr; }
+  .set-img-params { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .set-img-result .set-test-img { width: 100%; max-width: 256px; height: auto; aspect-ratio: 1; }
   .set-role { grid-template-columns: 1fr; gap: var(--s-2); }
   .settings-tabs { overflow-x: auto; }
 }

@@ -33,11 +33,14 @@ function progressText(p) {
 }
 
 /**
- * Make a picture from an image request (`characterImageRequest`, `locationImageRequest`,
- * `sceneImageRequest`, `panelImageRequest` all return one), store it and file it in the gallery.
- * Runs as an `app.task`, so it shows in the top bar with Stop and explains its own errors.
+ * Make a picture from an image request (`characterImageRequest`, `expressionImageRequest`,
+ * `locationImageRequest`, `sceneImageRequest`, `panelImageRequest` all return one), store it and
+ * file it in the gallery. Runs as an `app.task`, so it shows in the top bar with Stop and explains
+ * its own errors. A request with `init: { assetId, strength }` (a look reference) is painted from
+ * that stored picture where the image provider can; the asset's `meta.init` says whether it was.
  * @param {object} app
- * @param {{ prompt: string, negative?: string, width?: number, height?: number, seed?: number }} request
+ * @param {{ prompt: string, negative?: string, width?: number, height?: number, seed?: number,
+ *   init?: { assetId?: string, dataUrl?: string, strength?: number }, raw?: boolean }} request
  * @param {{ label?: string, caption?: string, link?: { type: string, id: string }|null, project?: object,
  *   gallery?: boolean, save?: boolean }} [opts]
  * @returns {Promise<string|null|undefined>} asset id; `undefined` when stopped, `null` when it failed
@@ -49,20 +52,33 @@ export async function makeImage(app, request, { label = 'Painting a picture', ca
     });
     return null;
   }
+  let req = request;
+  // The reference picture comes from the asset cache (a just-painted portrait may still be writing).
+  if (request && request.init && request.init.assetId && !request.init.dataUrl) {
+    const dataUrl = await app.asset(request.init.assetId);
+    req = { ...request, init: dataUrl ? { ...request.init, dataUrl } : request.init };
+  }
   let asset;
   try {
     asset = await app.task(label, (signal, task) => generateImage(app.ctx, {
-      ...request, signal, onProgress: (p) => task.setStatus(progressText(p))
+      ...req, signal, onProgress: (p) => task.setStatus(progressText(p))
     }));
   } catch {
     return null; // already explained by app.task
   }
   if (!asset) return undefined;
+  const note = asset.meta && asset.meta.initNote;
+  if (note && !noted.has(note)) {
+    noted.add(note); // once per kind of note, so a batch of sprites does not stack toasts
+    toast(note, { tone: 'info' });
+  }
   const id = app.saveAsset(asset);
-  if (project && gallery) addToGallery(project, { assetId: id, caption, prompt: request.prompt || '', link });
+  if (project && gallery) addToGallery(project, { assetId: id, caption, prompt: asset.prompt || request.prompt || '', link });
   if (project && save) app.saveProject();
   return id;
 }
+
+const noted = new Set();
 
 function loadImage(src) {
   return new Promise((resolve, reject) => {

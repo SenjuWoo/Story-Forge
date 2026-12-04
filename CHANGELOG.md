@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.2.0
+
+Pictures that work on your own GPU, characters that keep their face, and starter worlds that open
+fully illustrated.
+
+### Pictures
+- **ComfyUI route**: a built-in graph for checkpoint models, or your own workflow (Export (API))
+  with `%prompt%`, `%seed%`, `%model%` and other placeholders, so any model family works. An Anima
+  example workflow is included.
+- **SwarmUI and Automatic1111 fixed and extended**: 0.1.0 sent SwarmUI no model and it refused
+  every picture. The model list now comes from the server, a model is picked when none is set,
+  and steps, CFG, sampler, scheduler and shift can be set per provider. Stop ends the job on the
+  server too.
+- **Image profiles** (Anima tags, SDXL / Illustrious tags, Flux sentences) set the prompt style,
+  quality words, negative prompt and sampling numbers. *Automatic* reads the model's family and
+  uses the profile that fits it.
+- **The same character in every picture**: expression sprites and busts are painted from the
+  character's portrait with the same seed and the same visual tags. With SwarmUI they come back
+  cut out of their background, so they stand on the visual novel stage; a portrait with a
+  background is shown with soft edges instead of as a rectangle.
+- **Gallery**: *Same again* and *Variation*, and every picture shows how it was made (model, seed,
+  sampler, starting picture, time).
+- **Settings > Pictures**: model picker with refresh, a plain message when a server is down,
+  *Look for local servers*, and a test that shows the picture with its time and model.
+
+### Starter worlds
+- The three starter worlds ship with their art: a cover, a portrait and a cut-out sprite for every
+  character and a picture of every place (44 pictures, painted locally for this project). They
+  appear on the Home cards, in the Codex, the Gallery, Play and the visual novel with no model and
+  no key, and can be replaced like any other picture.
+
+### Launcher
+- New commands: `doctor` now groups its checks (toolchain, payload, library, port) with a fix for
+  each problem and exits 1 when something is wrong; `capabilities`, `route "<request>"`,
+  `verify [--quick]` and `--version`; every command takes `--json`.
+- The log no longer records the path of a proxied request (a Pollinations prompt is part of its
+  address). `serve --port` rejects a port outside 0-65535 instead of crashing.
+
+### Project
+- One version source (`VERSION`) with a test that every copy matches, `tools/bump.py`, a
+  reproducible release build with checksums and a manifest (`tools/build_release.py`), and a
+  workflow that rebuilds each release from its tag and compares the bytes.
+- `SECURITY.md`, `DECISIONS.md`, `docs/IMAGES.md`, `docs/TESTING.md`, `docs/UPDATING.md`.
+
 ## 0.1.0
 
 First release.

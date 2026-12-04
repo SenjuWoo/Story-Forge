@@ -8,6 +8,31 @@ import { stageAt } from '../core/vn.js';
 import { getEntry } from '../core/schema.js';
 import { LivingFrame } from './media.js';
 import { spriteFor } from './vn-logic.js';
+
+/**
+ * True when a picture has no see-through corners: a portrait with its own background, which the
+ * stage shows with soft edges. A cut-out sprite (transparent background) is shown as it is.
+ */
+function isOpaque(url) {
+  return new Promise((resolve) => {
+    if (!url) { resolve(false); return; }
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = 8; c.height = 8;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0, 8, 8);
+        const d = g.getImageData(0, 0, 8, 8).data;
+        resolve(d[3] > 250 && d[7 * 4 + 3] > 250);
+      } catch {
+        resolve(false);
+      }
+    };
+    img.onerror = () => resolve(false);
+    img.src = url;
+  });
+}
 import { initialOf } from './play-logic.js';
 
 const FADE_MS = 220;
@@ -115,7 +140,10 @@ export function createStage(app, ctl) {
       if (assetId) {
         rec.frame = LivingFrame(app, { assetId, living: false, interactive: false, fit: 'contain', label: c.name, class: 'vn-bust-img' });
         wrap.appendChild(rec.frame.el);
+        wrap.classList.remove('is-framed');
+        Promise.resolve(app.asset(assetId)).then(isOpaque).then((opaque) => { if (rec.assetId === assetId) wrap.classList.toggle('is-framed', opaque); }, () => {});
       } else {
+        wrap.classList.remove('is-framed');
         wrap.appendChild(h('div.vn-sil', null, h('span.vn-sil-initial', null, initialOf(c.name)), h('span.vn-sil-name', null, c.name)));
       }
     };

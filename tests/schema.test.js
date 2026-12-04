@@ -167,7 +167,8 @@ test('app settings: defaults, null roles, apiKey stripped', () => {
   assert.equal(s.onboarded, false);
   // SPEC 6.15: image provider endpoints and new-project defaults
   assert.deepEqual(s.imageProviders, {
-    a1111: { baseUrl: 'http://127.0.0.1:7860' }, swarmui: { baseUrl: 'http://127.0.0.1:7801' }, openrouter: { providerId: 'openrouter' }
+    a1111: { baseUrl: 'http://127.0.0.1:7860', useProxy: true }, swarmui: { baseUrl: 'http://127.0.0.1:7801', useProxy: true },
+    comfyui: { baseUrl: 'http://127.0.0.1:8188', useProxy: true, workflow: '', workflowImg2img: '' }, openrouter: { providerId: 'openrouter' }
   });
   assert.deepEqual(s.defaults, { ratingId: 'unbound', styleId: 'cinematic', artStyleId: 'anime' });
   const kept = newAppSettings({ defaults: { ratingId: 'teen' }, imageProviders: { a1111: { baseUrl: 'http://box:7860' } } });
@@ -175,6 +176,10 @@ test('app settings: defaults, null roles, apiKey stripped', () => {
   assert.equal(kept.defaults.styleId, 'cinematic');
   assert.equal(kept.imageProviders.a1111.baseUrl, 'http://box:7860');
   assert.equal(kept.imageProviders.swarmui.baseUrl, 'http://127.0.0.1:7801');
+  // Per-provider merge: a stored provider keeps its values and gains keys added later.
+  const older = newAppSettings({ imageProviders: { swarmui: { baseUrl: 'http://box:7801', model: 'm', profileId: 'anima-tags' } } });
+  assert.deepEqual(older.imageProviders.swarmui, { baseUrl: 'http://box:7801', model: 'm', profileId: 'anima-tags', useProxy: true });
+  assert.equal(older.imageProviders.comfyui.workflow, '');
   const m = migrateSettings({
     providers: [{ id: 'openrouter', kind: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-secret' }],
     roles: { writer: { providerId: 'openrouter', model: 'x' }, utility: { providerId: null, model: '' } },

@@ -39,9 +39,15 @@ const json = (obj, status = 200, headers = {}) => new Response(JSON.stringify(ob
 const image = (bytes, type) => new Response(bytes, { status: 200, headers: type ? { 'content-type': type } : {} });
 const ctxWith = (fetchImpl, settings = {}, extra = {}) => ({ settings: { roles: { image: null }, ...settings }, fetchImpl, ...extra });
 
-test('IMAGE_PROVIDERS lists the six providers with pollinations first', () => {
-  assert.deepEqual(IMAGE_PROVIDERS.map((p) => p.id), ['pollinations', 'horde', 'openrouter', 'a1111', 'swarmui', 'none']);
-  for (const p of IMAGE_PROVIDERS) for (const k of ['id', 'name', 'free', 'needsKey', 'local', 'note']) assert.ok(k in p);
+test('IMAGE_PROVIDERS lists the seven providers with pollinations first and their capabilities', () => {
+  assert.deepEqual(IMAGE_PROVIDERS.map((p) => p.id), ['pollinations', 'horde', 'openrouter', 'a1111', 'swarmui', 'comfyui', 'none']);
+  for (const p of IMAGE_PROVIDERS) {
+    for (const k of ['id', 'name', 'free', 'needsKey', 'local', 'note', 'caps']) assert.ok(k in p);
+    for (const c of ['listModels', 'img2img', 'negative', 'params', 'needsModel']) assert.equal(typeof p.caps[c], 'boolean', `${p.id}.caps.${c}`);
+  }
+  const byId = Object.fromEntries(IMAGE_PROVIDERS.map((p) => [p.id, p.caps]));
+  for (const id of ['a1111', 'swarmui', 'comfyui']) assert.ok(byId[id].img2img && byId[id].params && byId[id].listModels, id);
+  assert.equal(byId.pollinations.img2img, false);
 });
 
 test('fitImageSize: horde anonymous budget, keyed limits, local multiples of 8', () => {
@@ -187,11 +193,25 @@ test('swarmui: session, generate, then fetch the image path', async () => {
   await assert.rejects(generateImage(ctxWith(err, { roles: { image: { providerId: 'swarmui' } } }), { prompt: 'x' }), (e) => e.code === 'failed' && /Model not found/.test(e.message));
 });
 
-test('a blocked direct fetch is retried once through the proxy', async () => {
-  const f = fakeFetch((url, init, n) => (n === 1 ? new TypeError('Failed to fetch') : json({ images: [bytesToBase64(PNG)] })));
-  await generateImage(ctxWith(f, { roles: { image: { providerId: 'a1111' } } }, { proxyBase: '/api/proxy' }), { prompt: 'x', seed: 1 });
+test('a blocked direct fetch is retried once through the proxy; local servers go straight through it', async () => {
+  const f = fakeFetch((url, init, n) => (n === 1 ? new TypeError('Failed to fetch') : image(PNG, 'image/png')));
+  const ctx = ctxWith(f, {}, { proxyBase: '/api/proxy' });
+  await generateImage(ctx, { prompt: 'x', seed: 1 });
   assert.equal(f.calls.length, 2);
-  assert.equal(f.calls[1].url, '/api/proxy/http/127.0.0.1:7860/sdapi/v1/txt2img');
+  assert.match(f.calls[1].url, /^\/api\/proxy\/https\/image\.pollinations\.ai\/prompt\/x\?/);
+  // The origin that needed the proxy goes straight to it next time (one request, not two).
+  await generateImage(ctx, { prompt: 'y', seed: 1 });
+  assert.equal(f.calls.length, 3);
+  assert.match(f.calls[2].url, /^\/api\/proxy\/https\/image\.pollinations\.ai\//);
+  // Local servers with the launcher: one request through the proxy, like local text providers.
+  const local = fakeFetch(() => json({ images: [bytesToBase64(PNG)] }));
+  await generateImage(ctxWith(local, { roles: { image: { providerId: 'a1111' } } }, { proxyBase: '/api/proxy' }), { prompt: 'x', seed: 1 });
+  assert.equal(local.calls.length, 1);
+  assert.equal(local.calls[0].url, '/api/proxy/http/127.0.0.1:7860/sdapi/v1/txt2img');
+  // useProxy: false goes direct first.
+  const direct = fakeFetch(() => json({ images: [bytesToBase64(PNG)] }));
+  await generateImage(ctxWith(direct, { roles: { image: { providerId: 'a1111' } }, imageProviders: { a1111: { useProxy: false } } }, { proxyBase: '/api/proxy' }), { prompt: 'x', seed: 1 });
+  assert.equal(direct.calls[0].url, 'http://127.0.0.1:7860/sdapi/v1/txt2img');
   const noProxy = fakeFetch(() => new TypeError('Failed to fetch'));
   await assert.rejects(generateImage(ctxWith(noProxy, { roles: { image: { providerId: 'a1111' } } }), { prompt: 'x' }), (e) => e.code === 'network');
   assert.equal(noProxy.calls.length, 1);

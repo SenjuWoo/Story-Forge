@@ -7,7 +7,8 @@ import {
   Menu, pickFile, icon
 } from '../kit.js';
 import { STARTERS } from '../../data/index.js';
-import { projectFromStarter } from '../../core/forge.js';
+import { starterArt } from '../../data/starter-art.js';
+import { illustratedStarter } from '../starter-art.js';
 import { createLivingImage } from '../living.js';
 import { formatRoute } from '../router.js';
 
@@ -118,7 +119,7 @@ export async function mount(el, app, params = {}) {
   const doImport = async () => importFiles(await pickFile({ accept: '.json,.png,application/json,image/png', multiple: true }));
 
   const startStarter = async (starter) => {
-    const p = projectFromStarter(starter);
+    const p = await illustratedStarter(app, starter);
     const d = app.settings.defaults || {};
     if (d.artStyleId && !p.settings.artStyleId) p.settings.artStyleId = d.artStyleId;
     const saved = await app.addProject(p);
@@ -181,7 +182,8 @@ export async function mount(el, app, params = {}) {
     const card = Card({
       title: st.title,
       subtitle: genres.map((g) => g.name).join(' · '),
-      media: h('div.home-media', null, abstractCover(st.id, accents, coverLetter(st.title))),
+      media: h('div.home-media', null, abstractCover(st.id, accents, coverLetter(st.title)),
+        h('img.home-cover-img', { src: starterArt(st).cover, alt: '', loading: 'lazy', onerror: (e) => e.currentTarget.remove() })),
       accent: accents[0],
       ratio: '21 / 9',
       onClick: () => startStarter(st),

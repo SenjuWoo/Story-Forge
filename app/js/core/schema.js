@@ -342,11 +342,16 @@ export function newAppSettings(partial = {}) {
     livingImages: true, soundscape: false, immersive: false
   }, s.ui);
   // Image provider endpoints (SPEC 6.11) and the defaults the UI applies to new projects.
-  s.imageProviders = fill({
-    a1111: { baseUrl: 'http://127.0.0.1:7860' },
-    swarmui: { baseUrl: 'http://127.0.0.1:7801' },
+  // Merged per provider, so a stored provider object gains keys added in later versions. Optional
+  // per-provider keys (model, profileId, dialect, steps, cfg, sampler, scheduler) stay absent until set.
+  const imageDefaults = {
+    a1111: { baseUrl: 'http://127.0.0.1:7860', useProxy: true },
+    swarmui: { baseUrl: 'http://127.0.0.1:7801', useProxy: true },
+    comfyui: { baseUrl: 'http://127.0.0.1:8188', useProxy: true, workflow: '', workflowImg2img: '' },
     openrouter: { providerId: 'openrouter' }
-  }, s.imageProviders);
+  };
+  s.imageProviders = obj(s.imageProviders);
+  for (const [k, d] of Object.entries(imageDefaults)) s.imageProviders[k] = fill(d, s.imageProviders[k]);
   s.defaults = fill({ ratingId: DEFAULT_RATING_ID, styleId: DEFAULT_STYLE_ID, artStyleId: DEFAULT_ART_STYLE_ID }, s.defaults);
   return s;
 }

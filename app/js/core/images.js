@@ -1,5 +1,6 @@
-// Images (SPEC 6.11): provider calls (images-providers.js), pure prompt builders
-// (images-prompts.js) and the model-assisted scene prompt. Everything public is exported here.
+// Images (SPEC 6.11): provider calls (images-providers.js, images-local.js, images-comfy.js), pure
+// prompt builders (images-prompts.js) and the model-assisted scene prompt. Everything public is
+// exported here.
 
 import { isAbortError } from './util.js';
 import { IMAGE_FRAMES } from '../data/visuals.js';
@@ -7,11 +8,14 @@ import { namedIn, clip } from './sim-names.js';
 import { artStyleFor, characterVisual, ruleSceneRequest, pickLivingPreset, seedFor } from './images-prompts.js';
 
 export {
-  ImageError, IMAGE_PROVIDERS, IMAGE_PROVIDER_DEFAULTS, generateImage, fitImageSize, sniffMime, blobToDataUrl, dataUrlToBytes, dataUrlMime
+  ImageError, IMAGE_PROVIDERS, IMAGE_PROVIDER_DEFAULTS, generateImage, fitImageSize, sniffMime, blobToDataUrl, dataUrlToBytes, dataUrlMime,
+  imageCaps, imageProfile, resolveImageSettings, listImageModels, listImageSamplers, describeComfyWorkflow, findLocalImageServers
 } from './images-providers.js';
+export { validateWorkflow, fillWorkflow, explainComfyErrors, COMFY_PLACEHOLDERS } from './images-comfy.js';
+export { pickModel } from './images-local.js';
 export {
   seedFor, artStyleFor, livingPresetFor, characterVisual, locationVisual, characterImageRequest, locationImageRequest,
-  ruleSceneRequest, pickLivingPreset
+  expressionImageRequest, ruleSceneRequest, pickLivingPreset, composePrompt, mergeTags, repeatImageRequest
 } from './images-prompts.js';
 
 function sceneCast(project, castIds, text) {

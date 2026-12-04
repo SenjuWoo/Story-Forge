@@ -1,43 +1,47 @@
 # STATE - Story Forge
 
-- **Version**: 0.1.0 (source of truth `app/js/version.js`), tag `v0.1.0`
+- **Version**: 0.2.0 (source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
-- **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI: `.github/workflows/ci.yml`
-  runs the three gates on every push.
+- **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
+  `.github/workflows/ci.yml` (three gates, four jobs, plus the `gate` job) and
+  `.github/workflows/release-verify.yml` (rebuilds a release from its tag).
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
-- **Tests**: `node --test tests/` (427), `python -I -m unittest discover -s tests/server -p "test_*.py"` (24),
-  `python tests/e2e/smoke.py` (76 interface steps in headless Edge or Chrome, offline demo)
+- **Tests**: `python server/storyforge.py verify` runs the three gates as one table:
+  `node --test tests/` (462), `python -I -m unittest discover -s tests/server -p "test_*.py"` (71),
+  `python tests/e2e/smoke.py` (77 interface steps in headless Edge or Chrome, offline demo).
+- **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
+  `SHA256SUMS` and `manifest.json` land in `build/`).
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: tag and release `v0.1.0` (every gate exit 0 locally and in CI, verifier PASS, zero open alerts).
+- **Last known good**: tag and release `v0.1.0`.
 
 ## NEXT ACTION
-- 0.1.0 is published: tag and release `v0.1.0` on GitHub. After a push, check CI and the open
-  Dependabot, code-scanning and secret-scanning alerts in the same turn.
-- Next work, in order of value: run the image providers from inside the views against real
-  services; OpenRouter sign-in round trip with a real account; a second real-model pass on a
-  long story (20+ chapters) to exercise memory and summaries.
+- 0.2.0: ship (independent verification, commit, CI and alerts on the commit, reproducible
+  release, tag `v0.2.0`). PLAN.md row T26.
+- 0.3.0 (owner's request): everything SillyTavern does, easier and more immersive: chat and group
+  chat, world simulation at house / city / country / world scale with the player inside or
+  outside and god tools on or off, still pictures brought to life, one-click setup, and more
+  systems that keep a character looking the same on Anima and other local picture models. The
+  breakdown goes into PLAN.md before the first package starts.
 
 ## Done
-- Spec (`docs/SPEC.md`), plan, ownership record, repository skeleton.
-- Built-in content: 5 ratings, 10 styles, 16 genres, 4 prompt stacks, 36 task prompts, art styles,
-  manga layouts, living-image presets, simulation rules, 3 starter worlds.
-- Core and engines in `app/js/core/` (reference: `docs/API.md`, `docs/API-WORLD.md`), 330 tests,
-  including the whole chain offline on every starter (`tests/offline-run.test.js`).
-- Local server and single launcher (`docs/SERVER.md`), 24 tests.
-- Design system and kit (`docs/UI.md`, `app/kit-demo.html`); living images (`docs/LIVING.md`,
-  `app/living-demo.html`).
-- App shell (`docs/SHELL.md`): page, rail, top bar, routing, Home, onboarding, Settings, model
-  switch, context inspector, command palette, self-test (`?selftest=1`) and its headless driver
-  `tests/e2e/smoke.py`; shared pictures and sound for views (`app/js/ui/media.js`).
-- Real model, no key: a forge and a continuation ran through AI Horde from Node; its defects are
-  fixed and covered by `tests/field.test.js`.
-- All ten views against `docs/SHELL.md`: Forge, Write (with the immersive reader), Story bible,
-  Play, Visual novel, Manga, World, Codex, Presets, Gallery; each with a self-test step file in
-  `app/js/ui/selftest/`.
-- Real model in the browser through the launcher (`docs/EVIDENCE.md`): forge with a mid-run
-  close and resume from the saved draft, write, continue, outline, play. Four more field defects
-  fixed and covered.
+- 0.1.0: spec, built-in content, core and engines, launcher, design system, living images, shell,
+  all ten views, real-model runs on AI Horde, public repository and release.
+- 0.2.0 (in the tree):
+  - Image engine v2 (`docs/IMAGES.md`): SwarmUI, ComfyUI (built-in graphs and the user's own
+    workflow), A1111, AI Horde, OpenRouter, Pollinations; model families and prompt dialects with
+    an automatic profile; painting from a portrait; cut-out sprites; Settings > Pictures with a
+    model list, a search for local servers and a test picture.
+  - Forge standard: `doctor` by cause, `capabilities`, `route`, `verify`; `VERSION` and
+    `tools/bump.py`; reproducible release; `SECURITY.md`, `DECISIONS.md`, `docs/TESTING.md`,
+    `docs/UPDATING.md`.
+  - Starter art for the three starter worlds in `app/assets/starters/` (cover, cast, cut-out
+    sprites, places), applied when a starter opens.
+  - Consistency tests (`tests/consistency.test.js`): documents against the code, one seed and
+    verbatim visual tags per character in every picture.
+  - Real run in the app on SwarmUI + Anima (`docs/EVIDENCE.md`): test picture, portrait, ten
+    expression sprites, a visual novel scene, a manga page; the defects it found are fixed.
+  - README to the forge standard with real screenshots (`docs/presentation/`).
 
 ## Open items
 - See PLAN.md rows that are not `complete`.
@@ -45,12 +49,15 @@
   self-test must run on timers.
 - Known trade-off: when a provider does not report `length`, a final line of six or more words
   with no closing punctuation is treated as cut off and trimmed (at most 40% of the reply).
-- Not run for real yet (listed in `docs/EVIDENCE.md`): image providers inside the views,
-  OpenRouter sign-in, soundscape by ear.
+- Not run for real yet (listed in `docs/EVIDENCE.md`): the built-in ComfyUI graph on a real
+  checkpoint, A1111, OpenRouter pictures and sign-in, a 20+ chapter story, soundscape by ear,
+  Python 3.10 on Windows.
+- The launcher has no endpoint that probes local servers; the app probes known ports through the
+  proxy.
+- `v0.1.0` predates the reproducible build and cannot be release-verified.
 - Demo-only screenshot states (`?demo=1&...&shot=<state>`, files `*-shot.js`, `manga-demo.js`)
   ship with the app on purpose: they are how a maintainer captures every view without a model.
-- `lessons/` is a local inbox (not committed). On this machine it holds four findings from the
-  0.1.0 build; read them before the next change.
+- `lessons/` is a local inbox. Read it before the next change.
 
 ## Research already done (do not redo)
 - 2026-12-04 probes: OpenRouter `/api/v1/models` unauthenticated (468 models, 12 `:free`,
@@ -61,3 +68,6 @@
   key; text is Turnstile-gated for browser origins; the new `gen.pollinations.ai` API needs a key.
 - Card formats: V2 `chara` and V3 `ccv3` PNG text chunks (base64 JSON); SillyTavern world info
   `{entries: {uid: {...}}}`.
+- Local pictures: SwarmUI `/API/GenerateText2Image` needs a session id and a model; background
+  removal is the `removebackground` parameter; Anima wants tags with the character first and
+  reads "comic panel" as a grid of panels.

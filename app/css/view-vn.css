@@ -57,6 +57,12 @@
 .vn-bust.is-leaving { opacity: 0; transform: translateY(3%); }
 .vn-bust .media-frame { position: relative; width: 100%; height: 100%; background: transparent; }
 .vn-bust .media-frame > .media-still { object-position: bottom center; }
+/* A portrait with its own background: fade its edges into the scene instead of a hard rectangle. */
+.vn-bust.is-framed .media-frame {
+  -webkit-mask-image: radial-gradient(ellipse 56% 60% at 50% 46%, #000 52%, transparent 100%), linear-gradient(to bottom, transparent 0, #000 12%, #000 100%);
+  mask-image: radial-gradient(ellipse 56% 60% at 50% 46%, #000 52%, transparent 100%), linear-gradient(to bottom, transparent 0, #000 12%, #000 100%);
+  -webkit-mask-composite: source-in; mask-composite: intersect;
+}
 .vn-sil {
   position: relative; width: 62%; height: 74%;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6cqw;

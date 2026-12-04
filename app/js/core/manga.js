@@ -5,7 +5,7 @@ import { newMangaPage } from './schema.js';
 import { truncateToTokens } from './util.js';
 import { MANGA_LAYOUTS, IMAGE_FRAMES } from '../data/visuals.js';
 import { namedIn, resolveEntry, normalizeName, clip, firstSentences } from './sim-names.js';
-import { artStyleFor, characterVisual, locationVisual, seedFor } from './images-prompts.js';
+import { artStyleFor, characterVisual, locationVisual, seedFor, styleParts, composePrompt, mergeTags } from './images-prompts.js';
 
 /** Page width / height the 6x6 layout grid is drawn on (B5-like portrait). Renderers should match. */
 export const PAGE_ASPECT = 0.7;
@@ -219,17 +219,34 @@ function sizeFor(layout, index) {
 
 /**
  * Image request for one panel: panel visual + the visual line of every character named in the
- * visual or the bubbles + art style + panel frame. Size follows the panel's grid cell on a
- * PAGE_ASPECT page (long side 1024, multiples of 64); seed stable per page and panel.
- * @returns {{ prompt, negative, width, height, seed }}
+ * visual or the bubbles + the look of the place the panel or its page names + art style + panel
+ * frame, with a negative that asks for one picture (no grid, no lettering). Size follows the
+ * panel's grid cell on a PAGE_ASPECT page (long side 1024, multiples of 64); seed stable per page
+ * and panel.
+ * @returns {{ prompt, parts, dialect, negative, width, height, seed }}
  */
-export function panelImageRequest(project, presets, page, panel, { artStyleId } = {}) {
-  const style = artStyleFor(presets, project, artStyleId || (page && page.artStyleId));
-  const chars = arr(project && project.codex).filter((e) => e && e.type === 'character');
-  const scan = [panel && panel.visual, ...arr(panel && panel.bubbles).flatMap((b) => [b.speaker, b.text])].filter(Boolean).join(' \n ');
+export function panelImageRequest(project, presets, page, panel, { artStyleId, dialect = 'natural' } = {}) {
+  const explicit = artStyleId || (page && page.artStyleId);
+  const style = artStyleFor(presets, project, explicit);
+  const codex = arr(project && project.codex);
+  const chars = codex.filter((e) => e && e.type === 'character');
+  const locs = codex.filter((e) => e && e.type === 'location');
+  const visual = str(panel && panel.visual).trim();
+  const scan = [visual, ...arr(panel && panel.bubbles).flatMap((b) => [b.speaker, b.text])].filter(Boolean).join(' \n ');
   const cast = namedIn(chars, scan);
+  // The place: the one this panel names, else the one the page names (a page is one scene).
+  const pageText = [page && page.title, ...arr(page && page.panels).map((pn) => pn && pn.visual)].filter(Boolean).join(' \n ');
+  const where = namedIn(locs, visual)[0] || namedIn(locs, pageText)[0] || null;
+  const place = where ? locationVisual(where).split(',').slice(0, 5).map((t) => t.trim()).filter(Boolean).join(', ') : '';
   const layout = layoutById(page && page.layout) || layoutForCount(arr(page && page.panels).length);
   const index = Math.max(0, arr(page && page.panels).indexOf(panel));
-  const prompt = [str(panel && panel.visual).trim(), ...cast.map((c) => characterVisual(c)), style.prompt, IMAGE_FRAMES.panel.prompt].filter(Boolean).join(', ');
-  return { prompt, negative: style.negative || '', ...sizeFor(layout, index), seed: seedFor(`${page && page.id}:${(panel && panel.id) || index}`) };
+  const fr = IMAGE_FRAMES.panel;
+  const parts = {
+    moment: visual, subjects: cast.map((c) => characterVisual(c, { dialect })), place,
+    framing: fr.prompt, framingTags: fr.tags || fr.prompt, ...styleParts(project, style, explicit)
+  };
+  return {
+    prompt: composePrompt(parts, dialect), parts, dialect, negative: mergeTags(style.negative || '', fr.negative || ''),
+    ...sizeFor(layout, index), seed: seedFor(`${page && page.id}:${(panel && panel.id) || index}`)
+  };
 }

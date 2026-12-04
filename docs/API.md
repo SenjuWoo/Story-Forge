@@ -115,9 +115,11 @@ rejects with `LLMError`.
 SPEC 6.15 additions: `project.settings` defaults come from `data/` (`ratingId 'unbound'`,
 `styleId`, `stackId`, `samplerId`, `artStyleId 'anime'`) plus `livingPresetId: null`.
 `AppSettings.ui` gains `soundscape: false` and `immersive: false`; `AppSettings.imageProviders`
-is `{ a1111: { baseUrl: 'http://127.0.0.1:7860' }, swarmui: { baseUrl: 'http://127.0.0.1:7801' },
-openrouter: { providerId: 'openrouter' } }`; `AppSettings.defaults` is `{ ratingId, styleId,
-artStyleId }` (used for new projects).
+is merged per provider over `IMAGE_PROVIDER_DEFAULTS` (`a1111`, `swarmui`, `comfyui` with `baseUrl`
+and `useProxy: true`, ComfyUI also `workflow`/`workflowImg2img`; `openrouter: { providerId }`), see
+API-WORLD.md `images.js` and IMAGES.md; write it through `setImageProvider` / `setImageOption`
+(`core/settings.js`). `AppSettings.defaults` is `{ ratingId, styleId, artStyleId }` (used for new
+projects).
 
 ## store.js
 

@@ -90,10 +90,34 @@ After the fixes, on the same model route: a new play session opened with "The So
 at a frequency that splits your molars. You stand pinned against the western porthole", and the
 outline call returned 8 full beats.
 
+## Pictures on a local GPU, inside the app (0.2.0)
+
+Local SwarmUI with an Anima model on an RTX 4080 SUPER, reached through the launcher proxy; the
+writer was AI Horde with no key. The provider-level runs (Node, `generateImage`) are tabled in
+[`IMAGES.md`](IMAGES.md).
+
+| Step | Result |
+|---|---|
+| Settings > Pictures > Test, SwarmUI, no model chosen, profile Automatic | 0.1.0: refused with "No model input given". 0.2.0: 512 px picture in about 5 s; the model was picked from the server's list and the Anima profile from its name |
+| Open a starter world | Cover, four portraits, four cut-out sprites and six places are in the Codex, the Gallery and on the Home card with no model call |
+| Codex > Sprites > Paint missing, on a starter character | Ten expression sprites, 768x1024, about 80 s in total, each painted from the bundled portrait at strength 0.55 with the character's seed. Same face, hair, freckles and clothes in all ten; ten different expressions (`docs/presentation/consistency.jpg`) |
+| Visual novel > Adapt "Chapter 1" | AI Horde wrote the scene; the stage showed the pub background and the cut-out sprite of the speaker |
+| Manga > Make a page from the current chapter, then Paint all panels | AI Horde scripted a four-panel page; SwarmUI painted the four panels in under a minute |
+
+Defects this run found and fixed:
+
+| Seen | Fix |
+|---|---|
+| A portrait with its own background stood on the visual novel stage as a hard rectangle | Sprites are cut out by SwarmUI; the starters ship cut-out sprites; an opaque picture gets faded edges |
+| With the profile on Automatic an Anima model was sampled with the server's defaults and came out flat | Automatic reads the model's family and applies the matching profile |
+| A manga panel scripted as "six reactions" was painted as a grid of unrelated faces, and the pub changed between panels | Panel requests carry the place the page names, go through the provider's prompt dialect, drop the "comic panel" tag and rule out grids and lettering |
+| Home cards showed the cover letter on top of a cover picture | The letter is hidden when a picture is there |
+
 ## Not run for real
 
 - OpenRouter sign-in round trip and paid models (the model list, the free router and the request
-  shape are covered by tests and by the unauthenticated probes in `PLAN.md`).
-- Image providers from inside the views (Pollinations, AI Horde images, AUTOMATIC1111, SwarmUI):
-  request building and response handling are unit-tested; no picture was generated in a view.
+  shape are covered by tests and by the unauthenticated probes in `DECISIONS.md`).
+- Pictures through Pollinations, AI Horde, OpenRouter and Automatic1111 / Forge: request building
+  and response handling are unit-tested with fake servers; none was run against the real service.
+  The built-in ComfyUI graph was not run on a real checkpoint (the workflow route was).
 - Soundscape audio by ear, and living images on a real GPU beyond the headless screenshots.

@@ -1,8 +1,9 @@
 // Settings > Models: providers (add from template, edit, key, test, remove), roles (writer,
-// utility, vision via the shared model picker), context budget, image provider (+ test).
+// utility, vision via the shared model picker), context budget, and the Pictures section
+// (settings-pictures.js).
 
 import {
-  h, signal, computed, Button, IconButton, Field, TextInput, Toggle, Select, Slider, Badge, Menu, Spinner, icon, confirmDialog, toast
+  h, signal, Button, IconButton, Field, TextInput, Toggle, Slider, Badge, Menu, Spinner, icon, confirmDialog, toast
 } from './kit.js';
 import { PROVIDER_TEMPLATES, providerFromTemplate, templateFor, chat } from '../core/llm.js';
 import { getKey, setKey, clearKey } from '../core/settings.js';
@@ -10,15 +11,7 @@ import { pickHordeModels } from '../core/context.js';
 import { demoHandler } from '../core/demo.js';
 import { needsLauncher } from './shell-models.js';
 import { startOpenRouterLogin } from './oauth.js';
-
-const IMAGE_PROVIDER_FALLBACK = [
-  { id: 'pollinations', name: 'Pollinations', note: 'Free, no key, no account. The default.' },
-  { id: 'horde', name: 'AI Horde', note: 'Free volunteer GPUs; queues can be long.' },
-  { id: 'openrouter', name: 'OpenRouter', note: 'Paid image models through your OpenRouter key.' },
-  { id: 'a1111', name: 'Automatic1111 / Forge', note: 'Your own Stable Diffusion WebUI started with --api.' },
-  { id: 'swarmui', name: 'SwarmUI', note: 'Your own SwarmUI server.' },
-  { id: 'none', name: 'No images', note: 'Image generation turned off.' }
-];
+import { picturesSection } from './settings-pictures.js';
 
 /** A provider id not used yet: base, base-2, base-3 ... */
 export function uniqueProviderId(providers, base) {
@@ -183,64 +176,6 @@ function roleRow(app, role, label, hint) {
   return { row, refresh };
 }
 
-async function imagesModule() {
-  try { return await import('../core/images.js'); } catch { return null; }
-}
-
-function imageSection(app) {
-  const s = app.settings;
-  const current = () => (s.roles.image && s.roles.image.providerId) || 'pollinations';
-  const pid = signal(current());
-  const list = signal(IMAGE_PROVIDER_FALLBACK);
-  const out = signal(null);
-  imagesModule().then((m) => { if (m && Array.isArray(m.IMAGE_PROVIDERS)) list.set(m.IMAGE_PROVIDERS); });
-  const setProvider = (id) => {
-    s.roles.image = { providerId: id, model: (s.roles.image && s.roles.image.model) || '' };
-    pid.set(id);
-    app.saveSettings();
-  };
-  const test = () => app.task('Test image', async (sig) => {
-    out.set({ busy: true });
-    const m = await imagesModule();
-    if (!m || typeof m.generateImage !== 'function') { out.set({ ok: false, text: 'The image engine is not available in this build.' }); return; }
-    try {
-      const asset = await m.generateImage(app.ctx, { prompt: 'a lighthouse on a cliff at night, warm window light, painterly', width: 256, height: 256, seed: 7, signal: sig });
-      out.set({ ok: true, src: asset.dataUrl, text: `${asset.width}x${asset.height} from ${asset.provider}` });
-    } catch (err) {
-      if (sig.aborted) { out.set(null); return; }
-      const ex = app.explainError(err);
-      out.set({ ok: false, text: `${ex.title}. ${ex.body}` });
-    }
-  }, { silent: true });
-
-  return section('Pictures', 'Which service paints portraits, scenes, panels and covers.',
-    h('div.set-grid', null,
-      Field({ label: 'Image provider' }, Select({
-        value: pid, ariaLabel: 'Image provider',
-        options: computed(() => list.get().map((p) => ({ value: p.id, label: p.name, hint: p.local && !app.isLauncher ? 'needs the launcher' : p.free ? 'free' : '' }))),
-        onChange: setProvider
-      })),
-      Field({ label: 'Image model', hint: 'Optional. Empty lets the provider choose.' }, TextInput({
-        value: (s.roles.image && s.roles.image.model) || '', size: 'md', mono: true, placeholder: 'automatic',
-        onChange: (v) => { s.roles.image = { providerId: current(), model: v.trim() }; app.saveSettings(); }
-      }))),
-    () => h('p.set-note.dim', null, (list.get().find((p) => p.id === pid.get()) || {}).note || ''),
-    () => (pid.get() === 'a1111' ? Field({ label: 'Automatic1111 / Forge URL' }, TextInput({ value: s.imageProviders.a1111.baseUrl, mono: true, onChange: (v) => { s.imageProviders.a1111.baseUrl = v.trim(); app.saveSettings(); } })) : null),
-    () => (pid.get() === 'swarmui' ? Field({ label: 'SwarmUI URL' }, TextInput({ value: s.imageProviders.swarmui.baseUrl, mono: true, onChange: (v) => { s.imageProviders.swarmui.baseUrl = v.trim(); app.saveSettings(); } })) : null),
-    () => (pid.get() === 'openrouter' ? Field({ label: 'Key from provider', hint: 'Uses the API key saved for this chat provider.' }, Select({
-      value: s.imageProviders.openrouter.providerId, options: s.providers.filter((p) => p.kind === 'openrouter').map((p) => ({ value: p.id, label: p.name })),
-      onChange: (v) => { s.imageProviders.openrouter.providerId = v; app.saveSettings(); }
-    })) : null),
-    h('div.set-row', null,
-      Button({ label: 'Test with a 256 px image', icon: 'image', variant: 'ghost', size: 'sm', onClick: test, disabled: () => pid.get() === 'none' }),
-      () => {
-        const r = out.get();
-        if (!r) return null;
-        if (r.busy) return h('span.set-result', { 'data-ok': 'busy' }, Spinner({ size: 12 }), 'Painting...');
-        return h('span.set-result', { 'data-ok': String(!!r.ok) }, r.src ? h('img.set-test-img', { src: r.src, alt: 'Test image' }) : icon('warn', { size: 14 }), h('span', null, r.text));
-      }));
-}
-
 /**
  * The Models tab.
  * @param {object} app
@@ -288,7 +223,7 @@ export function modelsPanel(app) {
         format: (v) => (v ? `${Math.round(v / 1024)}k tokens` : 'Automatic'),
         onCommit: (v) => { app.settings.contextBudget = v; app.saveSettings(); }
       })),
-    imageSection(app));
+    picturesSection(app, section));
   render();
   return { el, dispose: offSettings };
 }

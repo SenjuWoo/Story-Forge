@@ -5,7 +5,7 @@ import {
   h, signal, onCleanup, Drawer, Button, IconButton, Menu, EmptyState, promptDialog, confirmDialog, toast, pickFile, downloadBlob
 } from './kit.js';
 import { getEntry, newVNScene } from '../core/schema.js';
-import { characterImageRequest, locationImageRequest } from '../core/images.js';
+import { expressionImageRequest, locationImageRequest } from '../core/images.js';
 import { buildVnPlayerHtml, collectAssetIds } from '../core/vn-export.js';
 import { LivingFrame, makeImage, importImage } from './media.js';
 import { backlogEntries, backgroundItems, spriteItems, duplicateScene } from './vn-logic.js';
@@ -130,8 +130,8 @@ function bgRequest(app, project, item) {
 }
 
 function spriteRequest(app, project, item) {
-  // 'bust' framing: images.js falls back to its portrait frame (upper body) when it has no 'bust' frame.
-  return characterImageRequest(project, app.presets, getEntry(project, item.charId), { frame: 'bust', expression: item.expression });
+  // Bust framing, painted from the character's portrait (look reference) when there is one.
+  return expressionImageRequest(project, app.presets, getEntry(project, item.charId), item.expression);
 }
 
 /**

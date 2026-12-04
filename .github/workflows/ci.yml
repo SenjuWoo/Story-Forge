@@ -50,3 +50,23 @@ jobs:
           python-version: '3.14'
       - name: Drive the real interface against the offline demo
         run: python tests/e2e/smoke.py
+
+  gate:
+    name: verify --quick and the reproducible release build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: The gate an agent runs while iterating
+        run: python server/storyforge.py verify --quick --json
+      - name: Build the release twice from tracked files and require identical bytes
+        run: python tools/build_release.py --require-clean
+      - name: Check the built archive (manifest, checksums, its own doctor)
+        run: python tools/build_release.py --check

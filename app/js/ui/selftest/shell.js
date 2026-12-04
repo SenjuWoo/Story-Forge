@@ -2,12 +2,56 @@
 // offline demo provider and a memory store. Each step: { name, run(app, helpers) }.
 
 import { LLMError } from '../../core/llm.js';
-import { STARTERS } from '../../data/index.js';
+import { STARTERS, COMFY_WORKFLOW_EXAMPLES } from '../../data/index.js';
 import { PROJECT_VIEWS } from '../router.js';
 
 const viewState = () => document.querySelector('#view')?.dataset.viewState;
 const viewName = () => document.querySelector('#view')?.dataset.view;
 const rendered = (name) => () => viewName() === name && ['ready', 'placeholder', 'error'].includes(viewState());
+
+// A fake ComfyUI for the Pictures step: model and sampler lists, /prompt, /history and /view. No
+// network; every request is recorded.
+const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+function fakeComfy(calls) {
+  const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json' } });
+  const info = {
+    CheckpointLoaderSimple: { CheckpointLoaderSimple: { input: { required: { ckpt_name: [['sdxl/selftestMix_v1.safetensors', 'sd15/old.safetensors']] } } } },
+    KSampler: { KSampler: { input: { required: { sampler_name: [['euler', 'dpmpp_2m']], scheduler: [['normal', 'sgm_uniform']] } } } }
+  };
+  return async (input, init = {}) => {
+    const url = String(input && input.url ? input.url : input);
+    calls.push({ url, method: init.method || 'GET' });
+    const node = (url.match(/\/object_info\/(\w+)/) || [])[1];
+    if (node) return info[node] ? json(info[node]) : json({}, 404);
+    if (/\/prompt$/.test(url)) return json({ prompt_id: 'ST1', number: 1, node_errors: {} });
+    if (/\/history\/ST1$/.test(url)) {
+      return json({ ST1: { status: { status_str: 'success', completed: true, messages: [] }, outputs: { 7: { images: [{ filename: 'selftest.png', subfolder: '', type: 'output' }] } } } });
+    }
+    if (/\/queue$/.test(url)) return json({ queue_running: [], queue_pending: [] });
+    if (/\/view\?/.test(url)) {
+      const bytes = Uint8Array.from(atob(PNG_1PX), (c) => c.charCodeAt(0));
+      return new Response(new Blob([bytes], { type: 'image/png' }), { status: 200, headers: { 'Content-Type': 'image/png' } });
+    }
+    return json({ error: `unexpected ${url}` }, 404);
+  };
+}
+
+/** Pick the option of a kit Select whose text starts with `label`, as a user would. */
+function chooseOption(root, label) {
+  const sel = root && (root.tagName === 'SELECT' ? root : root.querySelector('select'));
+  if (!sel) return false;
+  const i = [...sel.options].findIndex((o) => o.textContent.trim().startsWith(label));
+  if (i < 0) return false;
+  sel.selectedIndex = i;
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+  return true;
+}
+
+function setText(el, value) {
+  el.value = value;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}
 
 export const steps = [
   {
@@ -166,6 +210,66 @@ export const steps = [
       await waitFor(() => !app.settings.providers.some((p) => p.id === added.id));
       await waitFor(() => !document.querySelector(`[data-provider-id="${added.id}"]`));
       expect(app.settings.providers.length === before, 'provider removed');
+    }
+  },
+  {
+    name: 'settings: Pictures lists ComfyUI models, follows the profile, checks a workflow, tests inline',
+    async run(app, { go, waitFor, expect, click }) {
+      const saved = JSON.stringify({ image: app.settings.roles.image || null, providers: app.settings.imageProviders || {} });
+      const realFetch = app.ctx.fetchImpl;
+      const calls = [];
+      app.ctx.fetchImpl = fakeComfy(calls);
+      // A host of its own, so the engine's per-server caches never mix with a real ComfyUI.
+      app.settings.imageProviders.comfyui = { ...(app.settings.imageProviders.comfyui || {}), baseUrl: 'http://selftest-comfy.invalid:8188', model: '', workflow: '', workflowImg2img: '' };
+      try {
+        await go('#/settings?tab=models');
+        const sec = await waitFor('[data-pictures]');
+        await waitFor(() => [...sec.querySelector('select').options].some((o) => o.textContent.startsWith('ComfyUI')));
+        expect(chooseOption(sec.querySelector('select'), 'ComfyUI'), 'ComfyUI is offered');
+        await waitFor('[data-image-provider="comfyui"] .set-img-model-select');
+        expect(app.settings.roles.image.providerId === 'comfyui', 'roles.image follows the provider');
+        const names = [...document.querySelectorAll('.set-img-model-select option')].map((o) => o.textContent);
+        expect(names[0].startsWith('Automatic') && names.some((n) => n.includes('selftestMix')), `model list from the server (${names.length} options)`);
+        expect(calls.some((c) => c.url.includes('/object_info/CheckpointLoaderSimple')), 'the list came from /object_info');
+        const params = [...document.querySelectorAll('[data-image-param]')].map((x) => x.dataset.imageParam);
+        expect(['steps', 'cfg', 'sampler', 'scheduler'].every((k) => params.includes(k)), `sampling fields shown (${params.join(', ')})`);
+
+        expect(chooseOption(document.querySelector('.set-img-profile'), 'Anima'), 'Anima profile is offered');
+        await waitFor(() => app.settings.imageProviders.comfyui.profileId === 'anima-tags');
+        await waitFor(() => /28/.test(document.querySelector('[data-image-param="steps"] input').placeholder));
+        expect(true, 'the steps placeholder follows the profile');
+
+        const custom = await waitFor(() => [...document.querySelectorAll('.set-img-comfy-mode .sf-seg-item')].find((b) => b.textContent.trim() === 'My workflow'));
+        custom.click();
+        const box = await waitFor('.set-img-workflow');
+        setText(box, '{"nodes":[],"links":[]}');
+        const bad = await waitFor('.set-img-check[data-ok="false"]');
+        expect(/Export \(API\)/.test(bad.textContent), 'a UI-format export is explained');
+        setText(document.querySelector('.set-img-workflow'), JSON.stringify(COMFY_WORKFLOW_EXAMPLES[0].txt2img));
+        await waitFor('.set-img-check[data-ok="true"]');
+        expect(String(app.settings.imageProviders.comfyui.workflow).includes('%prompt%'), 'the workflow is stored');
+        const builtin = [...document.querySelectorAll('.set-img-comfy-mode .sf-seg-item')].find((b) => b.textContent.trim() === 'Use the built-in graph');
+        builtin.click();
+        await waitFor(() => app.settings.imageProviders.comfyui.workflow === '');
+        expect(String(app.settings.imageProviders.comfyui.workflowDraft).includes('%prompt%'), 'built-in graph again, the workflow kept as a draft');
+
+        await click('.set-img-test');
+        const img = await waitFor('.set-img-result img');
+        const text = document.querySelector('.set-img-result').textContent;
+        expect(img.src.startsWith('data:image/png'), 'the test picture shows inline');
+        expect(/in [\d.]+ s/.test(text) && text.includes('selftestMix'), `time and model shown (${text})`);
+        expect(calls.some((c) => /\/prompt$/.test(c.url) && c.method === 'POST'), 'the built-in graph was queued');
+
+        expect(chooseOption(document.querySelector('[data-pictures] select'), 'Pollinations'), 'Pollinations is offered');
+        await waitFor('[data-image-provider="pollinations"]');
+        expect(!document.querySelector('[data-image-param]'), 'no sampling fields for a provider without them');
+      } finally {
+        app.ctx.fetchImpl = realFetch;
+        const back = JSON.parse(saved);
+        app.settings.roles.image = back.image;
+        app.settings.imageProviders = back.providers;
+        await app.saveSettings();
+      }
     }
   },
   {

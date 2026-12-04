@@ -1,51 +1,67 @@
-// Image providers (SPEC 6.11): Pollinations, AI Horde, OpenRouter, Automatic1111, SwarmUI.
-// Network goes through an injectable fetch; a direct fetch that fails at the network level is
-// retried once through the launcher proxy when ctx.proxyBase is set. Every result becomes an Asset.
+// Image providers (SPEC 6.11): Pollinations, AI Horde, OpenRouter, Automatic1111, SwarmUI, ComfyUI.
+// This file holds the registry with capabilities, settings resolution (provider options, image
+// profile, prompt dialect), generateImage and the model / sampler lists. The
+// local servers live in images-local.js and images-comfy.js, the cloud ones in images-cloud.js, the
+// network plumbing in images-net.js.
+// Every result becomes an Asset with a `meta` record that is enough to paint it again.
 
-import { uid, nowIso, sleep, isAbortError } from './util.js';
-import { bytesToBase64, base64ToBytes } from './cards.js';
-import { proxyUrl } from './llm-providers.js';
-import { VERSION } from '../version.js';
+import { uid, nowIso } from './util.js';
+import { IMAGE_PROFILES, DEFAULT_IMAGE_PROFILE_ID, LOCAL_IMAGE_SERVERS } from '../data/visuals.js';
+import { ImageError, dataUrlMime, imageState, familyText } from './images-net.js';
+import { pollinations, horde, openrouter, hordeModels, pollinationsModels, openrouterModels } from './images-cloud.js';
+import { pickModel, swarmui, a1111, swarmModels, a1111Models, a1111Samplers, probeServer, SWARM_DEFAULT_URL, A1111_DEFAULT_URL } from './images-local.js';
+import { comfyui, comfyModels, comfySamplers, comfyPlan, COMFY_DEFAULT_URL } from './images-comfy.js';
+import { composePrompt, mergeTags } from './images-prompts.js';
 
-/** Image errors with a stable code: none | network | auth | rate_limit | failed | aborted. */
-export class ImageError extends Error {
-  constructor(code, message, info = {}) {
-    super(message || code);
-    this.name = code === 'aborted' ? 'AbortError' : 'ImageError';
-    this.code = code;
-    this.status = info.status || 0;
-    this.retryAfter = info.retryAfter === undefined ? null : info.retryAfter;
-    if (info.cause !== undefined) this.cause = info.cause;
-  }
-}
+export { ImageError, sniffMime, blobToDataUrl, dataUrlToBytes, dataUrlMime } from './images-net.js';
 
-/** Image providers the settings can pick (settings.roles.image.providerId). */
+const caps = (listModels, img2img, negative, params, needsModel, cutout = false) => Object.freeze({ listModels, img2img, negative, params, needsModel, cutout });
+
+/**
+ * Image providers the settings can pick (settings.roles.image.providerId).
+ * caps: listModels (a model list can be fetched), img2img (paints from a starting picture),
+ * negative (negative prompts are sent), params (steps, CFG, sampler and scheduler are sent),
+ * needsModel (a model is required; local servers pick one when none is set).
+ */
 export const IMAGE_PROVIDERS = Object.freeze([
-  { id: 'pollinations', name: 'Pollinations', free: true, needsKey: false, local: false, note: 'Free, no key, no account. The default.' },
-  { id: 'horde', name: 'AI Horde', free: true, needsKey: false, local: false, note: 'Free volunteer GPUs; anonymous works but queues can be long. A free key gets priority.' },
-  { id: 'openrouter', name: 'OpenRouter', free: false, needsKey: true, local: false, note: 'Paid image models through your OpenRouter key.' },
-  { id: 'a1111', name: 'Automatic1111 / Forge', free: true, needsKey: false, local: true, note: 'Your own Stable Diffusion WebUI started with --api.' },
-  { id: 'swarmui', name: 'SwarmUI', free: true, needsKey: false, local: true, note: 'Your own SwarmUI server.' },
-  { id: 'none', name: 'No images', free: true, needsKey: false, local: false, note: 'Image generation turned off.' }
+  { id: 'pollinations', name: 'Pollinations', free: true, needsKey: false, local: false, note: 'Free, no key, no account. The default.', caps: caps(true, false, false, false, false) },
+  { id: 'horde', name: 'AI Horde', free: true, needsKey: false, local: false, note: 'Free volunteer GPUs; anonymous works but queues can be long. A free key gets priority.', caps: caps(true, false, true, true, false) },
+  { id: 'openrouter', name: 'OpenRouter', free: false, needsKey: true, local: false, note: 'Paid image models through your OpenRouter key.', caps: caps(true, false, false, false, true) },
+  { id: 'a1111', name: 'Automatic1111 / Forge', free: true, needsKey: false, local: true, note: 'Your own Stable Diffusion WebUI started with --api.', caps: caps(true, true, true, true, false) },
+  { id: 'swarmui', name: 'SwarmUI', free: true, needsKey: false, local: true, note: 'Your own SwarmUI server. It builds the right graph for every model family.', caps: caps(true, true, true, true, true, true) },
+  { id: 'comfyui', name: 'ComfyUI', free: true, needsKey: false, local: true, note: 'Your own ComfyUI: a built-in graph for checkpoints, or your own workflow for any model.', caps: caps(true, true, true, true, true) },
+  { id: 'none', name: 'No images', free: true, needsKey: false, local: false, note: 'Image generation turned off.', caps: caps(false, false, false, false, false) }
 ]);
 
-/** Defaults for settings.imageProviders. */
+/** Defaults for settings.imageProviders (merged per provider; the stored values win). */
 export const IMAGE_PROVIDER_DEFAULTS = Object.freeze({
-  a1111: { baseUrl: 'http://127.0.0.1:7860' },
-  swarmui: { baseUrl: 'http://127.0.0.1:7801' },
+  a1111: { baseUrl: A1111_DEFAULT_URL, useProxy: true },
+  swarmui: { baseUrl: SWARM_DEFAULT_URL, useProxy: true },
+  comfyui: { baseUrl: COMFY_DEFAULT_URL, useProxy: true, workflow: '', workflowImg2img: '' },
   openrouter: { providerId: 'openrouter' }
 });
 
-const HORDE = 'https://aihorde.net/api/v2';
-const POLLINATIONS = 'https://image.pollinations.ai/prompt/';
-const ANON_HORDE_KEY = '0000000000';
+/** Capabilities of a provider id (all false for an unknown one). */
+export function imageCaps(providerId) {
+  const p = IMAGE_PROVIDERS.find((x) => x.id === providerId);
+  return p ? p.caps : caps(false, false, false, false, false);
+}
+
+/** Image profile by id (falls back to 'auto'). */
+export function imageProfile(id) {
+  return IMAGE_PROFILES.find((p) => p.id === id) || IMAGE_PROFILES.find((p) => p.id === DEFAULT_IMAGE_PROFILE_ID) || IMAGE_PROFILES[0];
+}
+
 
 const floorTo = (v, m) => Math.max(64, Math.floor(v / m) * m);
+const num = (v) => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
+const str = (v) => (typeof v === 'string' ? v.trim() : '');
 
 /**
  * Fit a requested size to what a provider accepts. Horde: multiples of 64; anonymous at most 1024
  * on a side and 1024x1024 in area (scaled down proportionally); with a key 2048 a side and
- * 1536x1536 in area. Local and Pollinations: multiples of 8, 64..2048.
+ * 1536x1536 in area. SwarmUI and ComfyUI: multiples of 16 (transformer models patch the latent).
+ * Others: multiples of 8, 64..2048.
  * @returns {{ width: number, height: number }}
  */
 export function fitImageSize(providerId, width, height, { keyed = false } = {}) {
@@ -69,277 +85,253 @@ export function fitImageSize(providerId, width, height, { keyed = false } = {}) 
     return { width: floorTo(w, 64), height: floorTo(h, 64) };
   }
   cap(2048, 2048 * 2048);
-  return { width: floorTo(w, 8), height: floorTo(h, 8) };
-}
-
-/** Sniff an image mime type from magic bytes ('' when unknown). */
-export function sniffMime(bytes) {
-  const b = bytes || [];
-  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
-  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
-  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return 'image/gif';
-  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp';
-  return '';
+  const step = providerId === 'swarmui' || providerId === 'comfyui' ? 16 : 8;
+  return { width: floorTo(w, step), height: floorTo(h, step) };
 }
 
 /**
- * Blob (or anything with arrayBuffer() and type) -> data URL. Works in browsers and Node.
- * @param {Blob} blob
- * @returns {Promise<string>}
+ * Effective picture settings for a provider: its options over the defaults, the image profile, the
+ * prompt dialect and the sampling numbers (a number typed in Settings wins over the profile; null
+ * means "server default"). Automatic1111 gets the profile's Automatic1111 sampler names.
+ * @param {object} settings AppSettings
+ * @param {string} [providerId] defaults to roles.image.providerId
+ * @param {string} [profileId] use this profile instead of the stored one
  */
-export async function blobToDataUrl(blob) {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  const mime = (blob.type && !/octet-stream/.test(blob.type) ? blob.type.split(';')[0] : '') || sniffMime(bytes) || 'application/octet-stream';
-  return `data:${mime};base64,${bytesToBase64(bytes)}`;
-}
-
-/**
- * Data URL -> bytes (Uint8Array). Plain base64 is accepted too.
- * @param {string} dataUrl
- */
-export function dataUrlToBytes(dataUrl) {
-  return base64ToBytes(String(dataUrl || ''));
-}
-
-/** Mime type of a data URL ('' when none). */
-export function dataUrlMime(dataUrl) {
-  const m = /^data:([^;,]+)/.exec(String(dataUrl || ''));
-  return m ? m[1] : '';
-}
-
-function b64ToDataUrl(b64, fallbackMime) {
-  const s = String(b64 || '');
-  if (s.startsWith('data:')) return s;
-  let mime = fallbackMime;
-  try {
-    mime = sniffMime(base64ToBytes(s.slice(0, 24))) || fallbackMime;
-  } catch {
-    mime = fallbackMime;
-  }
-  return `data:${mime};base64,${s.replace(/\s+/g, '')}`;
-}
-
-function aborted(cause) {
-  return new ImageError('aborted', 'Image generation was cancelled', { cause });
-}
-
-async function send(env, url, init = {}) {
-  if (typeof env.fetchImpl !== 'function') throw new ImageError('network', 'No fetch implementation is available');
-  if (env.signal && env.signal.aborted) throw aborted();
-  const opts = { ...init, signal: init.signal === undefined ? env.signal : init.signal };
-  try {
-    return await env.fetchImpl(url, opts);
-  } catch (err) {
-    if ((env.signal && env.signal.aborted) || isAbortError(err)) throw aborted(err);
-    if (env.proxyBase) {
-      try {
-        return await env.fetchImpl(proxyUrl(url, env.proxyBase), opts);
-      } catch (err2) {
-        if ((env.signal && env.signal.aborted) || isAbortError(err2)) throw aborted(err2);
-        throw new ImageError('network', `Could not reach the image service, even through the local proxy (${err2.message || err2})`, { cause: err2 });
-      }
+export function resolveImageSettings(settings, providerId, profileId) {
+  const s = settings || {};
+  const role = (s.roles && s.roles.image) || null;
+  const pid = providerId || (role && role.providerId) || 'pollinations';
+  const stored = (s.imageProviders && s.imageProviders[pid]) || {};
+  const conf = { ...(IMAGE_PROVIDER_DEFAULTS[pid] || {}), ...stored };
+  const profile = imageProfile(profileId || conf.profileId);
+  const a = pid === 'a1111' ? (profile.a1111 || {}) : profile;
+  const c = imageCaps(pid);
+  const params = c.params
+    ? {
+      steps: num(conf.steps) ?? num(profile.steps), cfg: num(conf.cfg) ?? num(profile.cfg),
+      sampler: str(conf.sampler) || str(a.sampler), scheduler: str(conf.scheduler) || str(a.scheduler),
+      shift: num(conf.shift) ?? num(profile.shift), guidance: num(conf.guidance) ?? num(profile.guidance)
     }
-    throw new ImageError('network', `Could not reach the image service (${err.message || err}). A local server or the launcher proxy may be needed.`, { cause: err });
+    : { steps: null, cfg: null, sampler: '', scheduler: '', shift: null, guidance: null };
+  if (pid === 'horde') {
+    // Horde names samplers its own way (k_euler...): only numbers and a sampler typed by hand go out.
+    params.sampler = str(conf.sampler);
+    params.scheduler = '';
+    params.shift = null;
+    params.guidance = null;
   }
-}
-
-async function ensureOk(res, label) {
-  if (res.ok) return res;
-  let body = '';
-  try {
-    body = await res.text();
-  } catch {
-    body = '';
-  }
-  let msg = body.slice(0, 300);
-  try {
-    const j = JSON.parse(body);
-    msg = j.message || j.error?.message || j.error || j.detail || j.rc || msg;
-  } catch {
-    // keep raw text
-  }
-  const status = res.status;
-  const h = res.headers && typeof res.headers.get === 'function' ? res.headers.get('retry-after') : null;
-  const retryAfter = h && Number.isFinite(Number(h)) ? Number(h) : null;
-  if (status === 401 || status === 403) throw new ImageError('auth', `${label} refused the request (HTTP ${status})${msg ? `: ${msg}` : ''}`, { status });
-  if (status === 429) throw new ImageError('rate_limit', `${label} is rate limiting${msg ? `: ${msg}` : ''}`, { status, retryAfter });
-  throw new ImageError('failed', `${label} failed (HTTP ${status})${msg ? `: ${msg}` : ''}`, { status });
-}
-
-async function readJson(res, label) {
-  try {
-    return await res.json();
-  } catch (err) {
-    throw new ImageError('failed', `${label} sent an unreadable answer`, { cause: err });
-  }
-}
-
-async function fetchImageData(env, url, label) {
-  const res = await ensureOk(await send(env, url, { method: 'GET' }), label);
-  const blob = await res.blob();
-  const type = String(blob.type || (res.headers && res.headers.get && res.headers.get('content-type')) || '');
-  if (/json|text|html/i.test(type)) {
-    let text = '';
-    try {
-      text = await blob.text();
-    } catch {
-      text = '';
-    }
-    throw new ImageError('failed', `${label} sent text instead of an image${text ? `: ${text.slice(0, 200)}` : ''}`);
-  }
-  return blobToDataUrl(blob);
-}
-
-// ---------- providers ----------
-
-async function pollinations(env, req) {
-  const q = new URLSearchParams({
-    width: String(req.width), height: String(req.height), seed: String(req.seed), nologo: 'true', private: 'true', model: env.model || ''
-  });
-  const url = `${POLLINATIONS}${encodeURIComponent(req.prompt)}?${q.toString()}`;
-  return fetchImageData(env, url, 'Pollinations');
-}
-
-async function horde(env, req) {
-  const headers = { 'Content-Type': 'application/json', apikey: env.key || ANON_HORDE_KEY, 'Client-Agent': `StoryForge:${VERSION}:github` };
-  const body = {
-    prompt: req.negative ? `${req.prompt} ### ${req.negative}` : req.prompt,
-    params: { width: req.width, height: req.height, steps: 24, n: 1, seed: String(req.seed) },
-    nsfw: true, censor_nsfw: false, r2: false, models: env.model ? [env.model] : []
+  return {
+    providerId: pid, conf, profile, caps: c,
+    dialect: conf.dialect === 'tags' || conf.dialect === 'natural' ? conf.dialect : profile.dialect || 'natural',
+    model: str(conf.model) || str(role && role.providerId === pid ? role.model : '') || '',
+    quality: profile.quality || '', negative: c.negative ? profile.negative || '' : '', params
   };
-  const res = await ensureOk(await send(env, `${HORDE}/generate/async`, { method: 'POST', headers, body: JSON.stringify(body) }), 'AI Horde');
-  const job = await readJson(res, 'AI Horde');
-  const id = job && job.id;
-  if (!id) throw new ImageError('failed', `AI Horde did not queue the image${job && job.message ? `: ${job.message}` : ''}`);
-  const cancel = () => {
-    // Best effort, without the aborted signal so the request actually goes out.
-    try {
-      Promise.resolve(env.fetchImpl(`${HORDE}/generate/status/${id}`, { method: 'DELETE', headers })).catch(() => {});
-    } catch {
-      // ignore
-    }
-  };
-  const maxPolls = env.maxPolls || 400;
-  try {
-    for (let i = 0; ; i++) {
-      if (i >= maxPolls) {
-        cancel();
-        throw new ImageError('failed', 'AI Horde took too long; the request was cancelled');
-      }
-      const st = await readJson(await ensureOk(await send(env, `${HORDE}/generate/check/${id}`, { method: 'GET', headers: { 'Client-Agent': headers['Client-Agent'] } }), 'AI Horde'), 'AI Horde');
-      if (st.faulted) throw new ImageError('failed', 'An AI Horde worker failed on this image');
-      if (st.is_possible === false) {
-        cancel();
-        throw new ImageError('failed', 'No AI Horde worker can make this image now (try a smaller size or another model)');
-      }
-      if (typeof env.onProgress === 'function') {
-        env.onProgress({ wait: Number(st.wait_time) || 0, queue: Number(st.queue_position) || 0, done: !!st.done, processing: Number(st.processing) || 0 });
-      }
-      if (st.done) break;
-      await sleep(env.pollMs, env.signal);
-    }
-  } catch (err) {
-    if ((env.signal && env.signal.aborted) || isAbortError(err)) {
-      cancel();
-      throw aborted(err);
-    }
-    throw err;
-  }
-  const done = await readJson(await ensureOk(await send(env, `${HORDE}/generate/status/${id}`, { method: 'GET', headers: { 'Client-Agent': headers['Client-Agent'] } }), 'AI Horde'), 'AI Horde');
-  const gen = done && Array.isArray(done.generations) ? done.generations[0] : null;
-  if (!gen || !gen.img) throw new ImageError('failed', 'AI Horde finished without an image');
-  if (/^https?:/i.test(gen.img)) return fetchImageData(env, gen.img, 'AI Horde');
-  return b64ToDataUrl(gen.img, 'image/webp');
 }
 
-async function openrouter(env, req) {
-  if (!env.key) throw new ImageError('auth', 'OpenRouter image generation needs an API key (Settings -> Providers)');
-  const base = String(env.baseUrl || 'https://openrouter.ai/api/v1').replace(/\/+$/, '');
-  const res = await ensureOk(await send(env, `${base}/images`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.key}`, 'X-Title': 'Story Forge' },
-    body: JSON.stringify({ model: env.model, prompt: req.prompt, size: `${req.width}x${req.height}` })
-  }), 'OpenRouter');
-  const j = await readJson(res, 'OpenRouter');
-  const d = j && Array.isArray(j.data) ? j.data[0] : null;
-  if (d && d.b64_json) return b64ToDataUrl(d.b64_json, 'image/png');
-  if (d && d.url) return /^data:/.test(d.url) ? d.url : fetchImageData(env, d.url, 'OpenRouter');
-  throw new ImageError('failed', 'OpenRouter returned no image');
-}
+const RUNNERS = { pollinations, horde, openrouter, a1111, swarmui, comfyui };
+const LABELS = { pollinations: 'Pollinations', horde: 'AI Horde', openrouter: 'OpenRouter', a1111: 'Automatic1111', swarmui: 'SwarmUI', comfyui: 'ComfyUI' };
 
-async function a1111(env, req) {
-  const base = String(env.baseUrl || IMAGE_PROVIDER_DEFAULTS.a1111.baseUrl).replace(/\/+$/, '');
-  const res = await ensureOk(await send(env, `${base}/sdapi/v1/txt2img`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt: req.prompt, negative_prompt: req.negative || '', width: req.width, height: req.height, steps: 24, seed: req.seed })
-  }), 'Automatic1111');
-  const j = await readJson(res, 'Automatic1111');
-  const img = j && Array.isArray(j.images) ? j.images[0] : null;
-  if (!img) throw new ImageError('failed', 'Automatic1111 returned no image');
-  return b64ToDataUrl(img, 'image/png');
-}
-
-async function swarmui(env, req) {
-  const base = String(env.baseUrl || IMAGE_PROVIDER_DEFAULTS.swarmui.baseUrl).replace(/\/+$/, '');
-  const json = { 'Content-Type': 'application/json' };
-  const s = await readJson(await ensureOk(await send(env, `${base}/API/GetNewSession`, { method: 'POST', headers: json, body: '{}' }), 'SwarmUI'), 'SwarmUI');
-  if (!s || !s.session_id) throw new ImageError('failed', `SwarmUI gave no session${s && s.error ? `: ${s.error}` : ''}`);
-  const g = await readJson(await ensureOk(await send(env, `${base}/API/GenerateText2Image`, {
-    method: 'POST', headers: json,
-    body: JSON.stringify({ session_id: s.session_id, images: 1, prompt: req.prompt, negativeprompt: req.negative || '', width: req.width, height: req.height, model: env.model || undefined, seed: req.seed })
-  }), 'SwarmUI'), 'SwarmUI');
-  if (g && g.error) throw new ImageError('failed', `SwarmUI: ${g.error}`);
-  const path = g && Array.isArray(g.images) ? g.images[0] : null;
-  if (!path) throw new ImageError('failed', 'SwarmUI returned no image');
-  if (/^data:/.test(path)) return path;
-  const url = /^https?:/i.test(path) ? path : `${base}/${String(path).replace(/^\/+/, '')}`;
-  return fetchImageData(env, url, 'SwarmUI');
-}
-
-const RUNNERS = { pollinations, horde, openrouter, a1111, swarmui };
-
-/**
- * Generate one image with the configured image provider and return it as an Asset.
- * Provider: ctx.settings.roles.image.providerId (null -> pollinations); options from
- * ctx.settings.imageProviders over IMAGE_PROVIDER_DEFAULTS; keys from ctx.getKey(providerId).
- * @param {object} ctx { settings, getKey?, fetchImpl?, proxyBase? }
- * @param {{ prompt: string, negative?: string, width?: number, height?: number, seed?: number,
- *   signal?: AbortSignal, onProgress?: (p: { wait, queue, done, processing }) => void, pollMs?: number }} req
- * @returns {Promise<object>} Asset { id, kind: 'asset', mime, dataUrl, width, height, prompt, provider, createdAt, seed }
- */
-export async function generateImage(ctx, { prompt, negative = '', width = 1024, height = 1024, seed, signal, onProgress, pollMs = 4000 } = {}) {
-  const settings = (ctx && ctx.settings) || {};
-  const role = settings.roles && settings.roles.image;
-  const providerId = (role && role.providerId) || 'pollinations';
-  if (providerId === 'none') throw new ImageError('none', 'Image generation is turned off in Settings');
-  const run = RUNNERS[providerId];
-  if (!run) throw new ImageError('none', `Unknown image provider "${providerId}"`);
-  const text = String(prompt || '').trim();
-  if (!text) throw new ImageError('failed', 'An image needs a prompt');
-  const conf = { ...IMAGE_PROVIDER_DEFAULTS, ...(settings.imageProviders || {}) };
-  const own = { ...(IMAGE_PROVIDER_DEFAULTS[providerId] || {}), ...(conf[providerId] || {}) };
-  const keyId = providerId === 'openrouter' ? own.providerId || 'openrouter' : providerId;
+/** Network environment for one provider call (key, base URL, proxy route, caches). */
+function makeEnv(ctx, settings, providerId, extra = {}) {
+  const r = resolveImageSettings(settings, providerId);
+  const keyId = providerId === 'openrouter' ? r.conf.providerId || 'openrouter' : providerId;
   let key = '';
   try {
     key = (ctx && typeof ctx.getKey === 'function' && ctx.getKey(keyId)) || '';
   } catch {
     key = '';
   }
-  let baseUrl = own.baseUrl;
+  let baseUrl = r.conf.baseUrl;
   if (providerId === 'openrouter') {
     const prov = Array.isArray(settings.providers) ? settings.providers.find((p) => p && p.id === keyId) : null;
-    baseUrl = own.baseUrl || (prov && prov.baseUrl) || 'https://openrouter.ai/api/v1';
+    baseUrl = r.conf.baseUrl || (prov && prov.baseUrl) || 'https://openrouter.ai/api/v1';
   }
-  const size = fitImageSize(providerId, width, height, { keyed: !!key });
-  const s = Number.isFinite(Number(seed)) ? Math.abs(Math.floor(Number(seed))) % 2147483647 : 1 + Math.floor((Date.now() % 2147483646));
+  const local = !!(IMAGE_PROVIDERS.find((p) => p.id === providerId) || {}).local;
   const env = {
-    fetchImpl: (...a) => ((ctx && ctx.fetchImpl) ? ctx.fetchImpl(...a) : globalThis.fetch(...a)), proxyBase: ctx && ctx.proxyBase, signal, onProgress,
-    pollMs: Math.max(0, Number(pollMs) || 0), key, model: (role && role.model) || own.model || '', baseUrl, maxPolls: ctx && ctx.imageMaxPolls
+    fetchImpl: (...a) => ((ctx && ctx.fetchImpl) ? ctx.fetchImpl(...a) : globalThis.fetch(...a)),
+    proxyBase: (ctx && ctx.proxyBase) || null, viaProxy: local && r.conf.useProxy !== false,
+    state: imageState(ctx), key, baseUrl, model: r.model, workflow: r.conf.workflow || '', workflowImg2img: r.conf.workflowImg2img || '', label: LABELS[providerId] || providerId,
+    maxPolls: ctx && ctx.imageMaxPolls, pollMs: 4000, ...extra
   };
-  const req = { prompt: text, negative: String(negative || '').trim(), width: size.width, height: size.height, seed: s };
-  const dataUrl = await run(env, req);
+  return { env, resolved: r };
+}
+
+async function loadInit(ctx, init) {
+  if (!init || typeof init !== 'object') return null;
+  const strength = Math.min(1, Math.max(0, Number.isFinite(Number(init.strength)) ? Number(init.strength) : 0.55));
+  let dataUrl = typeof init.dataUrl === 'string' && init.dataUrl.startsWith('data:') ? init.dataUrl : '';
+  if (!dataUrl && init.assetId) {
+    try {
+      if (ctx && typeof ctx.loadAsset === 'function') dataUrl = (await ctx.loadAsset(init.assetId)) || '';
+      else if (ctx && ctx.store && typeof ctx.store.get === 'function') {
+        const doc = await ctx.store.get('assets', init.assetId);
+        dataUrl = (doc && doc.dataUrl) || '';
+      }
+    } catch {
+      dataUrl = '';
+    }
+  }
+  return dataUrl ? { dataUrl, strength, assetId: init.assetId || null } : { missing: true, assetId: init.assetId || null, strength };
+}
+
+/** The profile "Automatic" stands for with this model: the first whose `detect` words fit. */
+export function detectImageProfile(family) {
+  const fam = familyText(family);
+  return (fam && IMAGE_PROFILES.find((p) => (p.detect || []).some((k) => fam.includes(familyText(k))))) || null;
+}
+
+/**
+ * With the "Automatic" profile on a local server, look at the model that will paint (the chosen
+ * one, else the one the app would pick) and use the profile that fits its family. A server that
+ * does not answer leaves the settings as they are; the request itself reports that.
+ */
+async function fittedSettings(ctx, settings, providerId, env, resolved, signal) {
+  const provider = IMAGE_PROVIDERS.find((p) => p.id === providerId);
+  if (resolved.profile.id !== DEFAULT_IMAGE_PROFILE_ID || !provider || !provider.local || !resolved.caps.listModels) return resolved;
+  let family = env.model;
+  if (!family && resolved.caps.needsModel) {
+    // The same (cached) list the provider picks its model from.
+    try {
+      const list = await listImageModels(ctx, providerId, { signal });
+      const id = pickModel(list, []);
+      const m = list.find((x) => x.id === id);
+      family = m ? `${m.family || ''} ${m.id}` : id;
+    } catch {
+      family = '';
+    }
+  }
+  const fit = detectImageProfile(family);
+  return fit ? resolveImageSettings(settings, providerId, fit.id) : resolved;
+}
+
+/**
+ * Generate one image with the configured image provider and return it as an Asset.
+ * Provider: ctx.settings.roles.image.providerId (null -> pollinations); options from
+ * ctx.settings.imageProviders over IMAGE_PROVIDER_DEFAULTS; profile, dialect and sampling numbers
+ * from resolveImageSettings; keys from ctx.getKey(providerId).
+ *
+ * Prompt handling (skipped with `raw: true`, which sends prompt and negative exactly as given, as
+ * "Same again" does): a request with `parts` built for another dialect is recomposed in the
+ * provider's dialect, the profile's quality prefix goes in front, the profile negative is added.
+ *
+ * `init: { dataUrl | assetId, strength }` paints from a starting picture where the provider can
+ * (asset.meta.init says whether it did). steps/cfg/sampler/scheduler/model on the request override
+ * the settings.
+ * @param {object} ctx { settings, getKey?, fetchImpl?, proxyBase?, loadAsset?, store? }
+ * @param {object} request
+ * @returns {Promise<object>} Asset { id, kind: 'asset', mime, dataUrl, width, height, prompt, provider, model, createdAt, seed, meta }
+ */
+export async function generateImage(ctx, request = {}) {
+  const { prompt, negative = '', width = 1024, height = 1024, seed, signal, onProgress, pollMs = 4000, raw = false, parts = null, reference = '' } = request;
+  const settings = (ctx && ctx.settings) || {};
+  const role = settings.roles && settings.roles.image;
+  const providerId = (role && role.providerId) || 'pollinations';
+  if (providerId === 'none') throw new ImageError('none', 'Image generation is turned off in Settings');
+  const run = RUNNERS[providerId];
+  if (!run) throw new ImageError('none', `Unknown image provider "${providerId}"`);
+  let text = String(prompt || '').trim();
+  if (!text && !parts) throw new ImageError('failed', 'An image needs a prompt');
+  const { env, resolved } = makeEnv(ctx, settings, providerId, { signal, onProgress, pollMs: Math.max(0, Number(pollMs) || 0) });
+  if (request.model) env.model = String(request.model);
+  const r = raw ? resolved : await fittedSettings(ctx, settings, providerId, env, resolved, signal);
+  let neg = String(negative || '').trim();
+  if (!raw) {
+    if (parts && (request.dialect || 'natural') !== r.dialect) text = composePrompt(parts, r.dialect) || text;
+    if (r.quality && !text.toLowerCase().startsWith(r.quality.toLowerCase())) text = `${r.quality}, ${text}`;
+    neg = mergeTags(neg, r.negative);
+  }
+  if (!text) throw new ImageError('failed', 'An image needs a prompt');
+  const p = r.params;
+  const pick = (k) => (num(request[k]) ?? p[k]);
+  const params = r.caps.params
+    ? { steps: pick('steps'), cfg: pick('cfg'), sampler: str(request.sampler) || p.sampler, scheduler: str(request.scheduler) || p.scheduler, shift: pick('shift'), guidance: pick('guidance') }
+    : { steps: null, cfg: null, sampler: '', scheduler: '', shift: null, guidance: null };
+  const size = fitImageSize(providerId, width, height, { keyed: !!env.key });
+  const s = Number.isFinite(Number(seed)) ? Math.abs(Math.floor(Number(seed))) % 2147483647 : 1 + Math.floor((Date.now() % 2147483646));
+  const init = r.caps.img2img ? await loadInit(ctx, request.init) : null;
+  const usable = init && !init.missing ? init : null;
+  const req = { prompt: text, negative: r.caps.negative ? neg : '', width: size.width, height: size.height, seed: s, ...params, init: usable, family: r.profile.family || [], cutout: !!request.cutout && r.caps.cutout };
+  const started = Date.now();
+  const out = await run(env, req);
+  const result = typeof out === 'string' ? { dataUrl: out } : out;
+  const usedSeed = Number.isFinite(Number(result.seed)) ? Number(result.seed) : s;
+  const meta = {
+    provider: providerId, model: result.model || env.model || '', seed: usedSeed,
+    steps: params.steps, cfg: params.cfg, sampler: params.sampler, scheduler: params.scheduler, shift: params.shift, guidance: params.guidance,
+    width: size.width, height: size.height, prompt: text, negative: req.negative,
+    init: !!(usable && result.init !== false), strength: usable && result.init !== false ? usable.strength : null,
+    initAssetId: usable && result.init !== false ? usable.assetId : null,
+    cutout: !!(request.cutout && r.caps.cutout && result.cutout !== false), profileId: r.profile.id, dialect: r.dialect, reference: String(reference || ''), seconds: Math.round((Date.now() - started) / 100) / 10
+  };
+  if (request.init && !meta.init) {
+    meta.initNote = !r.caps.img2img ? `${LABELS[providerId] || providerId} cannot paint from a picture, so this one was painted from the prompt alone`
+      : init && init.missing ? 'The reference picture was not found, so this one was painted from the prompt alone'
+        : 'This workflow has no %image% input, so this one was painted from the prompt alone';
+  }
+  if (result.workflow) meta.workflow = result.workflow;
   return {
-    id: uid('ast_'), kind: 'asset', mime: dataUrlMime(dataUrl) || 'image/png', dataUrl, width: size.width, height: size.height,
-    prompt: text, provider: providerId, createdAt: nowIso(), seed: s
+    id: uid('ast_'), kind: 'asset', mime: dataUrlMime(result.dataUrl) || 'image/png', dataUrl: result.dataUrl, width: size.width, height: size.height,
+    prompt: text, provider: providerId, model: meta.model, createdAt: nowIso(), seed: usedSeed, meta
   };
+}
+
+// ---------- lists ----------
+
+/**
+ * Models an image provider offers, cached for a minute per context.
+ * @param {object} ctx
+ * @param {string} providerId
+ * @param {{ refresh?: boolean, signal?: AbortSignal }} [opts]
+ * @returns {Promise<Array<{ id: string, name: string, hint: string, loaded: boolean, kind?: string }>>}
+ */
+export async function listImageModels(ctx, providerId, { refresh = false, signal } = {}) {
+  const settings = (ctx && ctx.settings) || {};
+  const { env } = makeEnv(ctx, settings, providerId, { signal });
+  if (providerId === 'swarmui') return swarmModels(env, { refresh });
+  if (providerId === 'a1111') return a1111Models(env, { refresh });
+  if (providerId === 'comfyui') return comfyModels(env, { refresh });
+  if (providerId === 'horde') return hordeModels(env, refresh);
+  if (providerId === 'openrouter') return openrouterModels(env, refresh);
+  if (providerId === 'pollinations') return pollinationsModels(env, refresh);
+  return [];
+}
+
+/**
+ * Sampler and scheduler names a local server offers ({ samplers: [], schedulers: [] } when it
+ * cannot say: SwarmUI and the cloud providers).
+ */
+export async function listImageSamplers(ctx, providerId, { signal } = {}) {
+  const settings = (ctx && ctx.settings) || {};
+  const { env } = makeEnv(ctx, settings, providerId, { signal });
+  if (providerId === 'comfyui') return comfySamplers(env);
+  if (providerId === 'a1111') return a1111Samplers(env);
+  return { samplers: [], schedulers: [] };
+}
+
+/**
+ * Check a ComfyUI workflow for the given settings: which graph runs and what is missing.
+ * @returns {{ custom: boolean, check: object|null }}
+ */
+export function describeComfyWorkflow(workflowText) {
+  const plan = comfyPlan(workflowText, false);
+  return { custom: plan.custom, check: plan.check };
+}
+
+/**
+ * Ask the usual local ports (data/visuals.js LOCAL_IMAGE_SERVERS) whether SwarmUI, ComfyUI or
+ * Automatic1111 is running. Through the launcher proxy when ctx.proxyBase is set. Never throws.
+ * @param {object} ctx
+ * @param {{ signal?: AbortSignal, timeoutMs?: number, servers?: Array<{ providerId, baseUrl }> }} [opts]
+ * @returns {Promise<Array<{ providerId: string, baseUrl: string, name: string }>>}
+ */
+export async function findLocalImageServers(ctx, { signal, timeoutMs = 2500, servers = LOCAL_IMAGE_SERVERS } = {}) {
+  const settings = (ctx && ctx.settings) || {};
+  const checks = servers.map(async (srv) => {
+    const timer = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined;
+    const sig = signal && timer && AbortSignal.any ? AbortSignal.any([signal, timer]) : (timer || signal);
+    const { env } = makeEnv(ctx, settings, srv.providerId, { signal: sig, baseUrl: srv.baseUrl, viaProxy: true, state: imageState(null) });
+    const ok = await probeServer(env, srv.providerId);
+    return ok ? { providerId: srv.providerId, baseUrl: srv.baseUrl, name: (IMAGE_PROVIDERS.find((p) => p.id === srv.providerId) || {}).name || srv.providerId } : null;
+  });
+  return (await Promise.all(checks)).filter(Boolean);
 }

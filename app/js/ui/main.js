@@ -168,8 +168,8 @@ async function boot() {
 
   if (flags.demo && flags.seed) {
     const { STARTERS } = await import('../data/index.js');
-    const { projectFromStarter } = await import('../core/forge.js');
-    await app.addProject(projectFromStarter(STARTERS[0]));
+    const { illustratedStarter } = await import('./starter-art.js');
+    await app.addProject(await illustratedStarter(app, STARTERS[0]));
   }
 
   mountShell(globalThis.document.getElementById('app'), app);

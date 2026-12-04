@@ -145,7 +145,16 @@ test('panelImageRequest: visual + named cast lines + style + frame, sized to the
   assert.match(req.prompt, /dark auburn hair/, 'Maren named as a speaker');
   assert.ok(req.prompt.includes(noir.prompt));
   assert.match(req.prompt, /no speech bubbles/);
-  assert.equal(req.negative, noir.negative);
+  assert.ok(req.negative.startsWith(noir.negative), 'the style negative comes first');
+  assert.match(req.negative, /multiple views.*grid.*speech bubble/, 'one picture per panel, no lettering');
+  assert.equal(req.negative.split(', ').length, new Set(req.negative.split(', ')).size, 'no repeated negative tag');
+  // The place the page names lends its look; a tag model gets tags with the cast first.
+  const pub = normalizePage(p, { layout: 'two-tier', title: 'At the Gull & Lantern', panels: [{ visual: 'Maren polishes a glass', bubbles: [] }, { visual: 'the door opens', bubbles: [] }] });
+  assert.match(panelImageRequest(p, null, pub, pub.panels[1]).prompt, /low beams/, 'the page names the pub, so every panel is in it');
+  const tags = panelImageRequest(p, null, pub, pub.panels[0], { dialect: 'tags' });
+  assert.equal(tags.dialect, 'tags');
+  assert.ok(tags.prompt.startsWith('adult woman, tall'), 'cast tags lead in the tags dialect');
+  assert.ok(tags.parts && tags.parts.place, 'parts travel with the request so the provider dialect can recompose it');
   // three-tier cell is 6 wide x 2 tall on a PAGE_ASPECT page -> landscape.
   assert.equal(req.width, 1024);
   assert.equal(req.height % 64, 0);

@@ -1,16 +1,37 @@
 // Gallery viewer: one picture large as a living image with a motion preset picker and intensity,
-// its prompt (copyable), size / provider / date, an editable caption, and the actions: set as
-// cover, regenerate (same prompt, new seed; keeps the old one), download the original or a living
-// snapshot, open what it belongs to, delete. Arrow keys step through the current list. Importing
-// does nothing.
+// its prompt (copyable), how it was made (size, source, model, seed, steps, CFG, sampler, starting
+// picture, time, date), an editable caption, and the actions: set as cover, same again (same seed
+// and settings), variation (new seed, painted from this picture where the image source can; keeps
+// the old one), download the original or a living snapshot, open what it belongs to, delete.
+// Arrow keys step through the current list. Importing does nothing.
 
 import { h, signal, Modal, Button, IconButton, TextInput, Select, Slider, Field, Badge, Menu, toast, confirmDialog, copyText, downloadBlob } from './kit.js';
 import { LivingFrame, makeImage } from './media.js';
-import { pickLivingPreset, dataUrlToBytes, artStyleFor } from '../core/images.js';
+import { pickLivingPreset, dataUrlToBytes, artStyleFor, imageCaps, IMAGE_PROVIDERS, repeatImageRequest } from '../core/images.js';
+import { LOOK_REFERENCE } from '../data/index.js';
 import { GALLERY_FILTERS, linkCategory, linkTarget, intensityPreset, removeGalleryItem, referencesAsset, sizeLine, extFor } from './gallery-data.js';
 import { slugify } from './manga-geom.js';
 
 const CATEGORY = Object.fromEntries(GALLERY_FILTERS.map((f) => [f.id, f.label]));
+const providerName = (id) => (IMAGE_PROVIDERS.find((p) => p.id === id) || {}).name || id;
+const fileName = (s) => String(s || '').split(/[\\/]/).pop().replace(/\.(safetensors|ckpt|gguf|pt|sft)$/i, '');
+
+/** "How it was made" rows from an asset's meta record (empty for uploads and older pictures). */
+function madeWith(asset) {
+  const m = (asset && asset.meta) || null;
+  if (!m) return asset && Number.isFinite(Number(asset.seed)) ? [['Seed', String(asset.seed)]] : [];
+  const rows = [];
+  if (m.model) rows.push(['Model', fileName(m.model)]);
+  if (Number.isFinite(Number(m.seed))) rows.push(['Seed', String(m.seed)]);
+  const nums = [m.steps !== null && m.steps !== undefined ? `${m.steps} steps` : '', m.cfg !== null && m.cfg !== undefined ? `CFG ${m.cfg}` : ''].filter(Boolean).join(', ');
+  if (nums) rows.push(['Sampling', nums]);
+  const samp = [m.sampler, m.scheduler].filter(Boolean).join(' / ');
+  if (samp) rows.push(['Sampler', samp]);
+  if (m.init) rows.push(['Painted from', `another picture (strength ${m.strength})`]);
+  else if (m.initNote) rows.push(['Painted from', 'the prompt (the image source cannot use a starting picture)']);
+  if (Number.isFinite(Number(m.seconds)) && m.seconds > 0) rows.push(['Took', `${m.seconds} s`]);
+  return rows;
+}
 
 /** Delete an asset from the store unless another project in the library still uses it. */
 async function deleteAssetIfUnused(app, project, assetId) {
@@ -83,17 +104,30 @@ export function openGalleryViewer(app, { project, items, startId, onChange }) {
     toast('Set as the story cover', { tone: 'ok' });
   };
 
-  const regenerate = async () => {
+  /**
+   * The request that paints this picture again from its record. Pictures made before records
+   * existed fall back to their prompt and the art style's negative.
+   */
+  // The same model and numbers only make sense on the image source that painted it (core decides).
+  const repeatRequest = (it, meta) => repeatImageRequest(meta, {
+    providerId: (app.settings.roles && app.settings.roles.image && app.settings.roles.image.providerId) || 'pollinations',
+    prompt: it.prompt || '', negative: artStyleFor(app.presets, project).negative || ''
+  });
+
+  const paintFrom = async (kind) => {
     const it = itemPeek();
     if (!it) return;
     const meta = metas.get(it.assetId) || {};
-    const prompt = it.prompt || meta.prompt || '';
-    if (!prompt.trim()) { toast('This picture has no prompt to paint from. Paint something new instead.', { tone: 'warn' }); return; }
-    const req = {
-      prompt, negative: artStyleFor(app.presets, project).negative || '',
-      width: meta.width || 1024, height: meta.height || 1024, seed: Math.floor(Math.random() * 2147483646) + 1
-    };
-    const id = await makeImage(app, req, { label: 'Painting it again', caption: it.caption || '', link: it.link || null, project });
+    const base = repeatRequest(it, meta);
+    if (!base) { toast('This picture has no prompt to paint from. Paint something new instead.', { tone: 'warn' }); return; }
+    const req = { ...base };
+    if (kind === 'variation') {
+      req.seed = Math.floor(Math.random() * 2147483646) + 1;
+      const current = (app.settings.roles && app.settings.roles.image && app.settings.roles.image.providerId) || 'pollinations';
+      if (imageCaps(current).img2img) req.init = { assetId: it.assetId, strength: LOOK_REFERENCE.variation };
+      else delete req.init;
+    }
+    const id = await makeImage(app, req, { label: kind === 'variation' ? 'Painting a variation' : 'Painting it again', caption: it.caption || '', link: it.link || null, project });
     if (!id) return;
     const fresh = (project.gallery || []).find((x) => x.assetId === id);
     if (fresh) {
@@ -183,11 +217,14 @@ export function openGalleryViewer(app, { project, items, startId, onChange }) {
         h('p.gv-prompt-text', null, it.prompt || meta.prompt || 'No prompt: this picture was uploaded.')),
       h('dl.gv-meta', null,
         sizeLine(meta) ? [h('dt', null, 'Size'), h('dd', null, sizeLine(meta))] : null,
-        meta.provider ? [h('dt', null, 'Source'), h('dd', null, meta.provider)] : null,
+        meta.provider ? [h('dt', null, 'Source'), h('dd', null, providerName(meta.provider))] : null,
+        madeWith(meta).map(([k, v]) => [h('dt', null, k), h('dd', { class: k === 'Model' ? 'gv-meta-model' : null }, v)]),
         date ? [h('dt', null, 'Made'), h('dd', null, new Date(date).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))] : null),
+      (meta.meta && meta.meta.negative) ? h('details.gv-negative', null, h('summary', null, 'Negative prompt'), h('p.gv-prompt-text', null, meta.meta.negative)) : null,
       h('div.gv-actions', null,
         Button({ label: isCover ? 'This is the cover' : 'Set as cover', icon: 'star', variant: isCover ? 'ghost' : 'primary', size: 'sm', class: 'gv-cover', disabled: isCover, onClick: setCover }),
-        Button({ label: 'Regenerate', icon: 'refresh', size: 'sm', class: 'gv-regen', title: 'Same prompt, new seed. The old picture stays.', onClick: regenerate }),
+        Button({ label: 'Same again', icon: 'refresh', size: 'sm', class: 'gv-again', title: 'Same prompt, seed and settings. The old picture stays.', onClick: () => paintFrom('again') }),
+        Button({ label: 'Variation', icon: 'sparkles', size: 'sm', class: 'gv-variation', title: 'A new seed, painted from this picture where the image source can. The old picture stays.', onClick: () => paintFrom('variation') }),
         Button({
           label: 'Download', icon: 'download', size: 'sm', class: 'gv-download',
           onClick: (e) => Menu(e.currentTarget, [

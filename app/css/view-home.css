@@ -87,3 +87,7 @@
   .home-tools .sf-input { flex: 1; width: auto; min-width: 0; }
   .home-grid, .home-starters { grid-template-columns: 1fr; }
 }
+
+/* A cover picture replaces the letter (the letter is the stand-in for a story with no cover). */
+.home-media:has(.home-cover-img) .home-cover-letter,
+.home-media:has(canvas) .home-cover-letter { display: none; }

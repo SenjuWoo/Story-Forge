@@ -946,3 +946,27 @@ ms)`, `expect(cond, message)`, `text(sel)`.
   from `app/js/data/stacks.js`: the reader, addressed in the second person.
 - **Stand-in names.** `NEW_CHARACTER` / `NEW_PLACE` live in `app/js/data/tasks.js`; the offline
   writer treats them as no name given. `ADULTS_ONLY` is exported from `app/js/data/ratings.js`.
+
+### 6.16 Amendments in 0.2.0 (binding)
+
+- **6.11 images**: the provider list is pollinations (default), horde, openrouter, a1111, swarmui,
+  comfyui, none, each with capabilities `{ listModels, img2img, negative, params, needsModel,
+  cutout }`. `docs/API-WORLD.md` and `docs/IMAGES.md` are the reference for request shapes; the
+  6.11 block above describes 0.1.0. Requests carry `parts` and `dialect` so the provider's image
+  profile can recompose them; `init: { assetId | dataUrl, strength }` paints from a picture;
+  `cutout: true` asks for a transparent background where the provider can. Every asset keeps a
+  `meta` record that is enough to paint it again.
+- **Image profiles** (`IMAGE_PROFILES` in `data/visuals.js`): dialect, quality prefix, negative and
+  sampling numbers per model family. `auto` resolves to the profile whose `detect` words the local
+  model's name or architecture contains.
+- **Look reference**: a character's portrait is the starting picture of every expression sprite and
+  bust (same seed, verbatim visual tags, `LOOK_REFERENCE.strength`).
+- **`panelImageRequest`** returns `{ prompt, parts, dialect, negative, width, height, seed }`, adds
+  the look of the place the panel or its page names, and its negative rules out grids and lettering.
+- **Starter art**: `data/starter-art.js` maps each starter to the pictures in
+  `app/assets/starters/<id>/`; `ui/starter-art.js` copies them into the library when a starter is
+  opened (portrait, cut-out sprite as the neutral expression, places, cover).
+- **Version**: the single source is the `VERSION` file; `tools/bump.py` writes the mirrors
+  (`app/js/version.js`, `package.json`, the top `CHANGELOG.md` heading) and a test compares them.
+- **Launcher CLI**: `serve`, `doctor`, `capabilities`, `route`, `verify`, `version`; every command
+  takes `--json` (`docs/SERVER.md`).

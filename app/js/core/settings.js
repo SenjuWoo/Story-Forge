@@ -173,3 +173,59 @@ export function resolveRole(settings, role = 'writer') {
   }
   throw new SettingsError('no_provider', `No model provider is set up for the ${role} role. Add one in Settings.`);
 }
+
+// ---------- picture settings ----------
+
+/** Keys of settings.imageProviders[id] that are removed (back to the profile or server default) when cleared. */
+const IMAGE_OPTIONAL = ['model', 'profileId', 'dialect', 'steps', 'cfg', 'sampler', 'scheduler', 'shift', 'guidance'];
+
+/**
+ * The stored options object of one image provider (created when missing). Edit through
+ * setImageOption so the image role stays in step.
+ * @param {object} settings AppSettings
+ * @param {string} providerId
+ * @returns {object}
+ */
+export function imageProviderOptions(settings, providerId) {
+  if (!settings.imageProviders || typeof settings.imageProviders !== 'object') settings.imageProviders = {};
+  const all = settings.imageProviders;
+  if (!all[providerId] || typeof all[providerId] !== 'object') all[providerId] = {};
+  return all[providerId];
+}
+
+/**
+ * Switch the image provider. The role's model becomes that provider's own model, so a model name
+ * picked for one server is never sent to another.
+ * @param {object} settings
+ * @param {string} providerId
+ */
+export function setImageProvider(settings, providerId) {
+  const own = providerId && providerId !== 'none' ? imageProviderOptions(settings, providerId) : {};
+  settings.roles = settings.roles || {};
+  settings.roles.image = { providerId, model: typeof own.model === 'string' ? own.model : '' };
+  return settings.roles.image;
+}
+
+/**
+ * Set one option of an image provider. Numbers are stored as numbers; an empty value removes an
+ * optional key (model, profileId, dialect, steps, cfg, sampler, scheduler, shift, guidance) so the
+ * profile or the server decides again. Setting `model` on the active provider updates
+ * roles.image.model too.
+ * @param {object} settings
+ * @param {string} providerId
+ * @param {string} key
+ * @param {unknown} value
+ */
+export function setImageOption(settings, providerId, key, value) {
+  const o = imageProviderOptions(settings, providerId);
+  const empty = value === '' || value === null || value === undefined || (typeof value === 'string' && !value.trim());
+  if (empty && IMAGE_OPTIONAL.includes(key)) delete o[key];
+  else if (['steps', 'cfg', 'shift', 'guidance'].includes(key)) {
+    const n = Number(value);
+    if (Number.isFinite(n)) o[key] = n;
+    else delete o[key];
+  } else o[key] = typeof value === 'string' && key !== 'workflow' && key !== 'workflowImg2img' ? value.trim() : value;
+  const role = settings.roles && settings.roles.image;
+  if (key === 'model' && role && role.providerId === providerId) role.model = typeof o.model === 'string' ? o.model : '';
+  return o;
+}

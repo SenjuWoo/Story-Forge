@@ -1,0 +1,76 @@
+# Decisions
+
+Why Story Forge is the way it is. Newest first. A decision stays until a later entry replaces it;
+where a rule is enforced, the code or test is named.
+
+## Engineering standard (after 0.1.0)
+
+**One version owner.** `app/js/version.js` owns the version. `VERSION`, `package.json` and the
+top `CHANGELOG.md` heading are mirrors; the server reports `VERSION`. `tools/bump.py` moves all of
+them at once and `tests/server/test_version.py` fails when any of them disagree.
+
+**The CLI is the agent interface.** `doctor`, `capabilities`, `route`, `verify` and `version` all
+take `--json`: one JSON object on stdout, stderr empty unless the command failed, exit codes listed
+in `docs/SERVER.md`. No MCP server is needed to use Story Forge.
+
+**`doctor` exits 1 when unhealthy.** The launcher and the CI gate read the exit code; the verdict is
+also `health.ok`, and each problem carries its group (`toolchain`, `payload`, `library`, `port`) and
+a fix. A missing Node.js or browser is a warning: only the tests need them.
+
+**Capabilities are read from the code.** Views come from `TOP_VIEWS` / `PROJECT_VIEWS` in
+`app/js/ui/router.js`, text routes from `PROVIDER_TEMPLATES`, image routes from `IMAGE_PROVIDERS`,
+commands from the argparse parser, formats from the exported functions that implement them. The
+parsers tolerate a half-edited file (a warning, never a crash), and a test cross-checks them against
+the modules imported by Node.
+
+**`route` is a keyword table kept as data** in `server/storyforge.py`. A test checks that every row
+points at a real view and an existing doc, so the table cannot drift from the router.
+
+**`verify` never turns a skip into a pass.** A check that cannot run (no Node, no browser, no
+`tests/` in a release archive) makes the verdict `incomplete` (exit 3). `--quick` skips the browser
+smoke by request; it is what an agent runs while iterating and it is never a release verdict.
+
+**The release archive is built from tracked files, twice.** `tools/build_release.py` takes the
+list from `git ls-files`, the payload only (`app/`, `server/`, `StoryForge.cmd`, `README.md`,
+`LICENSE`, `VERSION`), stores entries uncompressed (zlib output differs between Python builds),
+sorted, with the commit time and the Git file mode, and requires two identical builds. The bytes
+are a fresh `git checkout-index` export, not the working tree: a Windows editor can leave CRLF in
+working-tree files that Git stores as LF (it happened here), which would make a local build differ
+from the CI rebuild. `.gitattributes` decides the line endings and the build refuses a
+file that still does not match. `release-verify.yml` rebuilds every published release from its tag
+with Python 3.14 and fails unless the published zip and manifest are byte-identical and
+`SHA256SUMS` holds.
+
+**Proxied requests are logged only to the host.** Pollinations puts the prompt in the URL path, so
+the log keeps `/api/proxy/<scheme>/<host>/...` and nothing after it.
+
+**Cold start counts.** `--version` is answered before the server modules load, and modules that
+only some commands need are imported inside those commands. A test keeps the import list short.
+
+## 0.1.0
+
+Moved here from `PLAN.md`.
+
+- **Stack**: plain ES modules, HTML and CSS; no build, no runtime dependencies. Python standard
+  library launcher. Reason: nothing to install, runs from a double-click, hosts as static files.
+- **Free route**: AI Horde anonymous OpenAI-compatible endpoint is the default writer (probed
+  2026-12-04: anonymous chat completion returned prose, CORS `*`, community roleplay models
+  listed). OpenRouter is the recommended upgrade (probed: `/models` answers without a key, CORS `*`
+  on chat completions, a free router id exists, 12 free models listed). Local OpenAI-compatible
+  servers go through the launcher's proxy. An offline demo engine covers no-network use.
+- **Not used**: Pollinations text (browser calls are Turnstile-gated; the app does not route
+  around a bot check). Pollinations image URLs remain an anonymous image source.
+- **Storage**: one primary store per deployment, no sync: disk library under the launcher,
+  IndexedDB when hosted statically. Keys only in `localStorage`. Launcher pins port 7707.
+- **Prompt control**: stacks of ordered blocks with positions (system, post-history, depth) and
+  engine-filled slots; every built-in text is editable and overridable; SillyTavern presets,
+  character cards (V1/V2/V3, PNG) and world info import and export.
+- **Structured output**: one tolerant path (extract, repair, coerce, one retry) shared by forge,
+  codex, visual novel, manga and the simulation.
+- **Simulation**: deterministic core (seeded RNG, sim clock), one batched director call per tick,
+  at most three model calls per tick, call cap, pause on rate limit, rules-only mode.
+- **Default rating**: Unbound. It removes limits and adds nothing the story did not reach.
+  Built-in adult presets keep one line: sexual content involves adults only.
+- **Publication**: the public repository (MIT) was published on the owner's request after 0.1.0
+  was verified; new work stays local until a push or a release is asked for. (The 0.1.0 plan said
+  "local Git only"; that was the state before publication.)

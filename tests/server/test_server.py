@@ -155,6 +155,9 @@ class ServerCase(unittest.TestCase):
         (self.app / 'index.html').write_text('<!doctype html><title>Story Forge test</title>', encoding='utf-8')
         (self.app / 'js' / 'main.js').write_text("export const x = 1;\n", encoding='utf-8')
         (self.app / 'css' / 'site.css').write_text('body { background: #000; }\n', encoding='utf-8')
+        # doctor's payload group needs the app's version to match the server's
+        (self.app / 'js' / 'version.js').write_text(f"export const VERSION = '{EXPECTED_VERSION}';\n",
+                                                    encoding='utf-8')
         (root / 'secret.txt').write_text('TOP-SECRET-OUTSIDE-APP', encoding='utf-8')
         self.library = root / 'library'
         self.logs = root / 'logs'
@@ -353,6 +356,15 @@ class ApiTests(ServerCase):
         for secret in ('SECRETQUERY', 'SECRETBODY', 'SECRETHEADER', 'token='):
             self.assertNotIn(secret, text)
 
+    def test_proxied_paths_are_logged_only_to_the_host(self):
+        # Pollinations carries the prompt in the URL path; the log must not keep it.
+        self.request('GET', self.proxy_path('/prompt/SECRETPROMPT%20text?seed=1'))
+        self.server.shutdown()
+        self.server.server_close()
+        text = (self.logs / 'storyforge.log').read_text(encoding='utf-8')
+        self.assertRegex(text, rf'GET /api/proxy/http/127\.0\.0\.1:{self.upstream.port}/\.\.\. \d{{3}} ')
+        self.assertNotIn('SECRETPROMPT', text)
+
     def test_second_server_cannot_take_the_port(self):
         with self.assertRaises(OSError):
             sf.StoryForgeServer(port=self.port, app_dir=self.app, library_dir=self.library)
@@ -471,15 +483,15 @@ class CliTests(unittest.TestCase):
             result = self.run_cli('doctor', '--json', '--app', str(app), '--library', str(Path(tmp) / 'lib'),
                                   '--port', str(free_port()))
             report = json.loads(result.stdout)
-            self.assertEqual(set(report), {'ok', 'version', 'python', 'app', 'library', 'port', 'local',
-                                           'online', 'problems'})
+            self.assertEqual(set(report), {'ok', 'health', 'version', 'python', 'app', 'library', 'port', 'local',
+                                           'online', 'toolchain', 'payload', 'problems', 'warnings'})
             self.assertFalse(report['ok'])  # temp app has no index.html
             self.assertEqual(result.returncode, 1)
             self.assertEqual(report['app'], {'path': str(app), 'present': False})
             self.assertTrue(report['library']['writable'])
             self.assertFalse((Path(tmp) / 'lib').exists())  # doctor never creates the library
             self.assertEqual(report['port']['state'], 'free')
-            self.assertEqual(len(report['local']), 6)
+            self.assertEqual(len(report['local']), len(sf.LOCAL_SERVERS))
             for item in report['local']:
                 self.assertEqual(set(item), {'name', 'url', 'up'})
             self.assertIsNone(report['online'])

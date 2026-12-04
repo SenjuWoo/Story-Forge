@@ -1,0 +1,580 @@
+"""Tests for the agent-facing CLI: doctor groups, capabilities, route, verify, --version, usage errors.
+
+Run from the project root:
+    python -I -m unittest discover -s tests/server -p "test_*.py"
+
+verify is tested with an injected runner, so the suite never runs itself.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest import mock
+
+REPO = Path(__file__).resolve().parents[2]
+SCRIPT = REPO / 'server' / 'storyforge.py'
+sys.path.insert(0, str(SCRIPT.parent))
+sys.dont_write_bytecode = True  # keep server/ free of __pycache__
+
+import storyforge as sf  # noqa: E402
+
+NODE = shutil.which('node')
+TOOLS = {'node': 'node', 'browser': 'browser'}
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        return sock.getsockname()[1]
+
+
+def run_cli(*args: str, timeout: float = 60) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, '-I', str(SCRIPT), *args], capture_output=True, text=True,
+                          timeout=timeout, cwd=str(REPO))
+
+
+def node_json(module: str, expr: str) -> object:
+    """Import an app module with Node from the repo root and return the JSON of `expr` (module as m)."""
+    script = f"const m = await import('./{module}'); console.log(JSON.stringify({expr}));"
+    run = subprocess.run([NODE, '--input-type=module', '-e', script], capture_output=True, text=True,
+                         cwd=str(REPO), timeout=60)
+    if run.returncode != 0:
+        raise AssertionError(run.stderr)
+    return json.loads(run.stdout)
+
+
+def make_app(root: Path, version: str | None = None, top=('home',), project=('write',),
+             view_files=('home', 'write', 'onboarding'), refs=('css/a.css', 'js/ui/main.js')) -> Path:
+    """A small app folder shaped like the real one."""
+    app = root / 'app'
+    (app / 'js' / 'ui' / 'views').mkdir(parents=True)
+    (app / 'css').mkdir()
+    tags = ''.join(f'<link rel="stylesheet" href="{r}">' if r.endswith('.css') else f'<script type="module" src="{r}"></script>'
+                   for r in refs)
+    (app / 'index.html').write_text(f'<!doctype html><link rel="icon" href="data:image/svg+xml,x">{tags}', encoding='utf-8')
+    for ref in refs:
+        (app / ref).parent.mkdir(parents=True, exist_ok=True)
+        (app / ref).write_text('/* x */\n', encoding='utf-8')
+    (app / 'js' / 'version.js').write_text(f"export const VERSION = '{version or sf.server_version()}';\n", encoding='utf-8')
+    quote = lambda names: ', '.join(f"'{n}'" for n in names)  # noqa: E731
+    (app / 'js' / 'ui' / 'router.js').write_text(
+        f'export const TOP_VIEWS = Object.freeze([{quote(top)}]);\n'
+        f'export const PROJECT_VIEWS = Object.freeze([{quote(project)}]);\n'
+        'export const VIEW_NAMES = Object.freeze([...TOP_VIEWS, ...PROJECT_VIEWS]);\n', encoding='utf-8')
+    for name in view_files:
+        (app / 'js' / 'ui' / 'views' / f'{name}.js').write_text('export default {};\n', encoding='utf-8')
+    return app
+
+
+class FakeHttp:
+    """A loopback server answering every GET with a fixed status and body."""
+
+    def __init__(self, status: int = 200, body: object = None) -> None:
+        payload = json.dumps(body).encode('utf-8') if body is not None else b'not json'
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                self.send_response(status)
+                self.send_header('Content-Length', str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+        self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.05}, daemon=True)
+        self.thread.start()
+
+    def close(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(5)
+
+
+# --------------------------------------------------------------------------- doctor
+
+class DoctorGroupTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory(prefix='storyforge-doctor-')
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def report(self, app: Path, **kw):
+        kw.setdefault('library_dir', self.root / 'lib')
+        kw.setdefault('port', free_port())
+        kw.setdefault('local_targets', [])
+        kw.setdefault('tools', TOOLS)
+        return sf.doctor_report(app_dir=app, **kw)
+
+    def assert_well_formed(self, report) -> None:
+        self.assertEqual(list(report['health']['groups']), list(sf.DOCTOR_GROUPS))
+        self.assertEqual(report['health']['ok'], report['ok'])
+        for name, group in report['health']['groups'].items():
+            self.assertEqual(group['ok'], not group['problems'], name)
+            for item in group['problems'] + group['warnings']:
+                self.assertEqual(set(item), {'check', 'message', 'fix'})
+                self.assertTrue(item['message'] and item['fix'] and item['check'], item)
+        json.dumps(report)
+
+    def failing(self, report) -> list[str]:
+        return [g for g, group in report['health']['groups'].items() if not group['ok']]
+
+    def test_healthy(self):
+        report = self.report(make_app(self.root))
+        self.assert_well_formed(report)
+        self.assertTrue(report['ok'], report['problems'])
+        self.assertEqual(report['warnings'], [])
+        self.assertEqual(report['payload']['app_version'], sf.server_version())
+        self.assertEqual(report['payload']['missing'], [])
+
+    def test_payload_version_mismatch(self):
+        report = self.report(make_app(self.root, version='9.9.9'))
+        self.assert_well_formed(report)
+        self.assertEqual(self.failing(report), ['payload'])
+        checks = [p['check'] for p in report['health']['groups']['payload']['problems']]
+        self.assertEqual(checks, ['version_match'])
+
+    def test_payload_missing_files(self):
+        app = make_app(self.root, project=('write', 'manga'))
+        (app / 'js' / 'ui' / 'main.js').unlink()
+        report = self.report(app)
+        self.assert_well_formed(report)
+        self.assertEqual(self.failing(report), ['payload'])
+        self.assertIn('js/ui/main.js', report['payload']['missing'])
+        self.assertIn('js/ui/views/manga.js', report['payload']['missing'])
+
+    def test_payload_follows_the_module_graph(self):
+        app = make_app(self.root)
+        ui = app / 'js' / 'ui'
+        (ui / 'main.js').write_text("import { a } from './lib.js';\nconst lazy = () => import('./lazy.js');\n",
+                                    encoding='utf-8')
+        (ui / 'lib.js').write_text("export { b } from '../core/gone.js';\nimport '../../css/a.css';\n"
+                                   "import { c } from './main.js';\n", encoding='utf-8')
+        report = self.report(app)
+        self.assertEqual(self.failing(report), ['payload'])
+        self.assertEqual(sorted(report['payload']['missing']), ['js/core/gone.js', 'js/ui/lazy.js'])
+        (ui / 'lazy.js').write_text('export default 1;\n', encoding='utf-8')
+        (app / 'js' / 'core').mkdir()
+        (app / 'js' / 'core' / 'gone.js').write_text('export const b = 1;\n', encoding='utf-8')
+        self.assertTrue(self.report(app)['ok'])
+
+    def test_payload_without_index_or_version(self):
+        app = make_app(self.root)
+        (app / 'index.html').unlink()
+        (app / 'js' / 'version.js').unlink()
+        report = self.report(app)
+        checks = {p['check'] for p in report['health']['groups']['payload']['problems']}
+        self.assertEqual(checks, {'index_html', 'version_js'})
+        self.assertTrue(any('index.html' in p for p in report['problems']))
+
+    def test_toolchain_warnings_do_not_fail(self):
+        report = self.report(make_app(self.root), tools={'node': None, 'browser': None})
+        self.assert_well_formed(report)
+        self.assertTrue(report['ok'])
+        warnings = report['health']['groups']['toolchain']['warnings']
+        self.assertEqual([w['check'] for w in warnings], ['node', 'browser'])
+        self.assertEqual(len(report['warnings']), 2)
+
+    def test_library_not_writable(self):
+        blocker = self.root / 'file'
+        blocker.write_text('x', encoding='utf-8')
+        report = self.report(make_app(self.root), library_dir=blocker / 'lib')
+        self.assert_well_formed(report)
+        self.assertEqual(self.failing(report), ['library'])
+
+    def test_port_taken_by_another_program(self):
+        other = FakeHttp(404)
+        try:
+            report = self.report(make_app(self.root), port=other.port)
+        finally:
+            other.close()
+        self.assert_well_formed(report)
+        self.assertEqual(self.failing(report), ['port'])
+        self.assertIn('--port', report['health']['groups']['port']['problems'][0]['fix'])
+
+    def test_cli_exit_codes_and_clean_stderr(self):
+        app = make_app(self.root)
+        good = run_cli('doctor', '--json', '--app', str(app), '--library', str(self.root / 'lib'),
+                       '--port', str(free_port()))
+        self.assertEqual(good.returncode, 0, good.stdout)
+        self.assertEqual(good.stderr, '')
+        self.assertTrue(json.loads(good.stdout)['health']['ok'])
+        (app / 'js' / 'version.js').write_text("export const VERSION = '0.0.0-other';\n", encoding='utf-8')
+        bad = run_cli('doctor', '--json', '--app', str(app), '--library', str(self.root / 'lib'),
+                      '--port', str(free_port()))
+        self.assertEqual(bad.returncode, 1)
+        self.assertFalse(json.loads(bad.stdout)['health']['groups']['payload']['ok'])
+        human = run_cli('doctor', '--app', str(app), '--port', str(free_port()))
+        self.assertIn('fix:', human.stdout)
+
+    def test_comfyui_probes_identify_the_program(self):
+        rows = {row[0]: sf.local_target(row) for row in sf.LOCAL_SERVERS}
+        self.assertEqual(rows['ComfyUI'][1], 8188)
+        self.assertEqual(rows['ComfyUI (SwarmUI backend)'][1], 7821)
+        self.assertEqual(rows['ComfyUI'][3], ('/system_stats', 'system'))
+        comfy = FakeHttp(200, {'system': {'os': 'nt'}, 'devices': []})
+        impostor = FakeHttp(200, {'status': 'ok'})
+        try:
+            self.assertTrue(sf.probe_local(('ComfyUI', comfy.port, '/', ('/system_stats', 'system'))))
+            self.assertFalse(sf.probe_local(('ComfyUI', impostor.port, '/', ('/system_stats', 'system'))))
+            self.assertTrue(sf.probe_local(('Any', impostor.port, '/')))  # no identify step: any answer is up
+            self.assertFalse(sf.probe_local(('ComfyUI', free_port(), '/', ('/system_stats', 'system'))))
+        finally:
+            comfy.close()
+            impostor.close()
+
+
+# --------------------------------------------------------------------------- capabilities
+
+class CapabilitiesTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.report = sf.capabilities_report(probe=False)
+
+    def test_commands_come_from_the_parser(self):
+        parser = sf.build_parser()
+        choices = next(a for a in parser._actions if a.__class__.__name__ == '_SubParsersAction').choices
+        self.assertEqual([c['name'] for c in self.report['commands']], list(choices))
+        self.assertTrue({'serve', 'doctor', 'capabilities', 'route', 'verify', 'version'} <= set(choices))
+        for cmd in self.report['commands']:
+            self.assertTrue(cmd['example'].startswith('python server/storyforge.py ' + cmd['name']), cmd)
+            flags = {f for arg in cmd['arguments'] for f in arg['flags']}
+            if cmd['name'] != 'serve':
+                self.assertIn('--json', flags, cmd['name'])
+        self.assertIn('--version', [f for opt in self.report['global_options'] for f in opt['flags']])
+        self.assertEqual(self.report['version'], sf.server_version())
+
+    def test_views_follow_router_and_view_files(self):
+        views = self.report['views']
+        files = {p.stem for p in (REPO / 'app' / 'js' / 'ui' / 'views').glob('*.js')}
+        self.assertEqual(views['all'], views['top'] + views['project'])
+        self.assertTrue(set(views['all']) <= files, set(views['all']) - files)
+        self.assertEqual(set(views['all']) | set(views['helpers']), files)
+        self.assertFalse(set(views['all']) & set(views['helpers']))
+        for name in views['top']:
+            self.assertEqual(views['hashes'][name], f'#/{name}')
+        for name in views['project']:
+            self.assertEqual(views['hashes'][name], f'#/p/<project-id>/{name}')
+
+    @unittest.skipUnless(NODE, 'Node.js not found: the cross-check imports the real modules')
+    def test_parsed_lists_equal_the_modules(self):
+        router = node_json('app/js/ui/router.js', '{top: m.TOP_VIEWS, project: m.PROJECT_VIEWS}')
+        self.assertEqual(router, {'top': self.report['views']['top'], 'project': self.report['views']['project']})
+        text = node_json('app/js/core/llm-providers.js', 'm.PROVIDER_TEMPLATES.map((p) => [p.id, p.kind, p.baseUrl])')
+        self.assertEqual(text, [[r['id'], r['kind'], r['base_url']] for r in self.report['text_routes']])
+        images = node_json('app/js/core/images-providers.js', 'm.IMAGE_PROVIDERS.map((p) => '
+                           "[p.id, p.needsKey, p.local, (m.IMAGE_PROVIDER_DEFAULTS[p.id] || {}).baseUrl || ''])")
+        self.assertEqual(images, [[r['id'], r['needs_key'], r['local'], r['base_url']]
+                                  for r in self.report['image_routes']])
+        first = node_json('app/js/core/settings.js', 'm.FIRST_RUN_PROVIDERS')
+        self.assertEqual(first, [r['id'] for r in self.report['text_routes'] if r['first_run']])
+
+    def test_formats_are_backed_by_code(self):
+        formats = self.report['formats']
+        self.assertIn('epub', [f['id'] for f in formats['export']])
+        self.assertIn('card-png', [f['id'] for f in formats['import']])
+        for item in formats['import'] + formats['export']:
+            rel, func = item['source'].split('#')
+            self.assertRegex((REPO / rel).read_text(encoding='utf-8'), rf'export (async )?function {func}\b')
+
+    def test_new_and_broken_provider_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            core = Path(tmp) / 'app' / 'js' / 'core'
+            core.mkdir(parents=True)
+            (core / 'images-local.js').write_text("export const SWARM_URL = 'http://127.0.0.1:7801';\n",
+                                                  encoding='utf-8')
+            source = (
+                "import { x } from './util.js';\n"
+                "import { swarm, SWARM_URL } from './images-local.js';\n"
+                "const COMFY = 'http://127.0.0.1:8188';\n"
+                "// a comment with { braces } and [brackets]\n"
+                "export const IMAGE_PROVIDERS = Object.freeze([\n"
+                "  { id: 'pollinations', name: 'Pollinations', free: true, needsKey: false, local: false, caps: caps(true, false) },\n"
+                "  { id: 'swarmui', name: 'SwarmUI', free: true, needsKey: false, local: true, note: 'Your \\'own\\' server.' },\n"
+                "  /* { id: 'commented-out' } */\n"
+                "  { id: 'comfyui', name: \"ComfyUI\", free: true, needsKey: false, local: true, note: 'a } in a string' },\n"
+                "  { id: 'none', name: 'No images', free: true, needsKey: false, local: false }\n"
+                "]);\n"
+                "export const IMAGE_PROVIDER_DEFAULTS = Object.freeze({\n"
+                "  swarmui: { baseUrl: SWARM_URL, useProxy: true },\n"
+                "  comfyui: { baseUrl: COMFY, workflow: '' },\n"
+                "  openrouter: { providerId: 'openrouter' }\n"
+                "});\n")
+            (core / 'images-providers.js').write_text(source, encoding='utf-8')
+            routes, warnings = sf.parse_image_routes(Path(tmp) / 'app')
+            self.assertEqual(warnings, [])
+            self.assertEqual([r['id'] for r in routes], ['pollinations', 'swarmui', 'comfyui', 'none'])
+            by_id = {r['id']: r for r in routes}
+            self.assertEqual((by_id['comfyui']['base_url'], by_id['comfyui']['local'], by_id['comfyui']['name']),
+                             ('http://127.0.0.1:8188', True, 'ComfyUI'))
+            self.assertEqual(by_id['swarmui']['base_url'], 'http://127.0.0.1:7801')
+            routed = sf.route_request('use my local ComfyUI', app=Path(tmp) / 'app')
+            self.assertFalse(any('no ComfyUI' in n for n in routed['route'].get('notes', [])))
+            self.assertIn('comfyui', routed['route']['image_routes'])
+            without = source.replace("  { id: 'comfyui',", "  // { id: 'comfyui',")
+            (core / 'images-providers.js').write_text(without, encoding='utf-8')
+            routed = sf.route_request('use my local ComfyUI', app=Path(tmp) / 'app')
+            self.assertTrue(any('no ComfyUI image provider' in n for n in routed['route']['notes']))
+            (core / 'images-providers.js').write_text(source[:source.index("{ id: 'swarmui'")], encoding='utf-8')
+            routes, warnings = sf.parse_image_routes(Path(tmp) / 'app')
+            self.assertEqual(routes, [])
+            self.assertTrue(warnings)
+            report = sf.capabilities_report(Path(tmp) / 'app', probe=False)  # nothing else is there either
+            self.assertEqual(report['views']['all'], [])
+            self.assertGreaterEqual(len(report['warnings']), 3)
+
+    def test_cli_json(self):
+        result = run_cli('capabilities', '--json', '--no-probe')
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stderr, '')
+        data = json.loads(result.stdout)
+        self.assertEqual({s['up'] for s in data['local_servers']}, {None})
+        self.assertIn('ComfyUI', [s['name'] for s in data['local_servers']])
+
+
+# --------------------------------------------------------------------------- route
+
+class RouteTests(unittest.TestCase):
+    def test_table_is_consistent(self):
+        views = sf.parse_views(REPO / 'app')
+        ids = [row['id'] for row in sf.ROUTES]
+        self.assertEqual(len(ids), len(set(ids)))
+        for row in sf.ROUTES:
+            self.assertTrue(row['keywords'] and row['summary'] and row['first_step'], row['id'])
+            self.assertTrue(row['view'] is None or row['view'] in views['all'], row['id'])
+            self.assertTrue((REPO / row['doc']).is_file(), f"{row['id']}: {row['doc']}")
+
+    def test_requests(self):
+        cases = {
+            'make a manga page': 'manga',
+            'import a SillyTavern card': 'import-card',
+            'use my local ComfyUI': 'image-backend',
+            'export EPUB': 'export-story',
+            'start a new story from a picture': 'new-story',
+            'connect LM Studio': 'text-model',
+            'roleplay with the cast': 'play',
+            'run the tests': 'verify',
+            'update to the new version': 'update',
+            'import a lorebook': 'world-info',
+            'export the manga as CBZ': 'export-manga',
+            'where are my keys stored': 'privacy',
+        }
+        for request, expected in cases.items():
+            with self.subTest(request=request):
+                report = sf.route_request(request)
+                self.assertTrue(report['matched'])
+                self.assertEqual(report['route']['id'], expected)
+
+    def test_project_view_hash(self):
+        route = sf.route_request('make a manga page')['route']
+        self.assertEqual(route['hash'], '#/p/<project-id>/manga')
+        self.assertEqual(route['url'], 'http://localhost:7707/#/p/<project-id>/manga')
+        self.assertTrue(route['needs_project'])
+        self.assertTrue(route['doc_present'])
+        top = sf.route_request('connect LM Studio')['route']
+        self.assertEqual(top['hash'], '#/settings?tab=models')
+        self.assertFalse(top['needs_project'])
+
+    def test_unknown_request_lists_what_is_known(self):
+        result = run_cli('route', 'bake a sourdough loaf', '--json')
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stderr, '')
+        data = json.loads(result.stdout)
+        self.assertFalse(data['matched'])
+        self.assertEqual([k['id'] for k in data['known']], [row['id'] for row in sf.ROUTES])
+
+    def test_empty_request_is_a_usage_error(self):
+        result = run_cli('route', '--json')
+        self.assertEqual(result.returncode, 2)
+        error = json.loads(result.stdout)['error']
+        self.assertIn('request', error['message'])
+        self.assertIn('route "', error['example'])
+
+
+# --------------------------------------------------------------------------- verify
+
+class FakeRunner:
+    def __init__(self, results: dict[str, tuple[int, str]]) -> None:
+        self.results = results
+        self.calls: list[list[str]] = []
+
+    def __call__(self, argv, cwd, timeout):
+        self.calls.append(argv)
+        joined = ' '.join(argv)
+        key = 'smoke' if 'smoke.py' in joined else ('server' if 'unittest' in joined else 'engine')
+        return self.results[key]
+
+
+PASSING = {
+    'engine': (0, 'ℹ tests 427\nℹ pass 427\nℹ fail 0\n'),
+    'server': (0, '....\n----\nRan 61 tests in 9.1s\n\nOK\n'),
+    'smoke': (0, 'self-test (dump): OK - 76 passed, 0 failed\n'),
+}
+
+
+class VerifyTests(unittest.TestCase):
+    def verify(self, results=PASSING, quick=False, node='node', browser='edge', root=REPO):
+        runner = FakeRunner(dict(results))
+        report = sf.run_verify(root=root, quick=quick, runner=runner, which=lambda name: node,
+                               browser_finder=lambda: browser)
+        json.dumps(report)
+        return report, runner
+
+    def test_all_pass(self):
+        report, runner = self.verify()
+        self.assertEqual(report['verdict'], 'pass')
+        self.assertTrue(report['ok'] and report['release_ready'])
+        self.assertEqual([c['check'] for c in report['checks']], ['engine', 'server', 'smoke'])
+        self.assertEqual(report['checks'][0]['summary'], 'tests 427, pass 427, fail 0')
+        self.assertEqual(report['checks'][1]['summary'], 'Ran 61 tests in 9.1s, OK')
+        self.assertEqual(len(runner.calls), 3)
+        self.assertEqual(list(report)[-1], 'failures')
+        self.assertEqual(report['failures'], [])
+
+    def test_quick_skips_smoke_and_says_so(self):
+        report, runner = self.verify(quick=True)
+        self.assertEqual(report['verdict'], 'pass')
+        self.assertTrue(report['ok'])
+        self.assertFalse(report['release_ready'])
+        smoke = report['checks'][2]
+        self.assertEqual((smoke['status'], smoke['requested']), ('skip', True))
+        self.assertIn('--quick', smoke['reason'])
+        self.assertEqual(len(runner.calls), 2)
+
+    def test_missing_node_and_browser_are_skips_not_passes(self):
+        report, runner = self.verify(node=None, browser=None)
+        self.assertEqual(report['verdict'], 'incomplete')
+        self.assertFalse(report['ok'])
+        statuses = {c['check']: c['status'] for c in report['checks']}
+        self.assertEqual(statuses, {'engine': 'skip', 'server': 'pass', 'smoke': 'skip'})
+        self.assertIn('Node.js', report['checks'][0]['reason'])
+        self.assertIn('Edge or Chrome', report['checks'][2]['reason'])
+        self.assertEqual(len(runner.calls), 1)
+
+    def test_no_tests_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report, runner = self.verify(root=Path(tmp))
+        self.assertEqual(report['verdict'], 'incomplete')
+        self.assertEqual({c['status'] for c in report['checks']}, {'skip'})
+        self.assertTrue(all('Git checkout' in c['reason'] for c in report['checks']))
+        self.assertEqual(runner.calls, [])
+
+    def test_failures_name_the_cause(self):
+        results = dict(PASSING)
+        results['server'] = (1, 'F..\n=====\nFAIL: test_ping (test_server.ApiTests.test_ping)\n----\n'
+                                'Traceback...\nRan 3 tests in 0.1s\n\nFAILED (failures=1)\n')
+        results['engine'] = (1, 'TAP version 13\nok 1 - a\nnot ok 2 - exporters keep keys out\n'
+                                '# tests 2\n# pass 1\n# fail 1\n')
+        report, _ = self.verify(results)
+        self.assertEqual(report['verdict'], 'fail')
+        causes = {f['check']: f['cause'] for f in report['failures']}
+        self.assertEqual(causes['engine'], 'not ok 2 - exporters keep keys out')
+        self.assertIn('FAIL: test_ping', causes['server'])
+        self.assertIn('FAILED (failures=1)', causes['server'])
+        self.assertNotIn('smoke', causes)
+
+    def test_timeout_is_a_failure(self):
+        results = dict(PASSING)
+        results['smoke'] = (124, 'partial\ntimed out after 600 s')
+        report, _ = self.verify(results)
+        self.assertEqual(report['failures'], [{'check': 'smoke', 'cause': 'timed out after 600 s'}])
+
+    def test_cli_json_shape_and_exit_codes(self):
+        fake = FakeRunner(dict(PASSING))
+        for verdict_results, expected in ((PASSING, 0), ({**PASSING, 'server': (1, 'FAILED (errors=1)')}, 1)):
+            fake.results = dict(verdict_results)
+            out = io.StringIO()
+            with mock.patch.object(sf, 'run_subprocess', fake), mock.patch('shutil.which', lambda name: 'node'), \
+                    contextlib.redirect_stdout(out):
+                code = sf.main(['verify', '--quick', '--json'])
+            data = json.loads(out.getvalue())
+            self.assertEqual(code, expected)
+            self.assertEqual(list(data)[0], 'ok')
+            self.assertEqual(list(data)[-1], 'failures')
+            self.assertTrue(data['quick'])
+        out = io.StringIO()
+        fake.results = dict(PASSING)
+        with mock.patch.object(sf, 'run_subprocess', fake), mock.patch('shutil.which', lambda name: None), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(sf.main(['verify', '--quick', '--json']), 3)  # Node missing: incomplete
+        out = io.StringIO()
+        fake.results = dict(PASSING)
+        with mock.patch.object(sf, 'run_subprocess', fake), mock.patch('shutil.which', lambda name: 'node'), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(sf.main(['verify', '--quick']), 0)
+        self.assertIn('Verdict: PASS (quick run: not a release verdict)', out.getvalue())
+
+
+# --------------------------------------------------------------------------- version, usage, cold start, companion
+
+class CliContractTests(unittest.TestCase):
+    def test_version_anywhere(self):
+        self.assertEqual(run_cli('--version').stdout.strip(), sf.server_version())
+        data = json.loads(run_cli('serve', '--version', '--json').stdout)  # StoryForge.cmd --version
+        self.assertEqual(data, {'app': 'storyforge', 'version': sf.server_version()})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(sf.main(['doctor', '--version']), 0)
+        self.assertEqual(out.getvalue().strip(), sf.server_version())
+
+    def test_usage_errors_show_an_example(self):
+        human = run_cli('bogus')
+        self.assertEqual(human.returncode, 2)
+        self.assertIn('invalid choice', human.stderr)
+        self.assertIn('example: python server/storyforge.py', human.stderr)
+        machine = run_cli('verify', '--bogus', '--json')
+        self.assertEqual(machine.returncode, 2)
+        self.assertEqual(machine.stderr, '')
+        error = json.loads(machine.stdout)['error']
+        self.assertEqual(error['example'], sf.EXAMPLES['verify'])
+        self.assertIn('--bogus', error['message'])
+        # serve used to end in an OverflowError traceback here, and doctor called the port free
+        port = run_cli('doctor', '--port', '99999', '--json')
+        self.assertEqual(port.returncode, 2)
+        self.assertIn('0 to 65535', json.loads(port.stdout)['error']['message'])
+        missing = run_cli('--json')  # no command at all
+        self.assertEqual(missing.returncode, 2)
+        self.assertIn('command', json.loads(missing.stdout)['error']['message'])
+
+    def test_import_stays_light(self):
+        probe = ('import sys; sys.path.insert(0, sys.argv[1]); import storyforge; '
+                 "print(sorted(m for m in ('argparse', 'webbrowser', 'concurrent.futures', 'subprocess', "
+                 "'logging', 'tempfile', 'zipfile') if m in sys.modules))")
+        result = subprocess.run([sys.executable, '-I', '-B', '-c', probe, str(SCRIPT.parent)], capture_output=True,
+                                text=True, timeout=60)
+        self.assertEqual(result.stdout.strip(), '[]', result.stderr)
+
+    def test_companion_manifest(self):
+        data = json.loads((REPO / 'uabs-companion.json').read_text(encoding='utf-8'))
+        self.assertEqual((data['schema'], data['id']), (1, 'story-forge'))
+        entry = data['entry']
+        for marker in entry['markers']:
+            self.assertTrue((REPO / marker).is_file(), marker)
+        for launcher in entry['launchers']:
+            self.assertTrue((REPO / launcher).is_file(), launcher)
+        parser = sf.build_parser()
+        argvs = [entry['doctor']['entrypoint'], entry['verify']['entrypoint'], entry['capabilities']['list'],
+                 entry['capabilities']['route']]
+        for argv in argvs:
+            self.assertEqual(argv[:2], ['python', 'server/storyforge.py'])
+            args = parser.parse_args([a if a != '<request>' else 'export EPUB' for a in argv[2:]])
+            self.assertTrue(getattr(args, 'json', False), argv)
+
+
+if __name__ == '__main__':
+    unittest.main()

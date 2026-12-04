@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "story-forge",
+  "entry": {
+    "title": "Story Forge (stories, roleplay, visual novels, manga, living worlds)",
+    "repo": "https://github.com/SenjuWoo/Story-Forge",
+    "install": {
+      "kind": "source_only",
+      "entrypoint": "StoryForge.cmd",
+      "note": "Clone https://github.com/SenjuWoo/Story-Forge and run StoryForge.cmd (or python server/storyforge.py serve). Each release also carries StoryForge-<version>.zip (asset pattern StoryForge-*.zip) with SHA256SUMS and manifest.json; the zip is the whole product. The registry refuses an asset field on source_only, so the pattern lives here."
+    },
+    "update": {
+      "entrypoint": null,
+      "note": "git pull --ff-only in the checkout, or unpack the new StoryForge-<version>.zip over the folder; library/ is kept. docs/UPDATING.md"
+    },
+    "doctor": {
+      "entrypoint": ["python", "server/storyforge.py", "doctor", "--json"]
+    },
+    "verify": {
+      "entrypoint": ["python", "server/storyforge.py", "verify", "--quick", "--json"]
+    },
+    "launchers": ["StoryForge.cmd"],
+    "markers": ["VERSION", "server/storyforge.py"],
+    "capabilities": {
+      "cli": "server/storyforge.py",
+      "list": ["python", "server/storyforge.py", "capabilities", "--json"],
+      "route": ["python", "server/storyforge.py", "route", "<request>", "--json"],
+      "mcp": false,
+      "skills": [],
+      "gui": true
+    },
+    "requires": [
+      "python 3.10+ (standard library only)",
+      "a current browser (Edge, Chrome or Firefox)",
+      "Node.js 20+ optional (engine tests)",
+      "Microsoft Edge or Chrome optional (headless self-test)",
+      "a local text server optional (LM Studio, Ollama, KoboldCpp, llama.cpp, text-generation-webui, TabbyAPI)",
+      "a local image server optional (SwarmUI, AUTOMATIC1111 / Forge)"
+    ],
+    "platforms": ["windows", "linux", "macos"],
+    "notes": "Free, local-first story engine in the browser: prose, roleplay, visual novels, manga and a living-world simulation from one line or one picture. Zero-build static app plus a Python standard-library server on 127.0.0.1:7707. `python server/storyforge.py doctor --json` gives a `health` verdict split by cause (toolchain, payload, library, port) with a fix per problem; `capabilities --json` lists commands, views, text and image routes and formats read from the code; `route \"<request>\" --json` names the view, doc and first step for a job."
+  }
+}
