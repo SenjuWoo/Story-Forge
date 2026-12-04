@@ -21,10 +21,10 @@ chats list, and under the `play.rpg` command. You can also open the address
 `#/p/<id>/play?new=rpg`, optionally with `&scenario=<id|this>&rules=story|rpg` to fill in the
 dialog. The dialog asks four things:
 
-1. **Where it happens**: pick one of six built-in scenarios, or the current story (its card carries its own title), which uses your
-   own world, characters and places when the project has them. A built-in scenario opens as a
-   new project of its own, with its characters, places, lore and quest already in the Codex.
-   The current story stays inside its own project.
+1. **Where it happens**: pick one of six built-in scenarios, or the current story (its card
+   carries the story's own title), which uses your own world, characters and places when the
+   project has them. A built-in scenario opens as a new project of its own, with its characters,
+   places, lore and quest already in the Codex. The current story stays inside its own project.
 
    | Scenario | Genre | Rating |
    | --- | --- | --- |
@@ -125,9 +125,9 @@ column, and on smaller screens a drawer. It shows:
 
 - **One card per player**: an HP bar with -1 and +1 buttons, XP towards the next level, gold, the
   six stats with their modifiers, conditions, the archetype ability and the inventory.
-  The name or the pencil opens the full sheet, where you can change the name, archetype, who they play as,
-  stats, HP and max, level, XP, gold, gear (one item per line, "Rope x2"), conditions, abilities
-  and notes. **Remove player** is there too. Every change is yours to make, whatever the game
+  The name or the pencil opens the full sheet, where you can change the name, archetype, who
+  they play as, stats, HP and max, level, XP, gold, gear (one item per line, "Rope x2"),
+  conditions, abilities and notes. **Remove player** is there too. Every change is yours to make, whatever the game
   master said.
 - **Quests**: tick to mark a quest done, add one, or remove one.
 - **The mode menu**: switch between Story and RPG, or between turns and rounds, at any time.

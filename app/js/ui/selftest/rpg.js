@@ -1,11 +1,12 @@
 // Self-test steps for RPG mode in Play (SPEC 6.23). Run by ../selftest.js under ?selftest=1 with the
 // offline demo writer: open the New adventure dialog through `?new=rpg`, start a built-in
 // scenario with two players, take a Do turn (dice chip, a sheet change, the hot-seat turn passes),
-// then resolve a round.
+// then resolve a round; last, Home's route (a newRpgProject doc with scenario=this&rules=story).
 
 import { STARTERS } from '../../data/index.js';
 import { projectFromStarter } from '../../core/forge.js';
 import { msgText } from '../../core/schema.js';
+import { newRpgProject } from '../../core/rpg.js';
 
 const active = (app) => {
   const p = app.project.get();
@@ -83,6 +84,26 @@ export const steps = [
       expect(s.messages[n + 2].role === 'narrator', 'one answer for the round');
       expect(s.rpg.turn.round === round + 1, 'the next round began');
       expect(document.querySelectorAll('.rpg-roll').length >= 3, 'every Do rolled');
+    }
+  },
+  {
+    name: 'Home\'s route: a newRpgProject doc opened with scenario=this&rules=story plays in place',
+    async run(app, { go, click, type, waitFor, expect }) {
+      const saved = await app.addProject(newRpgProject('ashgrove'));
+      await go(`#/p/${saved.id}/play?new=rpg&scenario=this&rules=story`);
+      await waitFor('.rpg-new-modal');
+      expect(document.querySelector('.rpg-scn[data-scenario="this"]').getAttribute('aria-pressed') === 'true', 'this story is picked');
+      const on = document.querySelector('.rpg-new-rules [role="radio"][aria-checked="true"]');
+      expect(on && on.textContent.trim() === 'Story', 'Story rules come from the address');
+      await type('.rpg-player-name', 'Ines');
+      await click('.rpg-new-modal .sf-modal-foot .sf-btn--primary');
+      const s = await waitFor(() => {
+        const x = active(app);
+        return x && x.rpg && x.messages.length === 1 && idle() && x;
+      }, 15000);
+      expect(app.project.get().id === saved.id, 'no second project: the adventure starts in the one Home made');
+      expect(s.rpg.rules === 'story' && s.rpg.scenarioId === 'ashgrove', 'story rules, the Ashgrove scenario');
+      expect(s.rpg.quests.length === 1 && s.rpg.party[0].name === 'Ines', 'the scenario quest and the player');
     }
   }
 ];
