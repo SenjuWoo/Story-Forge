@@ -14,6 +14,7 @@ import {
 } from '../core/play.js';
 import { sceneImageRequest, generateImage } from '../core/images.js';
 import { LivingFrame, makeImage, addToGallery } from './media.js';
+import { sceneMotion, animateScene } from './scene-motion.js';
 import { inspectorBody } from './shell-inspector.js';
 import { speakerName, INPUT_MODES } from './play-logic.js';
 import { speakerPortrait, setSpeakingFor, readAloud } from './play-portrait.js';
@@ -163,6 +164,7 @@ export function createMessageList(app, ctl) {
     const frame = LivingFrame(app, { assetId: m.assetId, hint: msgText(m), ratio: '1216 / 832', label: 'Illustration of this moment' });
     const fig = h('figure.play-msg-art', null, frame.el);
     onCleanup(fig, () => frame.destroy());
+    onCleanup(fig, sceneMotion(app, ctl.project(), m.assetId, fig)); // "Animate scenes": the clip loops over the still
     return fig;
   }
 
@@ -207,6 +209,7 @@ export function createMessageList(app, ctl) {
       IconButton({ icon: 'copy', title: 'Copy', size: 'sm', onClick: async () => { if (await copyText(msgText(m))) toast('Copied', { tone: 'ok', ms: 1600 }); } }),
       IconButton({ icon: 'volume', title: 'Read aloud', size: 'sm', class: 'play-read', onClick: () => readAloud(app, msgText(m), entry) }),
       reply ? IconButton({ icon: 'image', title: 'Illustrate this moment', size: 'sm', class: 'play-illustrate', disabled: () => !idle(), onClick: () => illustrate(m) }) : null,
+      reply && ctl.sound ? ctl.sound.soundButton(m) : null,
       IconButton({ icon: 'more', title: 'More: keep writing, branch, checkpoint, hide, why, delete', size: 'sm', tipPos: 'left', class: 'play-msg-more', onClick: moreMenu(m, isLastReply) }));
   }
 
@@ -308,6 +311,7 @@ export function createMessageList(app, ctl) {
       if (!id) return;
       m.assetId = id;
       app.saveProject();
+      animateScene(app, ctl.project(), id, {}).catch(() => {}); // only when "Animate scenes" is on
     } finally {
       if (!quiet) ctl.busy.set(false);
       render();

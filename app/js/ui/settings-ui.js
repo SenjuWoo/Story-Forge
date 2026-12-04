@@ -8,6 +8,7 @@ import { getKey, setKey } from '../core/settings.js';
 import { normSpeech, normSpeechProviders, voiceFor, setCharacterVoice, synthesize, SPEECH_KEY_ID } from '../core/voice.js';
 import { VOICE_LINES, VOICE_SERVERS } from '../data/voices.js';
 import { micButton, speechInputSupported, speechInputNote, speechEnv } from './voice.js';
+import { soundSection } from './settings-sound.js';
 
 function section(title, sub, ...children) {
   return h('section.set-section', null,
@@ -260,6 +261,7 @@ export function interfacePanel(app) {
   });
   fontSeg.dataset.setting = 'font';
   const voices = voicesSection(app, toggle);
+  const sound = soundSection(app); // generated music, sound effects, animated scenes
 
   const el = h('div.set-interface', null,
     section('Look', null,
@@ -279,12 +281,14 @@ export function interfacePanel(app) {
       toggle('reduceMotion', 'Reduce motion', 'Turns off animation everywhere, including living images.'),
       toggle('livingImages', 'Living images', 'Pictures breathe, sway and drift with the pointer.'),
       toggle('soundscape', 'Soundscape', 'Synthesised rain, wind, fire and night ambience in reading views.')),
-    voices.el);
+    voices.el,
+    sound.el);
 
   return {
     el,
     dispose: () => {
       voices.dispose();
+      sound.dispose();
       app.stopSpeaking();
     }
   };

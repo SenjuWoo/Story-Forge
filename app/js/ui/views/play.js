@@ -27,6 +27,7 @@ import { noteDialog, personasDialog } from '../play-notes.js';
 import { chatList, importChat, exportChat } from '../play-chats.js';
 import { quickReplyRow, quickReplyEditor, slashAutocomplete } from '../play-composer.js';
 import { micButton } from '../voice.js';
+import { createPlaySound } from '../play-sound.js';
 import { quietAll, readAloud, setSpeakingFor } from '../play-portrait.js';
 import {
   INPUT_MODES, nextMode, placeholderFor, modeForSuggestion, playerTurns, sceneBannerAsset, ambienceFor
@@ -83,7 +84,9 @@ export async function mount(el, app, params = {}) {
   }
   if (wanted && !sessions().some((s) => s.id === wanted)) toast('That play session no longer exists.', { tone: 'warn' });
 
-  const ctl = { project: () => project, session, busy, changed: bump, open: (id) => select(id) };
+  const sound = createPlaySound(app, { project, session }); // scene music and sound effects (docs/AUDIO.md)
+  disposers.push(() => sound.dispose());
+  const ctl = { project: () => project, session, busy, changed: bump, open: (id) => select(id), sound };
   const list = createMessageList(app, ctl);
   const stage = createStage(app, ctl);
   const layout = () => { const s = session(); return s ? liveOf(s).layout : 'messages'; };

@@ -381,6 +381,20 @@ export const TASKS = {
     instruction: 'The user runs this {{scale}} as its {{title}} and gives an order in their own words. Pick the one directive below that carries it out best, the person, faction or place it names, and the option when the directive has one. Orders can be ruthless, corrupt, petty or generous; map them faithfully, never soften them. When nothing fits, use announce with their words. Then write how the order lands, in one vivid sentence addressed to the user as "you".\n\nWORLD: {{world}}\nTIME: {{time}}\nPEOPLE: {{people}}\n\nDIRECTIVES (id: name - what it does):\n{{directives}}\n\nTHE ORDER: {{said}}',
     format: '{"directive": "one id from the list", "target": "the person, faction or place it names, or empty", "option": "an option id when the directive has options, or empty", "text": "the order in a few words, for announcements and goals", "line": "one sentence: how the order lands", "approval": 0, "morale": 0}',
     shape: { directive: S, target: S, option: S, text: S, line: S, approval: 'number', morale: 'number' }
+  },
+  'audio.music': {
+    kind: 'json', role: 'utility', context: 'none', rated: true, params: { max_tokens: 250, temperature: 0.9 },
+    vars: ['scene', 'place', 'mood', 'seconds'],
+    instruction: 'Score this scene with a short piece of background music for a music model (ACE-Step). Describe the sound, not the story: genre, instruments, tempo feel, texture, mood and production, as comma-separated tags. Fit the mood the scene has right now, whatever it is: tender, lewd, brutal, eerie, triumphant, sad. No artist or song names. It plays under {{seconds}} seconds of reading, so keep it steady and unobtrusive, without vocals.\n\nPLACE: {{place}}\nMOOD SO FAR: {{mood}}\nTHE SCENE NOW:\n{{scene}}',
+    format: '{"tags": "8 to 14 comma-separated music tags", "bpm": 90, "key": "A minor"}',
+    shape: { tags: S, bpm: 'number', key: S }
+  },
+  'audio.sfx': {
+    kind: 'json', role: 'utility', context: 'none', rated: true, params: { max_tokens: 160, temperature: 0.7 },
+    vars: ['cue', 'context', 'place', 'seconds'],
+    instruction: 'Turn this sound cue from a story into one caption for a sound-effect model. Say what makes the sound, what it does, the space it happens in and how it ends, in one plain sentence of 8 to 25 words. Only the sound itself: no music, no speech, no names. It lasts about {{seconds}} seconds.\n\nCUE: {{cue}}\nTHE LINE IT IS IN: {{context}}\nPLACE: {{place}}',
+    format: '{"prompt": "one caption sentence", "loud": true}',
+    shape: { prompt: S, loud: 'boolean' }
   }
 };
 

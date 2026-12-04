@@ -384,6 +384,18 @@ class StoryForgeServer(ThreadingHTTPServer):
         self.st_home: Path | None = None
         self.st_beside: Path | None = None
         self.st_max_file = ST_MAX_FILE
+        # /api/sound*: AssetForge found by probe on first use (`...` = not looked for yet; tests set a
+        # command list or None), its work project, the job timeout, the ports asked for ComfyUI, and
+        # the running jobs by the id the client chose (one job at a time).
+        self.sound_tool: list[str] | None | Any = ...
+        self.sound_work: Path = default_sound_work()
+        self.sound_timeout = SOUND_TIMEOUT
+        self.sound_ports: tuple[int, ...] = SOUND_PORTS
+        self.sound_jobs: dict[str, Any] = {}
+        self.sound_cancelled: set[str] = set()
+        self.sound_lock = threading.Lock()
+        self._sound_jobs_lock = threading.Lock()
+        self._sound_status: tuple[float, dict[str, Any]] | None = None
         import logging
         import logging.handlers
         self.logger = logging.getLogger(f'storyforge.server.{id(self)}')
@@ -436,7 +448,36 @@ class StoryForgeServer(ThreadingHTTPServer):
             return  # client went away; nothing to report
         self.report_error(f'{type(exc).__name__}: {exc}')
 
+    # sound ---------------------------------------------------------------
+    def sound_command(self) -> list[str] | None:
+        if self.sound_tool is ...:
+            self.sound_tool = find_assetforge()
+        return self.sound_tool
+
+    def sound_status(self, refresh: bool = False) -> dict[str, Any]:
+        """AssetForge's state, probed at most once a minute (no paths)."""
+        now = time.monotonic()
+        if not refresh and self._sound_status and now - self._sound_status[0] < SOUND_STATUS_TTL:
+            return self._sound_status[1]
+        status = assetforge_status(self.sound_command())
+        self._sound_status = (now, status)
+        return status
+
+    def stop_sound_job(self, job: str) -> bool:
+        """Stop the job with this id (its recorded process and that process's children). A job still
+        waiting for its turn is marked and never starts."""
+        with self._sound_jobs_lock:
+            if job not in self.sound_jobs:
+                return False
+            proc = self.sound_jobs.get(job)
+            self.sound_cancelled.add(job)
+        if proc is not None:
+            stop_process_tree(proc)
+        return True
+
     def server_close(self) -> None:
+        for job in list(self.sound_jobs):
+            self.stop_sound_job(job)
         super().server_close()
         if self._log_handler is not None:
             self.logger.removeHandler(self._log_handler)
@@ -648,6 +689,16 @@ class StoryForgeHandler(BaseHTTPRequestHandler):
             if path == '/api/detect':
                 return self._detect()
             return self._sillytavern(path, query)
+        if path in ('/api/sound', '/api/sound/sfx', '/api/sound/cancel'):
+            if not self._private_ok():
+                return self._error(403, 'bad_origin', 'cross-site request refused')
+            if path == '/api/sound':
+                if method not in ('GET', 'HEAD'):
+                    return self._error(405, 'method_not_allowed', 'use GET', {'Allow': 'GET, HEAD'})
+                return self._sound_status(query)
+            if method != 'POST':
+                return self._error(405, 'method_not_allowed', 'use POST', {'Allow': 'POST'})
+            return self._sound_sfx() if path == '/api/sound/sfx' else self._sound_cancel()
         parts = path.rstrip('/').split('/')  # ['', 'api', 'store', coll, id]
         if len(parts) in (4, 5) and parts[2] == 'store':
             coll = parts[3]
@@ -699,6 +750,101 @@ class StoryForgeHandler(BaseHTTPRequestHandler):
         servers = detect_servers(table, extra, total=self.server.detect_total)
         return self._send_json(200, {'app': 'storyforge', 'ok': True, 'ms': round((time.perf_counter() - started) * 1000),
                                      'servers': servers})
+
+    # sound ---------------------------------------------------------------------
+    def _sound_status(self, query: str) -> None:
+        refresh = 'refresh=1' in query.split('&')
+        af = self.server.sound_status(refresh=refresh)
+        comfy = probe_comfy_audio(self.server.sound_ports)
+        return self._send_json(200, {'app': 'storyforge', 'ok': True, 'assetforge': af, 'comfyui': comfy})
+
+    def _json_body(self) -> dict[str, Any] | None:
+        body = self._read_body()
+        if body is None:
+            return None
+        try:
+            data = json.loads(body.decode('utf-8-sig') or '{}')
+        except (UnicodeDecodeError, ValueError):
+            self._error(400, 'bad_json', 'body is not valid UTF-8 JSON')
+            return None
+        if not isinstance(data, dict):
+            self._error(400, 'bad_json', 'body must be a JSON object')
+            return None
+        return data
+
+    def _sound_sfx(self) -> None:
+        data = self._json_body()
+        if data is None:
+            return None
+        prompt = sound_prompt(data.get('prompt'))
+        job = str(data.get('job') or '')
+        if not prompt:
+            return self._error(400, 'bad_request', 'prompt is required')
+        if not SOUND_JOB_RE.match(job):
+            return self._error(400, 'bad_job', 'job must match ^[A-Za-z0-9_-]{1,64}$')
+
+        def int_in(key: str, lo: int, hi: int, default: int) -> int:
+            try:
+                return min(hi, max(lo, int(float(data.get(key, default)))))
+            except (TypeError, ValueError):
+                return default
+        seconds = int_in('seconds', 1, SOUND_MAX_SECONDS, 3)
+        takes = int_in('takes', 1, SOUND_MAX_TAKES, 1)
+        seed = int_in('seed', 0, 2**31 - 1, 0)
+        server = self.server
+        cmd = server.sound_command()
+        if not cmd:
+            return self._error(503, 'sfx_unavailable', 'AssetForge was not found (set ASSETFORGE or put assetforge on PATH)')
+        status = server.sound_status()
+        if not status.get('ready'):
+            return self._error(503, 'sfx_unavailable', status.get('reason') or 'AssetForge is not ready')
+        with server._sound_jobs_lock:
+            if job in server.sound_jobs:
+                return self._error(409, 'sfx_busy', 'a job with this id is already running')
+            server.sound_jobs[job] = None  # waiting for its turn: a cancel now means it never starts
+        if not server.sound_lock.acquire(timeout=server.sound_timeout):
+            with server._sound_jobs_lock:
+                server.sound_jobs.pop(job, None)
+                server.sound_cancelled.discard(job)
+            return self._error(409, 'sfx_busy', 'another sound effect is still being made')
+        started = time.perf_counter()
+
+        def on_start(proc: Any) -> None:
+            with server._sound_jobs_lock:
+                server.sound_jobs[job] = proc
+                stop_now = job in server.sound_cancelled
+            server.logger.info('SOUND sfx job %s pid %d (%d s, %d take(s))', job, proc.pid, seconds, takes)
+            if stop_now:
+                stop_process_tree(proc)
+
+        try:
+            if job in server.sound_cancelled:
+                raise SoundError(409, 'sfx_cancelled', 'the sound effect was cancelled')
+            body, mime = run_sfx(cmd, server.sound_work, prompt=prompt, seconds=seconds, takes=takes, seed=seed, job=job,
+                                 timeout=server.sound_timeout, on_start=on_start,
+                                 cancelled=lambda: job in server.sound_cancelled)
+        except SoundError as exc:
+            server.log_warning(f'sound job {job}: {exc.code}')
+            return self._error(exc.status, exc.code, str(exc))
+        except OSError as exc:
+            server.log_warning(f'sound job {job}: {type(exc).__name__}')
+            return self._error(500, 'sfx_failed', f'the work folder could not be used ({type(exc).__name__})')
+        finally:
+            with server._sound_jobs_lock:
+                server.sound_jobs.pop(job, None)
+                server.sound_cancelled.discard(job)
+            server.sound_lock.release()
+        ms = round((time.perf_counter() - started) * 1000)
+        return self._send_bytes(200, body, mime, {'X-Sound-Ms': str(ms), 'X-Sound-Route': 'assetforge'})
+
+    def _sound_cancel(self) -> None:
+        data = self._json_body()
+        if data is None:
+            return None
+        job = str(data.get('job') or '')
+        if not SOUND_JOB_RE.match(job):
+            return self._error(400, 'bad_job', 'job must match ^[A-Za-z0-9_-]{1,64}$')
+        return self._send_json(200, {'ok': True, 'job': job, 'stopped': self.server.stop_sound_job(job)})
 
     def _sillytavern(self, path: str, query: str) -> None:
         from urllib.parse import parse_qs
@@ -1523,6 +1669,287 @@ def st_suggest(home: Path | None = None, beside: Path | None = None) -> list[dic
     return found
 
 
+# --------------------------------------------------------------------------- sound (docs/AUDIO.md)
+# Sound effects come from AssetForge (`assetforge run audio-sfx`, MOSS-SoundEffect v2) when it is
+# installed: found by a capability probe (the ASSETFORGE environment variable, else `assetforge` on
+# PATH), never assumed. Missing is an optional fallback, never an error. The launcher starts it with
+# an argument list (never a shell string). The prompt never reaches the command line: it goes in a
+# prompts file inside the work project, because `assetforge` on Windows is a .cmd file that cmd.exe
+# parses, and cmd.exe does not honour the quoting Python adds. Each job is recorded by its PID; a
+# cancel or a timeout stops that process and the processes it started (taskkill /T on Windows, the
+# process group elsewhere), never anything found by name.
+
+SOUND_TIMEOUT = 600.0          # seconds one sound-effect job may run (first use loads the model)
+SOUND_PROBE_TIMEOUT = 30.0     # seconds `assetforge --version` / `providers --json` may take
+SOUND_STATUS_TTL = 60.0        # seconds the probe result is reused
+SOUND_GPU_WAIT = '120'         # ASSETFORGE_AUDIO_GPU_WAIT for our jobs: fail soon instead of waiting hours
+SOUND_MAX_SECONDS = 30         # MOSS-SoundEffect v2 makes at most 30 s
+SOUND_MAX_TAKES = 4
+SOUND_PROMPT_MAX = 400
+SOUND_PORTS = (8188, *range(7820, 7833))  # standalone ComfyUI, then SwarmUI's ComfyUI backends
+SOUND_JOB_RE = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
+AUDIO_MIME = {'.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.mp3': 'audio/mpeg',
+              '.flac': 'audio/flac'}
+# Characters cmd.exe treats specially; none may appear in an argument handed to a .cmd/.bat file.
+CMD_UNSAFE = re.compile(r'["&|<>^%!\r\n]')
+
+
+class SoundError(Exception):
+    def __init__(self, status: int, code: str, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.code = code
+
+
+def default_sound_work() -> Path:
+    import tempfile
+    return Path(tempfile.gettempdir()) / 'storyforge-sound'
+
+
+def find_assetforge(environ: dict[str, str] | None = None) -> list[str] | None:
+    """The command that runs AssetForge, as an argument list, or None. ASSETFORGE (a path to the
+    executable, or to a .py entry run with this Python) wins over PATH."""
+    import shutil
+    env = os.environ if environ is None else environ
+    given = (env.get('ASSETFORGE') or '').strip().strip('"')
+    if given:
+        path = Path(given)
+        if path.is_file():
+            return [sys.executable, str(path)] if path.suffix.lower() == '.py' else [str(path)]
+        found = shutil.which(given)
+        return [found] if found else None
+    found = shutil.which('assetforge')
+    return [found] if found else None
+
+
+def _is_batch(cmd: list[str]) -> bool:
+    return bool(cmd) and Path(cmd[0]).suffix.lower() in ('.cmd', '.bat')
+
+
+def _sound_env() -> dict[str, str]:
+    env = dict(os.environ)
+    env['ASSETFORGE_AUDIO_GPU_WAIT'] = SOUND_GPU_WAIT
+    env['PYTHONIOENCODING'] = 'utf-8'
+    return env
+
+
+def _popen_flags() -> dict[str, Any]:
+    import subprocess
+    if os.name == 'nt':
+        return {'creationflags': getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0) | getattr(subprocess, 'CREATE_NO_WINDOW', 0)}
+    return {'start_new_session': True}
+
+
+def stop_process_tree(proc: Any) -> None:
+    """Stop one process we started and its children, by its PID. Never throws."""
+    import subprocess
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        if os.name == 'nt':
+            subprocess.run(['taskkill', '/PID', str(proc.pid), '/T', '/F'], capture_output=True, timeout=20,
+                           stdin=subprocess.DEVNULL, **_popen_flags())
+        else:
+            import signal
+            os.killpg(proc.pid, signal.SIGKILL)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait(timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def _run_tool(cmd: list[str], args: list[str], cwd: Path | None, timeout: float) -> tuple[int, str, str]:
+    import subprocess
+    argv = [*cmd, *args]
+    if _is_batch(cmd) and any(CMD_UNSAFE.search(a) for a in argv[1:]):
+        return 2, '', 'an argument holds a character cmd.exe would interpret'
+    try:
+        proc = subprocess.Popen(argv, cwd=str(cwd) if cwd else None, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                stdin=subprocess.DEVNULL, env=_sound_env(), **_popen_flags())
+    except OSError as exc:
+        return 127, '', f'{type(exc).__name__}'
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        stop_process_tree(proc)
+        return 124, '', 'timed out'
+    return proc.returncode, out.decode('utf-8', 'replace'), err.decode('utf-8', 'replace')
+
+
+def _first_json(text: str) -> Any:
+    text = text.strip()
+    try:
+        return json.loads(text)
+    except ValueError:
+        start = text.find('{')
+        if start < 0:
+            return None
+        try:
+            return json.loads(text[start:])
+        except ValueError:
+            return None
+
+
+def assetforge_status(cmd: list[str] | None, timeout: float = SOUND_PROBE_TIMEOUT) -> dict[str, Any]:
+    """{found, ready, version, reason}: is AssetForge there, and is its sound-effect runtime ready
+    (`assetforge providers --json`, provider audio-sfx available)? No paths in the answer."""
+    import concurrent.futures
+    if not cmd:
+        return {'found': False, 'ready': False, 'version': '',
+                'reason': 'AssetForge was not found (set ASSETFORGE or put assetforge on PATH).'}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        ver_f = pool.submit(_run_tool, cmd, ['--version'], None, timeout)
+        prov_f = pool.submit(_run_tool, cmd, ['providers', '--json'], None, timeout)
+        code_v, out_v, _err_v = ver_f.result()
+        code_p, out_p, _err_p = prov_f.result()
+    version = ''
+    if code_v == 0:
+        match = re.search(r'(\d+\.\d+[\w.+-]*)', out_v)
+        version = match.group(1) if match else ''
+    data = _first_json(out_p) if code_p == 0 else None
+    providers = data.get('providers') if isinstance(data, dict) else None
+    sfx = None
+    if isinstance(providers, dict):
+        sfx = providers.get('audio-sfx')
+    elif isinstance(providers, list):
+        sfx = next((p for p in providers if isinstance(p, dict) and p.get('id') == 'audio-sfx'), None)
+    if code_v != 0 and code_p != 0:
+        return {'found': True, 'ready': False, 'version': '', 'reason': 'AssetForge was found but did not answer.'}
+    if not isinstance(sfx, dict):
+        return {'found': True, 'ready': False, 'version': version,
+                'reason': 'This AssetForge has no audio-sfx provider (update AssetForge).'}
+    if not sfx.get('available'):
+        return {'found': True, 'ready': False, 'version': version,
+                'reason': 'The sound-effect runtime is not installed: assetforge audio-setup sfx'}
+    return {'found': True, 'ready': True, 'version': version, 'reason': ''}
+
+
+def ensure_sound_project(cmd: list[str], work: Path, timeout: float = SOUND_PROBE_TIMEOUT) -> None:
+    """AssetForge runs recipes inside a project; the launcher keeps one in its work folder."""
+    if (work / 'assetforge.json').is_file():
+        return
+    work.mkdir(parents=True, exist_ok=True)
+    code, _out, _err = _run_tool(cmd, ['init', '--json', '.'], work, timeout)
+    if code != 0 or not (work / 'assetforge.json').is_file():
+        raise SoundError(500, 'sfx_failed', 'AssetForge could not create its work project')
+
+
+def _clean_message(text: str, work: Path) -> str:
+    """An error from AssetForge without this machine's paths."""
+    msg = str(text or '').replace(str(work), '<work>').replace(str(work).replace('\\', '/'), '<work>')
+    msg = re.sub(r'[A-Za-z]:[\\/][^\s"\']+', '<path>', msg)
+    msg = re.sub(r'(?<![\w<])/(?:home|Users|tmp|var)/[^\s"\']+', '<path>', msg)
+    return msg.strip()[:300]
+
+
+def sound_prompt(text: Any) -> str:
+    """One line, no control characters, at most SOUND_PROMPT_MAX characters."""
+    return re.sub(r'\s+', ' ', re.sub(r'[\x00-\x1f\x7f]+', ' ', str(text or ''))).strip()[:SOUND_PROMPT_MAX]
+
+
+def run_sfx(cmd: list[str], work: Path, *, prompt: str, seconds: int, takes: int, seed: int, job: str,
+            timeout: float = SOUND_TIMEOUT, on_start: Callable[[Any], None] | None = None,
+            cancelled: Callable[[], bool] | None = None) -> tuple[bytes, str]:
+    """Run `assetforge run audio-sfx` for one prompt and return (file bytes, mime). The asset folder
+    it made is removed afterwards. Raises SoundError."""
+    import shutil
+    import subprocess
+    ensure_sound_project(cmd, work)
+    prompts = work / f'prompts-{job}.json'
+    prompts.write_text(json.dumps({'cue': prompt}, ensure_ascii=False), encoding='utf-8')
+    args = ['run', '--json', 'audio-sfx', '--input', f'prompts={prompts.name}', '--set', f'seconds={seconds}',
+            '--set', f'takes={takes}', '--set', f'seed={seed}', '--asset', f'sf-{job}']
+    argv = [*cmd, *args]
+    if _is_batch(cmd) and any(CMD_UNSAFE.search(a) for a in argv[1:]):
+        prompts.unlink(missing_ok=True)
+        raise SoundError(500, 'sfx_failed', 'an argument holds a character cmd.exe would interpret')
+    asset_dir: Path | None = None
+    try:
+        try:
+            proc = subprocess.Popen(argv, cwd=str(work), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    stdin=subprocess.DEVNULL, env=_sound_env(), **_popen_flags())
+        except OSError as exc:
+            raise SoundError(503, 'sfx_unavailable', f'AssetForge could not be started ({type(exc).__name__})') from exc
+        if on_start:
+            on_start(proc)
+        try:
+            out, err = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            stop_process_tree(proc)
+            raise SoundError(504, 'sfx_timeout', f'the sound effect took longer than {int(timeout)} s and was stopped')
+        if cancelled and cancelled():
+            raise SoundError(409, 'sfx_cancelled', 'the sound effect was cancelled')
+        text = out.decode('utf-8', 'replace')
+        data = _first_json(text)
+        asset = data.get('asset') if isinstance(data, dict) else None
+        artifacts = asset.get('artifacts') if isinstance(asset, dict) else None
+        audio = next((a for a in (artifacts or []) if isinstance(a, dict) and a.get('role') == 'audio' and a.get('path')), None)
+        # Exit 0 = done; 5 = done, but a check of the asset failed (a CLAP score under the bar):
+        # the file is still there and is used. Anything else is a failure.
+        if proc.returncode not in (0, 5) or audio is None:
+            why = ''
+            if isinstance(data, dict) and isinstance(data.get('error'), dict):
+                why = str(data['error'].get('message') or '')
+            if not why:
+                why = (err.decode('utf-8', 'replace').strip().splitlines() or [''])[-1]
+            raise SoundError(502, 'sfx_failed', _clean_message(why, work) or f'AssetForge exited with code {proc.returncode}')
+        root = work.resolve()
+        target = (root / str(audio['path'])).resolve()
+        if not target.is_relative_to(root) or not target.is_file():
+            raise SoundError(502, 'sfx_failed', 'AssetForge reported a sound file outside its project')
+        rel = target.relative_to(root).parts
+        if len(rel) >= 2 and rel[0] == 'assets':
+            asset_dir = root / rel[0] / rel[1]
+        body = target.read_bytes()
+        return body, AUDIO_MIME.get(target.suffix.lower(), 'application/octet-stream')
+    finally:
+        prompts.unlink(missing_ok=True)
+        if asset_dir is not None and asset_dir.is_dir() and asset_dir.resolve().is_relative_to(work.resolve()):
+            shutil.rmtree(asset_dir, ignore_errors=True)
+
+
+def probe_comfy_audio(ports: Iterable[int] = SOUND_PORTS) -> list[dict[str, Any]]:
+    """ComfyUI servers on the usual ports ({url, version}), all asked at once."""
+    import concurrent.futures
+    ports = list(ports)
+    if not ports:
+        return []
+
+    def one(port: int) -> dict[str, Any] | None:
+        if not _port_open(port):
+            return None
+        status, stats = _call(port, 'GET', '/system_stats')
+        if status != 200 or not isinstance(stats, dict) or not isinstance(stats.get('system'), dict):
+            return None
+        return {'url': f'http://{BIND_HOST}:{port}', 'version': str(stats['system'].get('comfyui_version') or '')}
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(ports)) as pool:
+        return [r for r in pool.map(one, ports) if r]
+
+
+def sound_report(probe: bool = True, cmd: list[str] | None | Any = ..., ports: Iterable[int] = SOUND_PORTS) -> dict[str, Any]:
+    """What doctor and capabilities say about sound: AssetForge for effects, ComfyUI for music."""
+    routes = {'music': 'ACE-Step 1.5 through ComfyUI (the app asks /object_info for the nodes and files)',
+              'sfx': 'AssetForge audio-sfx (MOSS-SoundEffect v2) through POST /api/sound/sfx, '
+                     'else Stable Audio Open through ComfyUI when the server has it',
+              'video': 'picture to video through the picture server (ComfyUI video workflow or a SwarmUI video model)'}
+    if not probe:
+        return {'probed': False, 'routes': routes, 'assetforge': None, 'comfyui': None}
+    tool = find_assetforge() if cmd is ... else cmd
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        af_f = pool.submit(assetforge_status, tool)
+        comfy_f = pool.submit(probe_comfy_audio, ports)
+        af = af_f.result()
+        comfy = comfy_f.result()
+    af = {**af, 'path': tool[-1] if tool else None}
+    return {'probed': True, 'routes': routes, 'assetforge': af, 'comfyui': comfy}
+
+
 def find_node() -> str | None:
     import shutil
     return shutil.which('node')
@@ -1646,8 +2073,11 @@ def check_payload(app: Path, expected_version: str) -> tuple[dict[str, Any], lis
 def doctor_report(app_dir: Path | str | None = None, library_dir: Path | str | None = None,
                   port: int = DEFAULT_PORT, online: bool = False,
                   local_targets: Iterable[Iterable[Any]] | None = None,
-                  tools: dict[str, str | None] | None = None) -> dict[str, Any]:
-    """Health split by cause. `tools` ({'node': path|None, 'browser': path|None}) is injectable for tests."""
+                  tools: dict[str, str | None] | None = None,
+                  sound: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Health split by cause. `tools` ({'node': path|None, 'browser': path|None}) and `sound` (a
+    sound_report) are injectable for tests. Sound is information, never a problem: every sound route
+    is optional."""
     import concurrent.futures
     import platform
     app = Path(app_dir or DEFAULT_APP_DIR)
@@ -1661,6 +2091,8 @@ def doctor_report(app_dir: Path | str | None = None, library_dir: Path | str | N
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(targets) + 5)) as pool:
         port_future = pool.submit(probe_port, port)
         tools_future = None if tools is not None else (pool.submit(find_node), pool.submit(find_browser))
+        # ComfyUI is already in `local`; only AssetForge is probed here (no extra ports).
+        sound_future = None if sound is not None else pool.submit(sound_report, True, ..., ())
         local_futures = [(name, p, path, pool.submit(probe_local, (name, p, path, ident), 2.0))
                          for name, p, path, ident in targets]
         online_futures = []
@@ -1672,6 +2104,8 @@ def doctor_report(app_dir: Path | str | None = None, library_dir: Path | str | N
         port_state = port_future.result()
         if tools is None:
             tools = {'node': tools_future[0].result(), 'browser': tools_future[1].result()}  # type: ignore[index]
+        if sound is None:
+            sound = sound_future.result()  # type: ignore[union-attr]
         local = [{'name': name, 'url': f'http://{BIND_HOST}:{p}{path}', 'up': fut.result()}
                  for name, p, path, fut in local_futures]
         online_result = None
@@ -1723,6 +2157,8 @@ def doctor_report(app_dir: Path | str | None = None, library_dir: Path | str | N
         'toolchain': {'python': platform.python_version(), 'python_ok': py_ok,
                       'node': tools.get('node'), 'browser': tools.get('browser')},
         'payload': payload,
+        # Optional sound routes (docs/AUDIO.md): AssetForge for effects; ComfyUI shows under `local`.
+        'sound': sound,
         # Flat message lists, kept for callers of the 0.1.0 shape; the fixes are in health.groups.
         'problems': [p['message'] for g in DOCTOR_GROUPS for p in groups[g]['problems']],
         'warnings': [w['message'] for g in DOCTOR_GROUPS for w in groups[g]['warnings']],
@@ -1742,6 +2178,15 @@ def format_doctor(report: dict[str, Any]) -> str:
     for item in report['local']:
         kind = LOCAL_SERVER_KINDS.get(item['name'], '')
         lines.append(f"  local    {kind:<5} {item['name']:<26} {item['url']:<28} {'up' if item['up'] else 'down'}")
+    af = (report.get('sound') or {}).get('assetforge')
+    if isinstance(af, dict):
+        if af.get('ready'):
+            state = f"ready{' ' + af['version'] if af.get('version') else ''} ({af.get('path')})"
+        elif af.get('found'):
+            state = f"found, not ready: {af.get('reason')}"
+        else:
+            state = 'not found (optional: sound effects stay off)'
+        lines.append(f"  sound    sfx   AssetForge {state}")
     if report['online'] is None:
         lines.append('  online   not checked (use --online)')
     else:
@@ -2044,6 +2489,11 @@ API_ENDPOINTS = (
      'summary': 'what a SillyTavern folder holds, per user and kind (read-only)'},
     {'path': '/api/st/file?path=<folder>&rel=<user>/<kind>/<file>', 'methods': 'GET',
      'summary': 'one file from a known SillyTavern subfolder (read-only)'},
+    {'path': '/api/sound', 'methods': 'GET',
+     'summary': 'sound routes: is AssetForge ready for effects, which ComfyUI servers answer (for music)'},
+    {'path': '/api/sound/sfx', 'methods': 'POST',
+     'summary': 'one short sound effect from AssetForge (audio-sfx); answers the audio file'},
+    {'path': '/api/sound/cancel', 'methods': 'POST', 'summary': 'stop a running sound-effect job by its id'},
 )
 
 
@@ -2105,6 +2555,9 @@ def capabilities_report(app: Path | str = DEFAULT_APP_DIR, probe: bool = True) -
              'identify': identify[0] if identify else None, 'up': None, **_server_facts(name)}
             for name, port, path, identify in (local_target(t) for t in LOCAL_SERVERS)],
         'endpoints': [dict(e) for e in API_ENDPOINTS],
+        # Generated sound and animated scenes (docs/AUDIO.md); AssetForge and ComfyUI are probed
+        # unless --no-probe. Every route is optional.
+        'sound': sound_report(probe),
         # SillyTavern folders in the usual places (not looked for with --no-probe).
         'sillytavern': {'found': st_suggest() if probe else None},
         'url': f'http://localhost:{DEFAULT_PORT}/',
@@ -2128,6 +2581,14 @@ def format_capabilities(report: dict[str, Any]) -> str:
         note = ' (port from documentation, unverified)' if item.get('source') == 'docs' else ''
         lines.append(f"  local {item['kind']:<5} {item['name']:<26} {item['url']:<28} {state}{note}")
     lines.append('Endpoints: ' + ', '.join(e['path'].split('?')[0] for e in report.get('endpoints', [])))
+    sound = report.get('sound') or {}
+    for name, text in (sound.get('routes') or {}).items():
+        lines.append(f"  sound {name:<5} {text}")
+    af = sound.get('assetforge')
+    if isinstance(af, dict):
+        lines.append('  sound AssetForge ' + ('ready' if af.get('ready') else ('found, not ready' if af.get('found') else 'not found (optional)')))
+    for item in sound.get('comfyui') or []:
+        lines.append(f"  sound ComfyUI {item['url']} {item.get('version') or ''}".rstrip())
     for item in (report.get('sillytavern') or {}).get('found') or []:
         lines.append(f"  SillyTavern found: {item['path']} ({item['characters']} characters)")
     for warning in report['warnings']:
@@ -2200,6 +2661,12 @@ ROUTES: tuple[dict[str, Any], ...] = (
     {'id': 'voice', 'summary': 'give characters voices, read replies aloud, talk with the microphone', 'view': 'settings',
      'keywords': ('voice', 'tts', 'text to speech', 'speech', 'microphone', 'kokoro', 'alltalk', 'xtts'),
      'doc': 'docs/VOICE.md', 'first_step': 'Open Settings > Models > Voice; a character gets its own voice in the Codex.'},
+    {'id': 'sound', 'summary': 'scene music, sound effects from replies and animated scene pictures (local GPU)',
+     'view': 'settings', 'query': 'tab=interface',
+     'keywords': ('music', 'scene music', 'soundtrack', 'sound effect', 'sfx', 'audio', 'ace-step', 'ace step',
+                  'assetforge', 'animate scene', 'animated scene', 'stable audio', 'background music'),
+     'doc': 'docs/AUDIO.md', 'first_step': 'Open Settings > Interface > Sound: turn on Scene music, Sound effects or '
+                                          'Animate scenes; "Check" says which routes this computer has.'},
     {'id': 'lore-rules', 'summary': 'lore that wakes on keywords, macros, recall of old messages and documents', 'view': 'codex',
      'keywords': ('lore rule', 'keyword', 'trigger', 'macro', 'recall', 'data bank', 'memory', 'vector', 'embedding'),
      'doc': 'docs/MACROS.md', 'first_step': 'Open the story, then Codex; open a lore entry and its rules, or the lore inspector in Play.'},

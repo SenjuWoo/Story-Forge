@@ -380,6 +380,20 @@ const BUILDERS = {
       line: `Your order goes out: ${said.slice(0, 80) || 'back to work'}. ${env.rng.pick(['People hurry to look busy.', 'Somebody laughs, then stops.', 'The room goes very quiet.'])}`,
       approval: env.rng.int(5) - 2, morale: env.rng.int(5) - 2
     };
+  },
+  'audio.music'(env) {
+    const pick = env.rng.pick([
+      { tags: 'dark ambient, low strings, slow pulse, distant choir pad, tense, cinematic, instrumental', bpm: 70, key: 'D minor' },
+      { tags: 'warm acoustic guitar, soft hand drums, gentle flute, cozy, folk, intimate, instrumental', bpm: 92, key: 'G major' },
+      { tags: 'slow synth pads, deep bass, sultry, smoky, late night, lo-fi beat, instrumental', bpm: 80, key: 'E minor' }
+    ]);
+    return { ...pick };
+  },
+  'audio.sfx'(env) {
+    const cue = str(env.vars.cue) || 'thud';
+    const loud = cue === cue.toUpperCase() && /[A-Z]/.test(cue);
+    const place = str(env.vars.place) || 'a quiet room';
+    return { prompt: `A ${loud ? 'loud, sharp' : 'soft'} ${cue.toLowerCase()} sound in ${place}, close up, short natural tail`, loud };
   }
 };
 

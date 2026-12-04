@@ -10,6 +10,7 @@ import {
 import { normProjectLore, normRecall, normDocuments, normLoreState } from './lore-settings.js';
 import { normAssetMarks } from './face.js';
 import { normSpeech, normSpeechProviders, normVoice } from './voice.js';
+import { normSound } from './sound-settings.js';
 
 /** Current project/settings schema version. */
 export const SCHEMA_VERSION = 1;
@@ -410,6 +411,7 @@ export function newAppSettings(partial = {}) {
   // server entry (its key lives with the other keys, never here).
   s.speech = normSpeech(s.speech);
   s.speechProviders = normSpeechProviders(s.speechProviders);
+  s.sound = normSound(s.sound); // generated music, sound effects, animated scenes (docs/AUDIO.md)
   s.defaults = fill({ ratingId: DEFAULT_RATING_ID, styleId: DEFAULT_STYLE_ID, artStyleId: DEFAULT_ART_STYLE_ID }, s.defaults);
   return s;
 }

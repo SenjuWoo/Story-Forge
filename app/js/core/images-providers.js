@@ -16,6 +16,7 @@ import {
 import { comfyui, comfyModels, comfySamplers, comfyPlan, comfyLoras, comfyVideo, COMFY_DEFAULT_URL, COMFY_NOT_IMAGE } from './images-comfy.js';
 import { shapeRequest } from './images-prompts.js';
 import { normLoras, lookSettings } from './images-look.js';
+import { gpuQueue } from './gpu-queue.js';
 
 export { ImageError, sniffMime, blobToDataUrl, dataUrlToBytes, dataUrlMime } from './images-net.js';
 
@@ -289,7 +290,11 @@ export async function generateImage(ctx, request = {}) {
     cutout: !!request.cutout && r.caps.cutout, loras, face
   };
   const started = Date.now();
-  const out = await run(env, req);
+  // A local server shares the GPU with music, sound effects and videos: one job at a time (gpu-queue.js).
+  const local = !!(IMAGE_PROVIDERS.find((p) => p.id === providerId) || {}).local;
+  const out = local
+    ? await gpuQueue(ctx).run(() => run(env, req), { signal, label: 'picture', priority: Number(request.gpuPriority) || 0 })
+    : await run(env, req);
   const result = typeof out === 'string' ? { dataUrl: out } : out;
   const usedSeed = Number.isFinite(Number(result.seed)) ? Number(result.seed) : s;
   // What the caller asked to be remembered (role, frame, view, the picture it belongs to...),
@@ -356,7 +361,8 @@ export async function videoSupport(ctx, { signal, refresh = false } = {}) {
  * @param {object} ctx
  * @param {{ init: { assetId?: string, dataUrl?: string }, prompt?: string, negative?: string, seed?: number,
  *   width?: number, height?: number, videoModel?: string, frames?: number, fps?: number, format?: string,
- *   signal?: AbortSignal, onProgress?: Function, meta?: object }} request
+ *   signal?: AbortSignal, onProgress?: Function, meta?: object, gpuPriority?: number }} request
+ *   gpuPriority: place in the GPU queue (higher first; "Animate scenes" uses -1 so it never holds up a picture)
  * @returns {Promise<object>} Asset with a video mime and meta.role 'video'
  */
 export async function generateVideo(ctx, request = {}) {
@@ -379,7 +385,8 @@ export async function generateVideo(ctx, request = {}) {
     videoModel, frames: request.frames, fps: request.fps, format: request.format, family: []
   };
   const started = Date.now();
-  const out = providerId === 'swarmui' ? await swarmVideo(env, req) : await comfyVideo(env, req);
+  const out = await gpuQueue(ctx).run(() => (providerId === 'swarmui' ? swarmVideo(env, req) : comfyVideo(env, req)),
+    { signal: request.signal, label: 'video', priority: Number(request.gpuPriority) || 0 });
   const extra = request.meta && typeof request.meta === 'object' ? request.meta : {};
   const meta = {
     ...extra, role: 'video', of: init.assetId || extra.of || null, provider: providerId, model: out.model || videoModel, seed, width: size.width, height: size.height,

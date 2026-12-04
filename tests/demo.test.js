@@ -62,7 +62,9 @@ const KEY = {
   'sim.newcomer': (v) => v.name && v.summary && v.personality,
   'look.check': (v) => typeof v.hairColour === 'boolean' && typeof v.marks === 'boolean',
   'sim.directive': (v) => v.directive && v.line,
-  'rpg.adjudicate': (v) => typeof v.roll === 'boolean' && typeof v.stat === 'string' && typeof v.advantage === 'string'
+  'rpg.adjudicate': (v) => typeof v.roll === 'boolean' && typeof v.stat === 'string' && typeof v.advantage === 'string',
+  'audio.music': (v) => v.tags && v.bpm > 0 && v.key,
+  'audio.sfx': (v) => v.prompt && typeof v.loud === 'boolean'
 };
 
 const jsonTasks = Object.keys(TASKS).filter((k) => TASKS[k].kind === 'json');
