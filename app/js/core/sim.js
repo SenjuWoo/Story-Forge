@@ -1,7 +1,7 @@
 // Living world: a deterministic, real-time simulation of the codex characters living in the
 // codex places (SPEC 6.12, 6.18). Rules mode needs no model; llm mode lets a director model decide
 // for up to 8 characters per tick with the rule engine covering everyone else and every failure.
-// A world has a scale (house, town, city, country, world: data/simrules.js SCALES), honours nested
+// A world has a scale (house, town, company, city, country, world: data/simrules.js SCALES), honours nested
 // places, runs factions and crowds at city scale and up, and only details the place in view at
 // country and world scale. All randomness comes from createRng(sim.rngState) (people) and
 // createRng(sim.worldRngState) (society, events, weather); nothing reads the wall clock.
@@ -26,6 +26,8 @@ import {
 } from './sim-society.js';
 import { applyDetail } from './sim-detail.js';
 import { checkpointLimits, makeCheckpoint } from './sim-timeline.js';
+import { ensureCompany, companyStep } from './sim-company.js';
+import { ensureLead, leadStep, leadNote } from './sim-approval.js';
 
 export { SimPaused, SimError } from './sim-world.js';
 export { tokenize, lexicalSimilarity, scoreMemories, addMemory, pruneMemories } from './sim-memory.js';
@@ -36,9 +38,11 @@ export {
 } from './sim-society.js';
 export { mainCharacters, awakeZone, defaultFocus } from './sim-detail.js';
 export { listCheckpoints, checkpointLimits, CHECKPOINT_LOG } from './sim-timeline.js';
+export { companyView, companyFacts, runwayMonths, money } from './sim-company.js';
+export { leadTitle, approvalTrend, opinionOf } from './sim-approval.js';
 
 const MAX_BATCH = 8;
-const ROLE_IDS = ['watch', 'live', 'god'];
+const ROLE_IDS = ['watch', 'live', 'god', 'lead'];
 
 // ---------- creation ----------
 
@@ -48,8 +52,11 @@ const ROLE_IDS = ['watch', 'live', 'god'];
  * with seeded jitter, the first goal, and starting relations read from the characters' relation
  * kinds and notes. At city scale and up factions and crowds get their starting state. Not attached
  * to the project. Defaults: town scale, "Play god", 30-minute ticks (0.2.0 behaviour).
+ * 0.4.0: scale 'company' adds the company block (sim.company); role 'lead' starts the leader's
+ * standing (sim.lead), so `createSim(p, { scale: 'company', role: 'lead', mode: 'rules' })` is a
+ * ready company with you as CEO in one call.
  * @param {object} project
- * @param {{ seed?: number, mode?: 'llm'|'rules', scale?: string, role?: 'watch'|'live'|'god', name?: string,
+ * @param {{ seed?: number, mode?: 'llm'|'rules', scale?: string, role?: 'watch'|'live'|'god'|'lead', name?: string,
  *   castIds?: string[]|null, placeIds?: string[]|null, tickMinutes?: number, playerId?: string|null }} [opts]
  * @returns {object} Sim
  */
@@ -71,6 +78,8 @@ export function createSim(project, { seed = 1, mode = 'llm', scale, role, name =
   const wr = createRng(sim.worldRngState);
   ensureSociety(w, sim, scaleOf(sim), wr);
   sim.worldRngState = wr.state;
+  ensureCompany(w, sim, scaleOf(sim));
+  if (sim.role === 'lead') ensureLead(w, sim);
   if (sim.role === 'live' && playerId && sim.agents[playerId]) sim.playerId = playerId;
   return sim;
 }
@@ -133,6 +142,9 @@ export function worldNote(w, sim) {
     return who && BLESSINGS[m.kind] ? `${who} is ${m.kind === 'bless' ? 'blessed' : 'cursed'}${m.note ? ` (${clip(m.note, 60)})` : ''}` : '';
   }).filter(Boolean);
   if (mods.length) bits.push(`${mods.join('; ')}.`);
+  // 0.4.0: the company report and the leader (empty for worlds with neither).
+  const lead = leadNote(w, sim);
+  if (lead) bits.push(lead);
   return bits.join(' ');
 }
 
@@ -203,6 +215,8 @@ export function worldContext(ctx, project, { signal } = {}) {
   const wr = createRng(sim.worldRngState);
   reconcile(w, sim, rng);
   ensureSociety(w, sim, scale, wr);
+  ensureCompany(w, sim, scale);
+  if (sim.role === 'lead') ensureLead(w, sim);
   const time = simTime(sim);
   const tickMin = Math.max(1, Math.floor(Number(sim.tickMinutes) || SIM_DEFAULTS.tickMinutes));
   const tc = {
@@ -226,6 +240,8 @@ async function runTick(ctx, project, sim, useModel, signal, before) {
   const scale = scaleOf(sim);
   reconcile(w, sim, rng);
   ensureSociety(w, sim, scale, wr);
+  ensureCompany(w, sim, scale);
+  if (sim.role === 'lead') ensureLead(w, sim);
   const tickMin = Math.max(1, Math.floor(Number(sim.tickMinutes) || SIM_DEFAULTS.tickMinutes));
   // 1. Clock.
   const total = (Number(sim.clock.minute) || 0) + tickMin;
@@ -295,6 +311,9 @@ async function runTick(ctx, project, sim, useModel, signal, before) {
   }
   randomEventStep(tc);
   itemsStep(tc);
+  // 0.4.0: the company's numbers (company scale) and the leader's standing (role "lead").
+  if (scale.company) companyStep(tc);
+  leadStep(tc);
   // 8. One conversation (the player's partner never gets a rules line in the player's mouth).
   const conv = pickConversation(tc, addressed);
   await conversationStep(tc, conv && playerId && conv.ids.includes(playerId) && !addressed.some((a) => a.from === playerId) ? null : conv, useModel);

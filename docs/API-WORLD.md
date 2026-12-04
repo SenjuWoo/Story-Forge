@@ -224,7 +224,7 @@ The engine is split by concern; `sim.js` re-exports the pieces most callers need
 | `sim-places.js` | the place tree (`fields.parentId`), routes through parents, "who is here" at any level |
 | `sim-society.js` | factions, crowds, event rows with conditions and effects, items, weather, blessings |
 | `sim-detail.js` | level of detail at country and world scale |
-| `sim-player.js` | the three roles and the player turn API |
+| `sim-player.js` | the roles and the player turn API |
 | `sim-god.js` | the "Play god" tools, time skips, checkpoints and rewind |
 | `sim-timeline.js` | the checkpoint ring |
 | `sim-worlds.js` | several worlds per project |
@@ -232,7 +232,7 @@ The engine is split by concern; `sim.js` re-exports the pieces most callers need
 
 ### Scales
 
-`sim.scale` is one of `house`, `town`, `city`, `country`, `world` (`SCALE_IDS`). Worlds saved before
+`sim.scale` is one of `house`, `town`, `company` (0.4.0), `city`, `country`, `world` (`SCALE_IDS`). Worlds saved before
 0.3.0 are towns and run exactly as before: a town has no factions and no random event rows, so a
 0.2.0 save produces the same ticks under the same seed (a regression test pins the hashes). Each
 preset in `SCALES` sets the minutes a tick may cover (`ticks`, `tickDefault`), which needs drift,
@@ -397,7 +397,7 @@ id to `fields.ext.worldIds`.
 
 | Export (`sim-view.js`) | Notes |
 |---|---|
-| `scaleChoices()`, `roleChoices()` | For pickers: `[{ id, name, line, ticks: [{ value, label }], tickDefault }]`, `[{ id, name, line }]`. |
+| `scaleChoices()`, `roleChoices(scale?)` | For pickers: `[{ id, name, line, ticks: [{ value, label }], tickDefault }]`, `[{ id, name, line }]`; given a scale id or a sim, the leader role is named for it (CEO, Mayor, Ruler). |
 | `mapLevel(project)` -> `{ nested, levelId, focusId, crumbs, places, inner, holders, onLevel, elsewhere, dormant }` | A flat world shows every place; a nested one the children of the level the user zoomed into (a place without children shows its parent's level). `inner[placeId]`: how many places it holds; `holders[charId]`: the card at this level they appear on; `onLevel`: people standing on the level place itself. |
 | `setFocus(project, placeId)` | Zoom (null = top level). At country and world scale the place in view wakes on the next tick. |
 | `societyView(project)` -> `{ actors, factions, crowds, states }` | Factions with `resources`, `leader`, `holds`, `stances` (`label`: at war, peace, friendly, hostile, wary), crowds, ongoing states. |
@@ -420,3 +420,115 @@ id to `fields.ext.worldIds`.
 - Starters: optional `scale` (the scale the start screen preselects) and `art: false` (no bundled
   pictures). Starter places may name a `parent`, `controlledBy` and `population`; lore entries of
   category `faction` become faction entries; cast members may name a `faction` and `factionRole`.
+
+## A company, and the leader (0.4.0)
+
+A world can be a company, and at every scale the user can run it instead of watching, living in it
+or playing god: the role `lead` makes them its leader, named for the scale (`LEAD_TITLES`: Head of
+the house, Mayor of a town or city, CEO of a company, Ruler of a country, Sovereign of the world).
+A leader gives orders (directives); people react, remember and approve or resent it. Nothing is
+softened: layoffs, firing a lover, suing a rival, crushing a faction or exiling someone are ordinary
+directives, and every line is data the user can edit.
+
+| Module | What it owns |
+|---|---|
+| `sim-company.js` | the company block (`sim.company`): money, morale, the product, launches, offers, leaks, the dashboard read model |
+| `sim-approval.js` | the leader's standing (`sim.lead`): approval, personal opinions, history, crises |
+| `sim-lead.js` | the directives: what can be ordered now, applying an order, free words |
+| `data/simlead.js` | `COMPANY`, `COMPANY_EVENTS`, `COMPANY_FACTION_ACTIONS`, `LEAD`, `LEAD_DIRECTIVES`, `LEAD_KEYWORDS`, `LEAD_OPTION_WORDS`, `LEAD_CRISES`, `LEAD_MEET`, `LEAD_INVESTIGATE`, `LEAD_REACTIONS` |
+
+### The company scale
+
+`company` sits between `town` and `city` in `SCALE_IDS`. A tick is 30 minutes to 4 hours (an hour by
+default) and people keep their days: work, meals, sleep, the bar after work. Places are the offices,
+floors and rooms (homes and flats stay out of the staff crowds, `noCrowd`), factions are the
+departments (factions with staff) and the outside companies (a rival, investors: factions without
+staff), the crowds are the staff of a floor and their mood follows the company's morale. Only the
+company's own faction rows run there (`factionActions: 'own'`): budget grabs and team-ups between
+departments, poaching, shipping, hype, hiring sprees, cutting corners, sabotage, price wars, lawsuits
+and settlements; lawsuits and price wars run only between the company and the outside (`between`).
+Each faction moves now and then (`factionChance`), a lawsuit flares up in court rarely
+(`battleChance`, the `court-fight` row). The scale names faction resources Budget, Headcount, Talent
+and Clout.
+
+`sim.company` (created only at a scale with `company: true`; read from `project.world.company` over
+`COMPANY.defaults`):
+
+| Field | Notes |
+|---|---|
+| `name`, `productName` | `"Glasshouse"`, `"Spark 3.0"`. |
+| `cash`, `revenue`, `burn`, `valuation` | Money; revenue and burn per month. Cash moves every tick by revenue minus burn. |
+| `morale`, `reputation`, `product` | 0 to 100. Product is progress to the next launch; at 100 it launches by itself (a hit or a flop, by product and reputation). |
+| `base`, `launches`, `raises`, `owner`, `broke`, `offer`, `leakerId`, `history` | Revenue baseline, counters, who bought the company, the broke flag, a standing offer `{ from, amount, t }` (a month), who is leaking (found by an investigation), dashboard snapshots. |
+
+Each tick (`companyStep`): cash, product from the people at work and, in weekday office hours, the
+unnamed staff (faster in a crunch), morale toward how the staff feel, the reputation and the money,
+revenue toward what the reputation and launches support, valuation toward revenue times a multiple,
+reputation slowly back toward 50. Company event rows (`COMPANY_EVENTS`, rules mode, `eventChance`):
+deadlines, outages, bugs, new hires, resignations, poaching, promotions, office romance, exposed
+affairs and secrets, leaks, lawsuits, competitor moves, investor pressure (short runway), acquisition
+offers (good reputation), layoff rumours, viral moments, big clients, drinks, padded expenses, burst
+pipes. Their effects use `company.<metric>` (money keys in percent of the value, the others in
+points); conditions may read `company.<metric>` and `company.runway`. In model mode the director
+note carries a company line, so the model colours the same numbers.
+
+| Export (`sim-company.js`, re-exported by `sim.js`) | Notes |
+|---|---|
+| `companyView(sim)` -> `{ name, productName, launches, owner, broke, crunch, offer, runway, leakKnown, metrics }` | `metrics`: `[{ id, label, hint, value, text, trend: -1|0|1, good: true|false|null }]` in `COMPANY.keys` order; `trend` against the snapshot `trendSpan` ticks back; burn going up is not good. Null without a company. |
+| `runwayMonths(c)` | Months of cash at the current burn; 99 when profitable. |
+| `money(n)` | `"$4.2M"`, `"$940k"`. |
+| `companyFacts(c)` | The metrics plus `runway`, for event conditions. |
+
+### The leader
+
+`setRole(project, 'lead')` or `createSim(project, { scale, role: 'lead', mode })` starts the
+leader's standing; `createSim(project, { scale: 'company', role: 'lead', mode: 'rules' })` is a
+ready company with its CEO in one call. `sim.lead` exists only once someone has led the world, so a
+world that never had a leader draws nothing new and ticks as before.
+
+| Field (`sim.lead`) | Notes |
+|---|---|
+| `approval` | 0 to 100 (starts at `LEAD.startApproval`). Each order moves it by its own amount plus 0.3 times the average shift in personal opinion; each tick it drifts toward what the opinions and the crowds' mood say. |
+| `opinions` | `{ [charId]: -100..100 }`, what each person thinks of you; fades slowly. |
+| `history`, `last`, `orders`, `crises`, `goal`, `council`, `treasury`, `factionId`, `since` | Approval snapshots, the latest order, counters, the goal you set, your appointees, a purse for the house and town levers, the faction you govern through (the one holding most crowds; none at the company scale). |
+
+Below `LEAD.crisisBelow` a crisis may strike each tick (`LEAD_CRISES`, event id `lead-crisis`): the
+board meets without you, a petition, a plot. Approval moves only while the role is `lead`.
+
+| Export (`sim-lead.js`) | Notes |
+|---|---|
+| `leadOptions(project)` -> `[{ id, name, hint, target, choices, options, text }]` | The directives that can be given now at this scale. `target`: null, `person`, `department`, `rival`, `faction` or `place`, with `choices: [{ id, name }]`; `options`: e.g. raise or cut; `text`: null, `optional` or `required`. Rows that cannot apply are left out (peace needs a war, selling needs an offer). |
+| `leadAct(ctx, project, directive, { signal, onEvent })` -> `{ events, value }` | `directive`: `{ id, targetId?, option?, text? }`, or `{ text }` / a string of free words. Applies the effects (the same `applyEffects` as event rows, plus `company.*`, `lead.approval`, `lead.treasury` and `ruler.*` for your own faction), runs the special part (hire, fire or exile, promote, launch, raise money, buy the rival, sell the company, investigate, one-on-one, appoint, guest, house meeting), logs a `user` event with `leadId`, everyone in reach remembers it, opinions shift (target, their friends and foes, a department, everyone), up to two people react out loud, approval moves. `value`: `{ id, name, option, targetId, via: 'button'|'rules'|'model', line, ok, approval, delta, extra }`. Throws `SimError('not_allowed')` outside the role. |
+| `interpretDirective(project, text)` -> `{ id, targetId, option, text }` | Free words without a model: the first `LEAD_KEYWORDS` row with a word in the text, the person, faction or place it names, raise or cut from `LEAD_OPTION_WORDS`; anything else is an announcement in the user's words. |
+| `leadView(project)` | `{ title, leading, approval, trend, goal, last, orders, crises, treasury, ruler, council, supporters, critics, company }` for the panel. |
+| `requireLead(sim)`, `LEAD_IDS` | The gate and every directive id. |
+
+Free words in model mode cost one `sim.directive` call (vars `world`, `time`, `title`, `scale`,
+`directives`, `people`, `said`; answer `{ directive, target, option, text, line, approval, morale }`).
+An unknown directive or a failed call falls back to the keyword rules; buttons never call the model.
+
+Directives by scale (data rows; names follow the scale):
+
+| Scale | Directives |
+|---|---|
+| company | hire, fire, promote, raise or cut a department's budget, crunch, a day off, launch now, raise money, cut costs, layoffs, bonuses, sue a rival, buy a rival, sell the company (with an offer), investigate the leak, announce, set a goal, one-on-one |
+| town | raise or cut taxes, build, send the constables, throw a festival, appoint, banish, decree, set a goal, one-on-one |
+| city | the town's, with the watch instead of constables, plus investigate, fund a faction, favour or crush a faction, negotiate, declare war, make peace (when at war) |
+| country, world | the city's, with the army, exile and royal decrees |
+| house | chores, raise or cut the rent, invite a guest, house meeting, kick out, house rule, set a goal, talk in private |
+
+Fired, exiled or thrown-out people are listed in `sim.goneIds`; `buildWorld` leaves them out, their
+things stay where they stood, and a rewind brings them back. The leader may skip time (`timeSkip`);
+the other god tools still need `god`.
+
+### Data shapes added in 0.4.0
+
+- `Sim`: optional `company`, `lead`, `goneIds` (kept through checkpoints, forks and saves by the
+  schema's unknown-key rule). `Agent`: optional `gone`, `goneT`. Log event: optional `leadId`.
+- Scale presets: optional `company`, `factionActions: 'own'`, `noCrowd`, `resourceNames`,
+  `battleEvent`, `warLines`, `factionChance`, `battleChance`. Faction rows: optional `scales`,
+  `between`.
+- `project.world.company`: the starting numbers of a company world.
+- Starters: optional `role` (the part the World view starts you in). The `glasshouse` starter is a
+  dating-app startup of eight adults in three departments, a rival, investors and a launch due in six
+  weeks.

@@ -59,6 +59,7 @@ const KEY = {
   'sim.reply': (v) => v.reply && v.memory,
   'sim.suggest': (v) => v[0].label && v[0].kind,
   'sim.newcomer': (v) => v.name && v.summary && v.personality,
+  'sim.directive': (v) => v.directive && v.line,
   'look.check': (v) => typeof v.hairColour === 'boolean' && typeof v.marks === 'boolean'
 };
 

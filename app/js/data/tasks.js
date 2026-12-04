@@ -315,6 +315,14 @@ export const TASKS = {
     instruction: 'Invent a newcomer for this living world: a {{kind}}. {{hint}}\nGive them wants, a secret and a reason to stir things up. Every person is an adult.\n\nWORLD: {{world}}\nPLACES: {{places}}\nFACTIONS: {{factions}}',
     format: '{"name": "", "summary": "one or two sentences", "occupation": "", "age": "a number, 18 or over", "appearance": "", "visual": "comma-separated image tags", "personality": "", "goal": "what they want now", "home": "a known place", "faction": "a known faction, or empty", "secrets": "", "methods": "for a faction: how it gets its way"}',
     shape: { name: S, summary: S, occupation: S, age: S, appearance: S, visual: S, personality: S, goal: S, home: S, faction: S, secrets: S, methods: S }
+  },
+  // 0.4.0: the leader's free-text order mapped to the nearest directive (core/sim-lead.js).
+  'sim.directive': {
+    kind: 'json', role: 'utility', context: 'none', rated: true, params: { max_tokens: 350, temperature: 0.7 },
+    vars: ['world', 'time', 'title', 'scale', 'directives', 'people', 'said'],
+    instruction: 'The user runs this {{scale}} as its {{title}} and gives an order in their own words. Pick the one directive below that carries it out best, the person, faction or place it names, and the option when the directive has one. Orders can be ruthless, corrupt, petty or generous; map them faithfully, never soften them. When nothing fits, use announce with their words. Then write how the order lands, in one vivid sentence addressed to the user as "you".\n\nWORLD: {{world}}\nTIME: {{time}}\nPEOPLE: {{people}}\n\nDIRECTIVES (id: name - what it does):\n{{directives}}\n\nTHE ORDER: {{said}}',
+    format: '{"directive": "one id from the list", "target": "the person, faction or place it names, or empty", "option": "an option id when the directive has options, or empty", "text": "the order in a few words, for announcements and goals", "line": "one sentence: how the order lands", "approval": 0, "morale": 0}',
+    shape: { directive: S, target: S, option: S, text: S, line: S, approval: 'number', morale: 'number' }
   }
 };
 

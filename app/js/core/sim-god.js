@@ -351,7 +351,8 @@ async function newcomer(tc, a) {
  */
 export async function timeSkip(project, { ticks = 24, signal } = {}) {
   const sim = needSim(project);
-  requireGod(sim, 'Skipping time');
+  // A leader may skip ahead too (orders take time to show); everyone else needs "Play god".
+  if (sim.role !== 'lead') requireGod(sim, 'Skipping time');
   const n = clamp(Math.round(Number(ticks) || 1), 1, SIM_DEFAULTS.skipMaxTicks);
   const from = simTime(sim).label;
   const cp = makeCheckpoint(sim, { kind: 'skip', label: `Before the skip (${from})` });

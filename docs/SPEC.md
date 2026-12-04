@@ -1350,3 +1350,56 @@ and the "Living images" switch are honoured. Nothing is filtered.
   `LANGUAGE_CODES`, `VOICE_LINES` in `data/voices.js`. Starter pictures get their marks when a
   starter opens.
 - **Events**: `marks:changed { assetId, marks }`, `voices:changed { engine }`.
+
+### 6.24 Amendments in 0.4.0: a company, and the leader (binding)
+
+The living world (6.12, 6.18) runs a company as well as a house, a town, a city, a country or the
+world, and at every scale the user may lead it. Nothing is filtered or softened: office affairs,
+layoffs, firing, lawsuits, crushing a faction or exiling a person are ordinary rows, and every rule,
+row, line and preset is data in `app/js/data/simrules.js` and `app/js/data/simlead.js`, editable by
+the user. Reference: `docs/API-WORLD.md` ("A company, and the leader").
+
+- **Company scale** (`SCALES`, id `company`, between `town` and `city`): 30-minute to 4-hour ticks
+  (an hour by default), people keep their days, departments, rivals and investors are factions,
+  the staff of a floor are crowds (homes are not), resources read Budget, Headcount, Talent, Clout.
+  Only rows that name the scale run there (`factionActions: 'own'`); lawsuits and price wars run
+  between the company and the outside only. The rules alone run 300 ticks well under a second.
+- **The company** (`sim.company`, created only at a company scale, seeded from
+  `project.world.company`): cash, revenue and burn per month, morale, reputation, product progress,
+  valuation; launches at 100 (hit or flop), offers, a leaker, a dashboard history. Company event
+  rows: deadlines, outages, bugs, hires and quits, poaching, promotions, office romance, exposed
+  affairs and secrets, leaks, lawsuits, competitor moves, investor pressure, acquisition offers,
+  layoff rumours, viral moments, big clients, drinks, padded expenses, burst pipes. Effects may use
+  `company.<metric>`; conditions may read `company.<metric>` and `company.runway`.
+- **Leader role** (`sim.role = 'lead'`, `SIM_ROLES`): named for the scale (`LEAD_TITLES`: Head of the
+  house, Mayor, CEO, Ruler, Sovereign). `setRole(project, 'lead')` and `createSim(project,
+  { scale, role: 'lead' })` start the standing (`sim.lead`: approval 0-100, personal opinions,
+  history, goal, council, purse, counters). Approval moves with every order and drifts toward what
+  people and crowds feel; below 20 a crisis may strike. It moves only in the role.
+- **Directives** (`LEAD_DIRECTIVES`, `core/sim-lead.js`): `leadOptions(project)` lists what can be
+  ordered now at this scale (a target, an option, words); `leadAct(ctx, project, directive)`
+  applies the effects through the shared event machinery, logs a `user` event, people in reach
+  remember, opinions shift (target, friends, foes, a department, everyone), two at most react out
+  loud, approval moves. Company: hire, fire, promote, budget, crunch, day off, launch, raise money,
+  cut costs, layoffs, bonuses, sue, buy a rival, sell the company, investigate, announce, goal,
+  one-on-one. Towns, cities, countries, the world: taxes, build, police or army, festival, appoint,
+  banish or exile, decree, goal, one-on-one, and at city scale and up investigate, fund or crush a
+  faction, negotiate, war, peace. House: chores, rent, guest, house meeting, kick out, house rule,
+  goal, one-on-one. Orders outside the role throw `SimError('not_allowed')`; the leader may skip
+  time, the other god tools stay in `god`.
+- **Free words**: in model mode one `sim.directive` call maps them to a directive, target and option
+  and writes the line; without a model, or when the answer is unusable, `LEAD_KEYWORDS` maps them,
+  and anything unmatched is announced in the user's words. Buttons never call the model.
+- **People who leave** (fired, exiled, thrown out) are listed in `sim.goneIds` and drop out of the
+  world; a rewind brings them back. Hires and guests are adults (22 or older), tagged to the world.
+- **World view**: the role switch shows the leader by title; a leader tab (the title as its label)
+  holds the approval meter with its trend, supporters and critics, the company dashboard (seven
+  tiles with trend arrows, runway, a standing offer), the goal and last order, a directive grid with
+  hints (a small form for a target, an option or words) and a free-order box. The company scale
+  card uses the folder icon.
+- **Starter** `glasshouse` (`scale: 'company'`, `role: 'lead'`, `art: false`): a dating-app startup,
+  eight adult employees in three departments with relationships and secrets, a rival, investors,
+  seven months of cash and a launch due in six weeks. Starters may carry `role`.
+- **Schema additions** (optional; a 0.3.0 project loads and ticks unchanged): `sim.company`,
+  `sim.lead`, `sim.goneIds`, `agent.gone`, `agent.goneT`, `event.leadId`, `project.world.company`.
+- **Tasks** added to `data/tasks.js`: `sim.directive`.

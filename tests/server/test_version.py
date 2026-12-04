@@ -29,7 +29,8 @@ MIRRORS = ('app/js/version.js', 'VERSION', 'package.json', 'CHANGELOG.md')
 
 def versions(root: Path) -> dict[str, str | None]:
     js = re.search(r"VERSION\s*=\s*['\"]([^'\"]+)['\"]", (root / 'app/js/version.js').read_text(encoding='utf-8'))
-    log = re.search(r'^## (\S+)', (root / 'CHANGELOG.md').read_text(encoding='utf-8'), re.M)
+    # An "## Unreleased" section above the released ones collects work in progress; it is not a version.
+    log = re.search(r'^## (?!Unreleased\b)(\S+)', (root / 'CHANGELOG.md').read_text(encoding='utf-8'), re.M)
     return {
         'app/js/version.js': js.group(1) if js else None,
         'VERSION': (root / 'VERSION').read_text(encoding='utf-8').strip(),

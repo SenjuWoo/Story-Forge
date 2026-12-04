@@ -1,6 +1,10 @@
-// Starter worlds for the living world at other scales (0.3.0): a shared house and a country.
+// Starter worlds for the living world at other scales (0.3.0): a shared house and a country; a
+// company (0.4.0).
 // Same seed format as starters.js, plus:
-//   scale            the living-world scale the World view preselects (house | town | city | country | world)
+//   scale            the living-world scale the World view preselects (house | town | company | city | country | world)
+//   role             the part the World view starts you in (watch | live | god | lead), optional
+//   world.company    a company world's opening numbers: name, productName, cash, revenue, burn, morale,
+//                    reputation, product, valuation (data/simlead.js COMPANY.defaults fills the rest)
 //   art: false       ships no pictures; covers, portraits and places show the letter placeholders
 //   places[].parent  the place this one is inside (nested places)
 //   places[].controlledBy, places[].population   who rules a place and how many live there
@@ -277,5 +281,199 @@ export const WORLD_STARTERS = [
       { title: 'The riven crown', summary: 'Secrets about the old king\'s death break open, and the kingdom decides who rules it.' }
     ],
     opening: 'The letter from the north came sealed in black wax and smelling of woodsmoke, and the queen read it twice before she let anyone see her face.\n\nOutside the glass walls of the council chamber, snow was falling on Varanth: on the golden domes of the cathedral, on the counting-house roofs of the Salt Exchange, on the lanterns of the pleasure quarter where her spymaster kept his rooms.\n\n"Lord Holloway sends his respects," Aurelie said at last, "and his regret that his people are starving. He asks for grain before midwinter." She folded the letter very precisely. "He does not say what happens if I refuse. He does not need to."'
+  },
+  {
+    // 0.4.0: a company world. You run it as CEO (role "lead"): directives, a dashboard, approval.
+    id: 'glasshouse',
+    title: 'Glasshouse',
+    scale: 'company',
+    role: 'lead',
+    art: false,
+    premise: 'You are the new CEO of Glasshouse, a hot dating-app startup with seven months of cash, a launch six weeks out, a rival poaching its engineers and an office full of secrets.',
+    logline: 'Ship the launch, keep the investors, survive your own staff.',
+    genreIds: ['thriller', 'romance'],
+    styleId: 'cinematic',
+    world: {
+      name: 'Glasshouse',
+      summary: 'Glasshouse makes Spark, a dating app that matches people by how they actually behave rather than what they claim. It has two million users, a glass-walled office in a converted print works by the river, a Series B that is nearly spent and a board that fired your predecessor. Paragon Labs, a richer rival across town, wants its engineers and its users. Northgate Ventures owns a third of the company and wants a launch, a buyer or a new CEO.',
+      era: 'Present day',
+      tone: 'sharp, sexy, cutthroat',
+      rules: 'No magic. Power is cash, talent, reputation and who knows what about whom. The launch of Spark 3.0 is six weeks out; the money runs out in seven months.',
+      themes: ['ambition and its price', 'loyalty bought with equity', 'everyone in a glass office is on show'],
+      visualStyle: 'glossy corporate drama, glass walls, neon and night city light',
+      company: { name: 'Glasshouse', productName: 'Spark 3.0', cash: 4200000, revenue: 180000, burn: 600000, morale: 55, reputation: 58, product: 40, valuation: 48000000 }
+    },
+    cast: [
+      {
+        name: 'Dana Okafor', role: 'ally', age: '36', species: 'human', pronouns: 'she/her', occupation: 'CTO',
+        summary: 'Built the Spark matching engine in a bedroom and has carried the tech side ever since. Brilliant, exhausted and quietly furious she was passed over for CEO.',
+        appearance: 'Tall and athletic, deep brown skin, close-cropped natural hair, gold hoops, reading glasses pushed up on her head. Black jeans, expensive trainers, a hoodie with the sleeves shoved up.',
+        visual: 'adult woman, tall, athletic, dark brown skin, close-cropped natural hair, gold hoop earrings, glasses on head, black hoodie, confident',
+        voice: 'Low, fast and dry; explains things once and expects you to keep up. Swears creatively under deadline.',
+        personality: 'Proud, loyal to her engineers, impatient with people who talk instead of build, and deeply competitive.',
+        drives: 'To ship Spark 3.0 her way and prove the board picked the wrong CEO.',
+        secrets: 'She has had two secret interviews at Paragon Labs and a written offer is sitting unsigned in her inbox.',
+        backstory: 'Left a big-tech job to co-found Glasshouse; watched the board hand the top job to an outsider twice.',
+        intimacy: 'Intense, dominant, treats sex like a sprint; has been sleeping with nobody since the last launch nearly killed her.',
+        speechSamples: ['You want it faster, cheaper or working. Pick one.', 'I do not need a pep talk. I need two more backend engineers.', 'Paragon called again. I let it ring. This time.'],
+        goals: ['Ship Spark 3.0 without the board breathing down her neck', 'Decide whether to sign the Paragon offer'],
+        relations: [{ targetName: 'Theo Park', kind: 'mentor', note: 'Her best engineer; protects him like family.' }, { targetName: 'Marcus Hale', kind: 'rival', note: 'Thinks he sells features that do not exist.' }, { targetName: 'Imogen Clarke', kind: 'uneasy ally', note: 'Respects her taste, distrusts her roadmap.' }],
+        home: 'Riverside Flats', work: 'The Bullpen', schedule: 'morning: the Bullpen at work; afternoon: the Server Room at work; evening: the Bullpen at work; night: Riverside Flats asleep',
+        firstMessage: 'Dana does not look up from three monitors of red. "If you are here about the launch date, the answer is no. If you are here with coffee, sit down."',
+        faction: 'Engineering', factionRole: 'CTO'
+      },
+      {
+        name: 'Marcus Hale', role: 'antagonist', age: '44', species: 'human', pronouns: 'he/him', occupation: 'COO and head of sales',
+        summary: 'The smoothest man in the building. Closes deals, charms investors and has been quietly positioning himself as your replacement since the day you arrived.',
+        appearance: 'Broad-shouldered and tanned, silver at the temples, a square jaw and a dentist\'s smile. Tailored navy suits, no tie, a watch worth a junior engineer\'s salary.',
+        visual: 'adult man, broad shoulders, tanned skin, silver temples, square jaw, tailored navy suit, open collar, luxury watch, charming smile',
+        voice: 'Warm, unhurried, every sentence a pitch; uses your first name too often.',
+        personality: 'Charming, ruthless, vain, very good at his job and incapable of loyalty to anyone who cannot promote him.',
+        drives: 'To become CEO, either by the board firing you or by selling the company to someone who will make him one.',
+        secrets: 'He is married and having an affair with Lena Voss, and he has been feeding Northgate private numbers to make you look weak.',
+        backstory: 'Sold enterprise software for fifteen years; joined Glasshouse for the equity and the chance to run something.',
+        intimacy: 'Practised, possessive, likes sex in places he could get caught; tells every lover she is the only one who understands him.',
+        speechSamples: ['Let me worry about the numbers. You worry about the vision.', 'Northgate loves us. Mostly me, but us.', 'Nobody reads the contract, Lena. They read the room.'],
+        goals: ['Make the board lose faith in the CEO', 'Close the big Meridian deal before the launch'],
+        relations: [{ targetName: 'Lena Voss', kind: 'secret lover', note: 'Sleeping with her; promises he will leave his wife.' }, { targetName: 'Dana Okafor', kind: 'rival', note: 'Thinks she is a brilliant child.' }, { targetName: 'Rafael Ortiz', kind: 'protege', note: 'His best closer and his errand boy.' }],
+        home: 'Marlowe Loft', work: 'The Corner Office', schedule: 'morning: the Corner Office at work; afternoon: the Fishbowl at work; evening: the Copper Still drinking; night: Marlowe Loft asleep',
+        firstMessage: 'Marcus rises, hand already out. "There they are. The boss. Close the door, I have some numbers you are going to want to see before the board does."',
+        faction: 'Sales and Operations', factionRole: 'COO'
+      },
+      {
+        name: 'Lena Voss', role: 'love interest', age: '29', species: 'human', pronouns: 'she/her', occupation: 'lead designer',
+        summary: 'Designed every screen of Spark. Talented, restless and in over her head with a married man who signs her bonus.',
+        appearance: 'Petite and curvy, pale freckled skin, a sharp platinum bob, red lipstick. Oversized cardigans over little black dresses, ankle boots, a tattoo of a fern on her wrist.',
+        visual: 'adult woman, petite, curvy, pale freckled skin, platinum bob haircut, red lipstick, oversized cardigan over black dress, fern tattoo on wrist',
+        voice: 'Bright and quick, self-deprecating, goes quiet and precise when she is hurt.',
+        personality: 'Creative, warm, impulsive, hungry for approval and secretly ruthless about her work.',
+        drives: 'To have her name on a product people love, and to stop being somebody\'s secret.',
+        secrets: 'She has been sleeping with Marcus for four months and keeps every message he sends her, in case she needs them.',
+        backstory: 'Art-school dropout who taught herself interface design and was the fifth hire at Glasshouse.',
+        intimacy: 'Playful, needy, adventurous; loves being wanted in risky places and hates the lonely hour after.',
+        speechSamples: ['It is not a button, it is a feeling. Fine, it is also a button.', 'He said he would tell her after the launch. He always says after.', 'Do not touch the kerning. I will know.'],
+        goals: ['Get the Spark 3.0 redesign shipped intact', 'Make Marcus choose her, or burn him'],
+        relations: [{ targetName: 'Marcus Hale', kind: 'secret lover', note: 'Wants him and is starting to hate him.' }, { targetName: 'Imogen Clarke', kind: 'boss', note: 'Admires her and is a little afraid of her.' }, { targetName: 'Jun Sato', kind: 'friend', note: 'Lunch buddy; tells him too much.' }],
+        home: 'Riverside Flats', work: 'The Fishbowl', schedule: 'morning: the Fishbowl at work; afternoon: the Bullpen at work; evening: the Copper Still drinking; night: Riverside Flats asleep',
+        firstMessage: 'Lena spins her chair around, tablet hugged to her chest. "Okay, be honest. Is the new onboarding sexy or is it just pink?"',
+        faction: 'Product and Design', factionRole: 'Lead designer'
+      },
+      {
+        name: 'Theo Park', role: 'wildcard', age: '26', species: 'human', pronouns: 'he/him', occupation: 'senior backend engineer',
+        summary: 'The engineer who keeps Spark running at three in the morning. Shy, gifted and sitting on a security hole that could end the company.',
+        appearance: 'Lean, light brown skin, messy black hair that falls in his eyes, a stubble he forgets to shave. Band T-shirts, an old flannel, noise-cancelling headphones always round his neck.',
+        visual: 'adult man, lean, light brown skin, messy black hair over eyes, stubble, band t-shirt, flannel shirt, headphones around neck, tired eyes',
+        voice: 'Quiet, careful, long pauses; gets eloquent and fast about systems and then stops, embarrassed.',
+        personality: 'Conscientious, anxious, loyal, conflict-averse, quietly romantic.',
+        drives: 'To fix the thing before anybody finds out it was ever broken.',
+        secrets: 'Three weeks ago he found that a misconfigured backup exposed users\' private messages and photos. He patched it and told nobody.',
+        backstory: 'Hired straight out of university by Dana, who taught him everything he knows.',
+        intimacy: 'Inexperienced, attentive, eager to please; has a crush on Lena he would never act on.',
+        speechSamples: ['It is not down. It is resting. Okay, it is down.', 'I can fix it by Friday if nobody schedules a meeting.', 'Please do not tell Dana. I mean, I will tell Dana. Later.'],
+        goals: ['Keep Spark online through the launch', 'Find out whether anyone downloaded the exposed backup'],
+        relations: [{ targetName: 'Dana Okafor', kind: 'mentor', note: 'Owes her his career; terrified of disappointing her.' }, { targetName: 'Lena Voss', kind: 'crush', note: 'Thinks about her more than he should.' }, { targetName: 'Jun Sato', kind: 'friend', note: 'Games with him on Fridays.' }],
+        home: 'Riverside Flats', work: 'The Server Room', schedule: 'morning: the Bullpen at work; afternoon: the Server Room at work; evening: the Bullpen at work; night: Riverside Flats asleep',
+        firstMessage: 'Theo pulls one side of his headphones off. "Hi. Sorry. Is this about the outage? Because that was mostly the cache. Mostly."',
+        faction: 'Engineering', factionRole: 'Senior engineer'
+      },
+      {
+        name: 'Imogen Clarke', role: 'rival', age: '38', species: 'human', pronouns: 'she/her', occupation: 'head of product',
+        summary: 'Poached from Paragon Labs two years ago. Cool, precise and owner of the product roadmap, the board\'s favourite slide deck and a past she would rather nobody examined.',
+        appearance: 'Tall and willowy, olive skin, long dark hair in a sleek low ponytail, sharp cheekbones. Cream silk blouses, wide-leg trousers, heels that announce her down the corridor.',
+        visual: 'adult woman, tall, willowy, olive skin, long dark hair in sleek low ponytail, sharp cheekbones, cream silk blouse, wide-leg trousers, heels, poised',
+        voice: 'Measured and silky; asks questions she already knows the answers to.',
+        personality: 'Strategic, controlled, elegant, ambitious and colder than she lets anyone see.',
+        drives: 'To make Spark 3.0 the launch of the year and walk into a CEO job on the back of it.',
+        secrets: 'The core of the new matching model is code she took from Paragon Labs when she left. If Paragon finds out, they sue and they win.',
+        backstory: 'Rose fast at Paragon, fell out with its founder, and came to Glasshouse with a roadmap and a grudge.',
+        intimacy: 'Controlled, teasing, likes to set the pace and make lovers wait; takes no one home from the office, publicly.',
+        speechSamples: ['That is a feature request, not a strategy.', 'I left Paragon for a reason. Several, actually.', 'Ship it on the date, or explain to the board why not. I will not.'],
+        goals: ['Launch Spark 3.0 on the date she promised the board', 'Keep Paragon from looking too closely at the matching model'],
+        relations: [{ targetName: 'Dana Okafor', kind: 'uneasy ally', note: 'Needs her engineers; resents needing them.' }, { targetName: 'Lena Voss', kind: 'report', note: 'Values her and knows about Marcus.' }, { targetName: 'Marcus Hale', kind: 'rival', note: 'Two people who want the same chair.' }],
+        home: 'Marlowe Loft', work: 'The Fishbowl', schedule: 'morning: the Fishbowl at work; afternoon: the Corner Office at work; evening: the Fishbowl at work; night: Marlowe Loft asleep',
+        firstMessage: 'Imogen closes her laptop with one finger. "You have read the roadmap. Good. Now tell me which part you are about to try to change."',
+        faction: 'Product and Design', factionRole: 'Head of product'
+      },
+      {
+        name: 'Rafael Ortiz', role: 'wildcard', age: '33', species: 'human', pronouns: 'he/him', occupation: 'senior account executive',
+        summary: 'The top closer on Marcus\'s team. Loud, generous, everyone\'s friend at the Copper Still, and deeper in debt than anyone knows.',
+        appearance: 'Stocky and handsome, warm tan skin, slicked-back dark hair, a neat beard, a laugh you hear across the floor. Fitted shirts with the top buttons open, a gold chain, too much cologne.',
+        visual: 'adult man, stocky, handsome, tan skin, slicked back dark hair, neat beard, fitted shirt open collar, gold chain, big grin',
+        voice: 'Loud, funny, calls everyone "boss" or "my friend"; drops into Spanish when he swears.',
+        personality: 'Generous, reckless, superstitious, hungry; would sell his own mother a subscription and feel bad about it.',
+        drives: 'To make enough commission this quarter to clear his debts before anyone notices.',
+        secrets: 'He owes a bookmaker forty thousand and took a cash kickback to give the Meridian client a discount the company cannot afford.',
+        backstory: 'Grew up over his parents\' restaurant; sold phones, cars and timeshares before tech.',
+        intimacy: 'Affectionate, loud, an enthusiastic lover and a terrible secret-keeper.',
+        speechSamples: ['Boss, I can sell anything. Give me something real and I sell it twice.', 'Drinks are on me. Well, on the card. Same thing.', 'Meridian is ninety percent closed. Okay, seventy.'],
+        goals: ['Close the Meridian deal and clear his debts', 'Keep Marcus from finding out about the kickback'],
+        relations: [{ targetName: 'Marcus Hale', kind: 'boss', note: 'Owes him his job; knows about Lena and keeps his mouth shut.' }, { targetName: 'Sasha Petrov', kind: 'flirt', note: 'Flirts with her constantly; she keeps his expense reports.' }, { targetName: 'Jun Sato', kind: 'drinking buddy', note: 'Buys him drinks and talks too much.' }],
+        home: 'Marlowe Loft', work: 'The Corner Office', schedule: 'morning: the Corner Office at work; afternoon: the Fishbowl at work; evening: the Copper Still drinking; night: Marlowe Loft asleep',
+        firstMessage: 'Rafael drops into the chair opposite with two coffees. "Boss! One for you. Now, hypothetically, how big a discount could I give a client before somebody yells?"',
+        faction: 'Sales and Operations', factionRole: 'Account executive'
+      },
+      {
+        name: 'Sasha Petrov', role: 'ally', age: '35', species: 'human', pronouns: 'she/her', occupation: 'head of people and finance',
+        summary: 'Runs payroll, hiring, firing and the spreadsheet that says when the money runs out. Knows every salary, every complaint and every expense claim in the building.',
+        appearance: 'Medium height, fair skin, honey-blonde hair in a messy bun held with a pencil, grey eyes, a figure she hides under sharp blazers. Pencil skirts, sensible heels, a cardigan on the chair for the air conditioning.',
+        visual: 'adult woman, medium height, fair skin, honey blonde hair in messy bun with pencil, grey eyes, curvy, sharp blazer, pencil skirt, observant',
+        voice: 'Calm, dry, very precise; delivers terrible news in the same tone as the lunch order.',
+        personality: 'Discreet, observant, principled, quietly ambitious, with a wicked sense of humour after two drinks.',
+        drives: 'To keep the company solvent and the people in it treated fairly, in that order.',
+        secrets: 'She has a folder of complaints about Marcus that the last CEO buried, and she has noticed Rafael\'s expenses do not add up.',
+        backstory: 'Accountant turned HR lead who has survived three CEOs and two near-bankruptcies.',
+        intimacy: 'Reserved at first, surprisingly filthy once she trusts someone; has been thinking about Rafael more than she likes.',
+        speechSamples: ['Seven months of runway. Six if you hire anybody. Five if Rafael keeps expensing steak.', 'I can do layoffs. I just need you to say the word out loud.', 'HR is not your friend. I might be, though.'],
+        goals: ['Stretch the runway past the launch', 'Decide what to do with the folder on Marcus'],
+        relations: [{ targetName: 'Rafael Ortiz', kind: 'flirt', note: 'Likes him and suspects him.' }, { targetName: 'Marcus Hale', kind: 'distrust', note: 'Has a folder on him.' }, { targetName: 'Dana Okafor', kind: 'friend', note: 'Old allies from the early days.' }],
+        home: 'Riverside Flats', work: 'The Corner Office', schedule: 'morning: the Corner Office at work; afternoon: the Corner Office at work; evening: the Copper Still drinking; night: Riverside Flats asleep',
+        firstMessage: 'Sasha slides a single printed page across the desk. "That is when we run out of money. Read it before you promise anybody anything."',
+        faction: 'Sales and Operations', factionRole: 'Head of people'
+      },
+      {
+        name: 'Jun Sato', role: 'newcomer', age: '24', species: 'human', pronouns: 'he/him', occupation: 'QA and support engineer',
+        summary: 'The newest engineer, answering support tickets and testing builds. Sweet, invisible, and the person behind the anonymous account that posts the office\'s dirt.',
+        appearance: 'Slim, pale golden skin, dyed blue-black hair with an undercut, round glasses, a silver ear cuff. Oversized hoodies, cargo trousers, a phone always in his hand.',
+        visual: 'adult man, slim, pale golden skin, blue-black undercut hair, round glasses, silver ear cuff, oversized hoodie, phone in hand, curious',
+        voice: 'Soft, polite, quick to laugh; a completely different, vicious voice online.',
+        personality: 'Curious, observant, underestimated, resentful of being ignored, a natural gossip.',
+        drives: 'To be noticed, by the company or by the internet, whichever comes first.',
+        secrets: 'He runs "GlasshouseLeaks", an anonymous account with screenshots of Marcus and Lena in the stairwell, and a journalist has messaged him.',
+        backstory: 'Came from a coding bootcamp, sleeps on a mattress in a shared flat, sends money home every month.',
+        intimacy: 'Shy, watchful, a voyeur by temperament; turned on by secrets more than by people.',
+        speechSamples: ['I just test things. Nobody notices the tester.', 'Ticket four hundred and twelve says the app matched her with her ex. Twice.', 'I did not see anything. Well. I saw a bit.'],
+        goals: ['Get promoted out of support', 'Decide whether to answer the journalist'],
+        relations: [{ targetName: 'Theo Park', kind: 'friend', note: 'His only real friend in the building.' }, { targetName: 'Lena Voss', kind: 'friend', note: 'Likes her; posted her secret anyway.' }, { targetName: 'Rafael Ortiz', kind: 'drinking buddy', note: 'Free drinks and free gossip.' }],
+        home: 'Riverside Flats', work: 'The Bullpen', schedule: 'morning: the Bullpen at work; afternoon: the Bullpen at work; evening: the Copper Still drinking; night: Riverside Flats asleep',
+        firstMessage: 'Jun nearly drops his phone, screen-down. "Oh! Hi. Yes. Sorry. I was just, um, testing notifications."',
+        faction: 'Engineering', factionRole: 'QA engineer'
+      }
+    ],
+    places: [
+      { name: 'Glasshouse HQ', kind: 'office building', summary: 'A converted riverside print works, gutted and walled in glass; every meeting is on show.', description: 'Three floors of brick and glass by the river, all exposed beams, plants and standing desks. You can see into every room from every other room, which everybody pretends not to do.', atmosphere: 'bright, busy, exposed', visual: 'converted brick warehouse office, glass walls, exposed beams, plants, standing desks, river view, modern startup', features: ['the glass walls', 'the stairwell nobody uses', 'the kitchen with the good coffee machine', 'the launch countdown screen'], links: ['Riverside Flats', 'The Copper Still', 'The Bullpen'], population: 60 },
+      { name: 'The Bullpen', parent: 'Glasshouse HQ', kind: 'open-plan floor', summary: 'Engineering\'s open floor: monitors, headphones and a whiteboard of bugs.', description: 'Rows of desks under the old print-works skylights, cables everywhere, a bug board in red marker and a beanbag corner where people nap during crunch.', atmosphere: 'focused, tired, loud with keyboards', visual: 'open plan tech office floor, rows of monitors, skylights, whiteboard covered in red notes, beanbags, cables', features: ['the bug board', 'the beanbag corner', 'the skylights', 'the launch countdown'], links: ['Glasshouse HQ', 'The Fishbowl', 'The Server Room'], population: 30 },
+      { name: 'The Fishbowl', parent: 'Glasshouse HQ', kind: 'glass meeting room', summary: 'A meeting room with four glass walls in the middle of the floor; nothing said in it stays private.', description: 'The central meeting room, glass on every side, a long white table and a screen that never quite connects. Product and design live in it; everyone else watches.', atmosphere: 'tense, performative, exposed', visual: 'glass walled meeting room in middle of office, long white table, large screen, sticky notes on glass, people watching', features: ['the glass walls', 'the sticky-note wall', 'the screen that never connects', 'the blinds that do not close'], links: ['The Bullpen', 'The Corner Office'], population: 12 },
+      { name: 'The Corner Office', parent: 'Glasshouse HQ', kind: 'executive suite', summary: 'The executive corner: your office, Marcus\'s office and the people-and-finance desk.', description: 'The corner of the top floor with the river view, a leather sofa, a bar cart the last CEO left behind and the only door in the building that locks.', atmosphere: 'quiet, expensive, political', visual: 'executive corner office, floor to ceiling windows, river at night, leather sofa, bar cart, glass desk', features: ['the river view', 'the leather sofa', 'the bar cart', 'the door that locks'], links: ['The Fishbowl', 'Glasshouse HQ'], population: 8 },
+      { name: 'The Server Room', parent: 'Glasshouse HQ', kind: 'server room', summary: 'A cold, humming room of racks and blinking lights, and the one place nobody else goes.', description: 'Racks of servers, a single chair, cold air and the hum of the machines. Engineers come here to think, to cry or to do things they should not do on camera.', atmosphere: 'cold, humming, private', visual: 'small server room, racks of servers with blinking lights, cold blue light, cables, single chair', features: ['the racks', 'the backup drives', 'the single chair', 'the camera blind spot'], links: ['The Bullpen'], population: 4 },
+      { name: 'Riverside Flats', kind: 'apartment block', summary: 'A block of small flats by the river where half the staff live.', description: 'A tired brick block of small flats five minutes from the office. Thin walls, shared laundry, a roof where people smoke and confess.', atmosphere: 'cramped, friendly, nosy', visual: 'brick apartment block by river at night, small balconies, lit windows, rooftop', features: ['the thin walls', 'the shared laundry', 'the rooftop', 'the river path'], links: ['Glasshouse HQ', 'The Copper Still'] },
+      { name: 'Marlowe Loft', kind: 'loft apartments', summary: 'Expensive loft apartments for the people who earn the most.', description: 'A converted warehouse of big expensive lofts with doormen, a gym and a rooftop pool, where the executives and the top closers live.', atmosphere: 'sleek, private, expensive', visual: 'luxury loft apartment, exposed brick, huge windows, city lights, minimalist furniture', features: ['the doorman', 'the rooftop pool', 'the private lift', 'the huge windows'], links: ['Glasshouse HQ', 'The Copper Still'] },
+      { name: 'The Copper Still', kind: 'bar', summary: 'The bar across the road where the company drinks, gossips and makes mistakes.', description: 'A dark copper-and-leather cocktail bar across from the office with booths at the back, a bartender who remembers everything and a bathroom with a lock that does not work.', atmosphere: 'warm, loud, indiscreet', visual: 'dark cocktail bar, copper fittings, leather booths, warm amber light, bottles, after-work crowd', features: ['the back booths', 'the copper bar', 'the bartender who remembers', 'the bathroom lock'], links: ['Glasshouse HQ', 'Riverside Flats', 'Marlowe Loft'], population: 40 }
+    ],
+    lore: [
+      { name: 'Engineering', category: 'faction', keys: ['engineering', 'engineers', 'devs', 'tech team'], summary: 'Dana\'s engineers: they build Spark and they are burning out.', body: 'Engineering builds and runs Spark. It is short-staffed, over-promised and fiercely loyal to Dana; every launch date the board sets comes out of their nights and weekends.', goals: 'Ship Spark 3.0 without breaking it, or themselves.', methods: 'code, overtime, quiet refusal and a credible threat to quit', rivals: ['Sales and Operations'], start: { treasury: 45, food: 40, force: 70, influence: 45 } },
+      { name: 'Product and Design', category: 'faction', keys: ['product', 'design', 'designers', 'roadmap'], summary: 'Imogen and Lena\'s team: the roadmap, the screens and the board\'s favourite slides.', body: 'Product and Design decides what Spark becomes and makes it beautiful. It owns the roadmap and the launch date, and it is closer to the board than anyone in Engineering likes.', goals: 'Launch Spark 3.0 on the promised date with the redesign intact.', methods: 'roadmaps, prototypes, decks and the board\'s ear', rivals: ['Engineering'], start: { treasury: 40, food: 35, force: 45, influence: 65 } },
+      { name: 'Sales and Operations', category: 'faction', keys: ['sales', 'operations', 'ops', 'finance', 'hr'], summary: 'Marcus\'s team: revenue, deals, payroll and the spreadsheet that says when the money ends.', body: 'Sales and Operations brings in the revenue, signs the partners and runs payroll and hiring. It sells features before they exist and controls the budget everyone else fights over.', goals: 'Close the Meridian deal and control the company\'s budget.', methods: 'deals, dinners, budgets and leverage', rivals: ['Engineering'], start: { treasury: 60, food: 40, force: 40, influence: 60 } },
+      { name: 'Paragon Labs', category: 'faction', keys: ['paragon', 'rival', 'competitor'], summary: 'The richer rival across town, poaching engineers and copying features.', body: 'Paragon Labs makes Kindred, Spark\'s biggest competitor. It has three times the money, a founder who hates Imogen and a recruiter who takes Glasshouse engineers to lunch every week.', goals: 'Crush Spark, hire its best people and buy what is left.', methods: 'money, poaching, lawsuits and price wars', rivals: ['Engineering'], start: { treasury: 85, food: 60, force: 65, influence: 70 } },
+      { name: 'Northgate Ventures', category: 'faction', keys: ['northgate', 'investors', 'board', 'vc'], summary: 'The venture fund that owns a third of Glasshouse and sits on its board.', body: 'Northgate Ventures led the Series B and holds two board seats. Its partners want a launch, a buyer or a new CEO before the money runs out, and Marcus calls them more than you do.', goals: 'Get a return: a hit launch, a sale or a CEO who delivers one.', methods: 'board votes, pressure, introductions and the threat of no more money', rivals: ['Paragon Labs'], start: { treasury: 90, food: 50, force: 30, influence: 80 } },
+      { name: 'The Launch', category: 'event', keys: ['launch', 'spark 3.0', 'deadline', 'release'], summary: 'Spark 3.0 is due in six weeks; the board staked the company on it.', body: 'Spark 3.0 rebuilds matching around behaviour and adds video dates. The board approved the last of the Series B on the promise it ships in six weeks. Engineering says ten. Paragon is rumoured to launch the same features first.' }
+    ],
+    outline: [
+      { title: 'Day one', summary: 'You walk into a glass office where everyone has an angle. Sasha shows you the runway, Marcus shows you his smile, Dana shows you the bug board.' },
+      { title: 'Crunch', summary: 'The launch date bites. Engineering burns out, Paragon starts poaching and the stairwell starts talking.' },
+      { title: 'The leak', summary: 'GlasshouseLeaks posts the affair and a journalist asks about user privacy. The board calls an emergency meeting.' },
+      { title: 'The offer', summary: 'Paragon makes an offer for the company. Northgate wants you to take it; Marcus wants your chair either way.' },
+      { title: 'Launch night', summary: 'Spark 3.0 ships or it does not, and the people you kept, fired and lied to decide what happens to you.' }
+    ],
+    opening: 'The countdown screen in the lobby said FORTY-TWO DAYS in letters a foot high, and somebody had stuck a sticky note under it that read *lol*.\n\nYou are the third CEO Glasshouse has had in four years. Through the glass walls you can see all of it at once: Dana\'s engineers hunched under the skylights with a bug board bleeding red, Imogen in the Fishbowl drawing the launch on a whiteboard, Marcus in the corner office with his feet on the desk and his phone to his ear, laughing at something an investor said.\n\nSasha meets you at the lift with a single printed page. "That is when we run out of money," she says. "Seven months. Read it before you promise anybody anything."\n\nAcross the floor, every head turns, just slightly, to see what the new boss does first.'
   }
 ];

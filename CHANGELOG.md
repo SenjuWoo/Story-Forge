@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Run it: a company, and the leader
+- **Company scale**: a startup or a megacorp as a living world. Departments, a rival and investors
+  act as factions (budget grabs, poaching, hype, sabotage, price wars, lawsuits and settlements),
+  the staff of each floor is a crowd, and a dashboard tracks cash, revenue, burn, morale,
+  reputation, product and valuation. Deadlines, outages, bugs, hires and quits, promotions, office
+  romance, exposed affairs, leaks, lawsuits, competitor moves, investor pressure, acquisition
+  offers and layoff rumours happen on their own; the product launches when it is ready, as a hit
+  or a flop. Fast with rules alone; the model adds colour.
+- **Lead it**: a fourth part next to Watch, Live in it and Play god, named for the scale: CEO,
+  Mayor, Ruler, Sovereign, Head of the house. Give orders from a grid of directives with hints
+  (hire, fire, promote, budgets, crunch, layoffs, bonuses, raise money, sue or buy the rival, sell
+  the company, investigate the leak; taxes, building, the watch or the army, festivals, decrees,
+  exile, war and peace; chores, rent and house meetings) or in your own words. People react out
+  loud, remember what you did and like you more or less for it; your approval rating rises and
+  falls, and when it collapses the board, a petition or a plot comes for you.
+- **Glasshouse**: a new starter world. A dating-app startup with seven months of cash, a launch due
+  in six weeks, a COO who wants your job, an affair in the stairwell, a security hole nobody
+  reported and a rival across town. You start as its CEO.
+
 ## 0.3.0
 
 Chat and group chat, worlds at every scale, faces that blink and talk, setup in one screen, and

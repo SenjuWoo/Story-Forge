@@ -3,6 +3,8 @@
 //   energy, fun, social: higher is better (low values pull the character toward fixing them).
 //   hunger, drive: higher is more pressing.
 
+import { COMPANY_EVENTS, COMPANY_FACTION_ACTIONS } from './simlead.js';
+
 export const NEEDS = [
   { id: 'energy', name: 'Energy', start: 80, perHour: -5, good: 'high' },
   { id: 'hunger', name: 'Hunger', start: 25, perHour: 6, good: 'low' },
@@ -118,6 +120,33 @@ export const SCALES = [
     lines: {}
   },
   {
+    // 0.4.0: a company. Places are floors, departments and rooms (plus where people sleep and drink
+    // after work); factions are departments, rivals and investors; crowds are the staff of a floor.
+    // `company: true` turns on the company block (sim.company: cash, revenue, burn, morale,
+    // reputation, product, valuation; see COMPANY below). `factionActions: 'own'` means only rows
+    // that name this scale in `scales` run here. `noCrowd` keeps homes out of the staff crowds.
+    // With hour-long ticks each faction moves only now and then (`factionChance` per tick) and a
+    // lawsuit flares up in court rarely (`battleChance`, 0.35 elsewhere).
+    id: 'company', name: 'Company', line: 'A startup or a megacorp: departments, deadlines, launches, office affairs, layoffs, money, and the people who make it or break it.',
+    ticks: [30, 60, 120, 240], tickDefault: 60, needs: ALL_NEEDS, needMinutesCap: null, sleep: true, daily: false,
+    travel: { perTick: 2, cross: [1], scaleWithTick: false }, actors: true, lod: false, societyEvery: 3, eventChance: 0.12,
+    population: [120, 30, 8], company: true, factionActions: 'own', battleEvent: 'court-fight', factionChance: 0.1, battleChance: 0.05,
+    noCrowd: '(^|\\W)(home|homes|flat|flats|apartment|apartments|loft|house|bedsit)(\\W|$)',
+    resourceNames: { treasury: 'Budget', food: 'Headcount', force: 'Talent', influence: 'Clout' },
+    warLines: ['{name} gets pulled into a meeting with the lawyers at {place}.', '{name} reads the latest filing against the company at {place} and goes pale.', '{name} is told not to talk to anyone at the other company, not even friends.'],
+    director: 'SCALE: a company, hour by hour. Think in desks, meetings and corridors: deadlines and launches, who takes credit and who takes the blame, office affairs, poaching, leaks, expenses fiddled, a rival shipping first, investors losing patience, the bar after work where the real decisions get made.',
+    lines: {
+      work: ['{name} works at {place}, headphones on.', '{name} is in back-to-back meetings at {place}.', '{name} pushes a fix at {place} and swears at the build.', '{name} answers forty messages at {place} and gets nothing real done.'],
+      socialise: ['{name} gossips with {other} at {place}.', '{name} and {other} complain about management at {place}.', '{name} corners {other} at {place} to talk about the reorg.'],
+      flirt: ['{name} lingers at the desk of {other} at {place} longer than work explains.', '{name} leans over {other}\'s screen at {place} longer than work explains.', '{name} and {other} share a look across {place} that half the floor notices.', '{name} sends {other} a private message from {place} that is not about the roadmap.'],
+      relax: ['{name} takes a long coffee at {place}.', '{name} scrolls their phone at {place} and calls it research.', '{name} hides at {place} for half an hour.'],
+      pursue: ['{name} works on their own agenda at {place}.', '{name} quietly lines up allies at {place}.', '{name} drafts an email at {place} that would get someone fired.'],
+      brood: ['{name} stares at a spreadsheet at {place} without reading it.', '{name} sits at {place} replaying the last meeting.', '{name} updates their CV at {place}.'],
+      eat: ['{name} eats a sad desk lunch at {place}.', '{name} grabs food with whoever is around at {place}.', '{name} eats at {place} and talks shop the whole time.'],
+      wander: ['{name} heads to {place}.', '{name} walks over to {place} with a laptop under one arm.', '{name} takes the long way to {place}.']
+    }
+  },
+  {
     id: 'city', name: 'City', line: 'Districts, buildings and crowds: factions jostle, a district can riot or celebrate, people still live their days.',
     ticks: [60, 120, 240, 360], tickDefault: 120, needs: ALL_NEEDS, needMinutesCap: null, sleep: true, daily: false,
     travel: { perTick: 3, cross: [2, 1, 1], scaleWithTick: true }, actors: true, lod: false, societyEvery: 2, eventChance: 0.12,
@@ -168,8 +197,13 @@ export const CALENDAR = { daysPerMonth: 30, daysPerYear: 360, seasons: ['spring'
 export const SIM_ROLES = [
   { id: 'watch', name: 'Watch', line: 'Look, follow and novelise. Nothing you do changes the world.' },
   { id: 'live', name: 'Live in it', line: 'You are one of them: each move is a turn, the people there react, and everyone remembers what you did. Press Play and you simply wait while the world goes on.' },
-  { id: 'god', name: 'Play god', line: 'Every tool: events, weather, blessings, plagues, wars, love, death, newcomers, time skips and rewinds.' }
+  { id: 'god', name: 'Play god', line: 'Every tool: events, weather, blessings, plagues, wars, love, death, newcomers, time skips and rewinds.' },
+  // 0.4.0: the leader. Its name follows the scale (LEAD_TITLES); orders instead of miracles.
+  { id: 'lead', name: 'Lead', line: 'Run it: give orders instead of working miracles. People obey, grumble, remember what you did and rate you for it.' }
 ];
+
+/** The leader's title at each scale (the role switch and the feed use it). */
+export const LEAD_TITLES = { house: 'Head of the house', town: 'Mayor', company: 'CEO', city: 'Mayor', country: 'Ruler', world: 'Sovereign' };
 
 export const WEATHER = [
   { id: 'fair', name: 'Fair', effects: { fun: 1 } },
@@ -257,7 +291,9 @@ export const FACTION_ACTIONS = [
     lines: ['{faction} declares war on {rival}.', 'War: {faction} marches against {rival}.'] },
   { id: 'make_peace', name: 'sue for peace', weight: 2, when: ['stance.war = true', 'faction.force < 30'], target: 'other',
     effects: { 'stance.war': false, 'stance.treaty': 'truce', 'stance.tension': -35, 'faction.influence': -4, 'rival.influence': 4, memory: 8 },
-    lines: ['{faction} sues {rival} for peace.', '{faction} and {rival} sign a truce.'] }
+    lines: ['{faction} sues {rival} for peace.', '{faction} and {rival} sign a truce.'] },
+  // 0.4.0: departments, rivals and investors (data/simlead.js); rows with `scales` run only there.
+  ...COMPANY_FACTION_ACTIONS
 ];
 
 export const WORLD_EVENTS = [
@@ -307,7 +343,9 @@ export const WORLD_EVENTS = [
   { id: 'harvest', name: 'Good harvest', scales: ['country', 'world'], subject: 'faction', weight: 0.8, when: ['season in summer,autumn'], effects: { 'faction.food': 12, 'crowd.mood': 3 },
     lines: ['A golden harvest fills the granaries of {faction}.'] },
   { id: 'winter', name: 'Hard winter', scales: ['country', 'world'], subject: 'world', weight: 0.8, when: ['season = winter'], effects: { weather: 'snow', 'people.fun': -4, memory: 5 },
-    lines: ['A hard winter closes the roads.'] }
+    lines: ['A hard winter closes the roads.'] },
+  // 0.4.0: the company scale (data/simlead.js).
+  ...COMPANY_EVENTS
 ];
 
 // Per-tick effects of ongoing states (severity 0..100 scales them; they fade as they run out).
@@ -315,7 +353,8 @@ export const STATE_EFFECTS = {
   epidemic: { 'crowd.population': -0.3, 'crowd.mood': -2, 'people.energy': -4, kill: 0.01 },
   shortage: { 'crowd.mood': -2, 'people.hunger': 6, 'people.fun': -2, 'faction.food': -1 },
   festival: { 'crowd.mood': 2, 'people.fun': 5, 'people.social': 4, 'people.drive': 3 },
-  disaster: { 'crowd.wealth': -1, 'crowd.mood': -1, 'people.fun': -3 }
+  disaster: { 'crowd.wealth': -1, 'crowd.mood': -1, 'people.fun': -3 },
+  crunch: { 'people.energy': -3, 'people.fun': -3, 'company.morale': -0.8 }
 };
 
 // The war's reach into a member's day (the baker drills with the militia).

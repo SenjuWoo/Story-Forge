@@ -4,20 +4,22 @@
 // a character inspector and place panel, society (factions and crowds), the timeline (checkpoints
 // and rewind), the player's turn in "Live in it", god tools (world event, surprise, powers, skip
 // ahead, reset), novelise a stretch of time into the manuscript, and "step into them" (Play).
-// A world has a scale (house, town, city, country, world) picked on the start screen.
+// A world has a scale (house, town, company, city, country, world) picked on the start screen. In
+// the role "lead" (0.4.0) you govern by orders from the leader panel (ui/world-lead.js).
 // The engine (core/sim*.js) does all the thinking; this view only drives and draws it.
 
 import {
   h, clear, signal, Button, IconButton, Segmented, Select, TextInput, Toggle, Field, Meter, Tabs, Spinner,
   shortcut, confirmDialog, promptDialog, toast, icon
 } from '../kit.js';
-import { createSim, tickSim, simTime, possess, SimPaused, scaleOf } from '../../core/sim.js';
+import { createSim, tickSim, simTime, possess, SimPaused, scaleOf, leadTitle } from '../../core/sim.js';
 import { createWorld, switchWorld, listWorlds } from '../../core/sim-worlds.js';
 import { scaleChoices, setFocus } from '../../core/sim-view.js';
 import { SIM_DEFAULTS, STARTERS, SCALES } from '../../data/index.js';
 import { ScalePicker, RoleSwitch, WorldSwitcher, changeRole } from '../world-modes.js';
 import { createSocietyPanel, createTimelinePanel, createPlayerPanel } from '../world-panels.js';
 import { godMenu } from '../world-god.js';
+import { createLeadPanel } from '../world-lead.js';
 import { illustratedStarter } from '../starter-art.js';
 import { LivingFrame } from '../media.js';
 import { formatRoute } from '../router.js';
@@ -195,7 +197,8 @@ export async function mount(el, app, params = {}) {
     const begin = async () => {
       const q = getProject();
       // createWorld parks any world that is still active and names the new one.
-      createWorld(q, { seed, mode: mode.peek(), scale: scale.peek(), tickMinutes: Math.floor(minutes) || tickDefault(scale.peek()) });
+      // A starter may also suggest your part (the company starts you as its CEO).
+      createWorld(q, { seed, mode: mode.peek(), scale: scale.peek(), tickMinutes: Math.floor(minutes) || tickDefault(scale.peek()), ...(starter && starter.role ? { role: starter.role } : {}) });
       q.sim.settings.callCap = Math.max(1, Math.floor(cap) || SIM_DEFAULTS.callCap);
       await app.saveProject();
       render();
@@ -281,6 +284,8 @@ export async function mount(el, app, params = {}) {
     const society = createSocietyPanel(app, { getProject });
     const timeline = createTimelinePanel(v);
     const player = createPlayerPanel(v);
+    const lead = createLeadPanel(v);
+    const title = leadTitle(sim().scale);
     const roleSwitch = RoleSwitch(v);
     const worlds = WorldSwitcher(v);
     // Factions and crowds have a tab at city scale and up, or wherever factions already act.
@@ -365,11 +370,12 @@ export async function mount(el, app, params = {}) {
     // God tools change the world: only in "Play god". Novelise reads it, so it stays in every role.
     const godOnly = () => role.get() !== 'god';
     god = h('div.world-god', { role: 'toolbar', 'aria-label': 'God tools', dataset: { role: () => role.get() } },
-      h('span.world-god-label', null, () => (role.get() === 'god' ? 'God tools' : role.get() === 'live' ? 'Living it' : 'Watching')),
+      h('span.world-god-label', null, () => (role.get() === 'god' ? 'God tools' : role.get() === 'live' ? 'Living it' : role.get() === 'lead' ? title : 'Watching')),
       godBtn('zap', 'World event', 'world-god-event', () => openWorldEvent(v), { hidden: godOnly }),
       godBtn('sparkles', 'Surprise', 'world-god-surprise', () => surprise(v), { title: 'The model invents something that happens now (one call)', hidden: godOnly }),
       godBtn('wand', 'Powers', 'world-god-more', (e) => godMenu(v, e.currentTarget), { title: 'Weather, blessings, plague, war, love, death, newcomers, forks', hidden: godOnly }),
-      godBtn('skip', 'Skip ahead', 'world-god-skip', (e) => skipMenu(v, e.currentTarget), { disabled: () => !!runner.skipping.get(), hidden: godOnly }),
+      // The leader may let time pass too (orders take days to land); the other powers stay divine.
+      godBtn('skip', 'Skip ahead', 'world-god-skip', (e) => skipMenu(v, e.currentTarget), { disabled: () => !!runner.skipping.get(), hidden: () => godOnly() && role.get() !== 'lead' }),
       godBtn('feather', 'Novelise', 'world-god-novel', () => openNovelise(v)),
       godBtn('trash', 'Reset', 'world-god-reset', reset, { hidden: godOnly }));
     const skipBar = () => {
@@ -383,7 +389,7 @@ export async function mount(el, app, params = {}) {
     const tabList = [
       { id: 'feed', label: 'Feed', icon: 'list' }, { id: 'agent', label: showSociety ? 'Person' : 'Character', icon: 'user' }, { id: 'place', label: 'Place', icon: 'map' },
       ...(showSociety ? [{ id: 'society', label: 'Society', icon: 'swords' }] : []),
-      { id: 'time', label: 'Time', icon: 'clock' }, { id: 'you', label: 'You', icon: 'eye' }
+      { id: 'time', label: 'Time', icon: 'clock' }, { id: 'you', label: 'You', icon: 'eye' }, { id: 'lead', label: title, icon: 'star' }
     ];
     if (!tabList.some((t) => t.id === tab.peek())) tab.set('feed');
     const tabs = Tabs({ tabs: tabList, active: tab, prefix: 'world', size: 'sm', ariaLabel: 'World panels', class: 'world-tabs' });
@@ -393,19 +399,22 @@ export async function mount(el, app, params = {}) {
       h('div.world-side-head', null, tabs,
         IconButton({ icon: 'chevron-up', title: 'Expand or collapse the panel', size: 'sm', class: 'world-sheet-toggle', tipPos: 'left', onClick: () => sheetOpen.set(!sheetOpen.peek()) })),
       panel('feed', feed.el), panel('agent', inspector.el), panel('place', place.el),
-      showSociety ? panel('society', society.el) : null, panel('time', timeline.el), panel('you', player.el));
+      showSociety ? panel('society', society.el) : null, panel('time', timeline.el), panel('you', player.el), panel('lead', lead.el));
     // The 0.3.0 panels redraw from the engine when they are on screen (and once when opened).
     const panels = () => {
       const t = tab.peek();
       if (t === 'society' && showSociety) society.refresh();
       else if (t === 'time') timeline.refresh();
       else if (t === 'you') player.refresh();
+      else if (t === 'lead') lead.refresh();
     };
     const offTab = tab.subscribe(panels);
-    // Switching into "Live in it" opens your panel; leaving it goes back to the feed.
+    // Switching into "Live in it" (or taking charge) opens your panel; leaving it goes back to the feed.
     roleWatchers.push(role.subscribe(() => {
       if (role.peek() === 'live' && tab.peek() !== 'you') tab.set('you');
+      else if (role.peek() === 'lead' && tab.peek() !== 'lead') tab.set('lead');
       else if (role.peek() !== 'live' && tab.peek() === 'you') tab.set('feed');
+      else if (role.peek() !== 'lead' && tab.peek() === 'lead') tab.set('feed');
       panels();
     }));
 
@@ -420,6 +429,7 @@ export async function mount(el, app, params = {}) {
       openSheet: () => { if (globalThis.matchMedia && globalThis.matchMedia('(max-width: 720px)').matches) sheetOpen.set(true); }
     };
     if (role.peek() === 'live') tab.set('you');
+    else if (role.peek() === 'lead') tab.set('lead');
     panels();
     return () => {
       clearInterval(cd); offSync(); offTab(); for (const off of roleWatchers) off();
@@ -463,10 +473,11 @@ export async function mount(el, app, params = {}) {
     if (shot === 'start') return;
     if (!p.sim) {
       const st = STARTERS.find((s) => s.id === p.starterId);
-      p.sim = createSim(p, { seed: 1, mode: 'rules', scale: st && st.scale });
+      p.sim = createSim(p, { seed: 1, mode: 'rules', scale: st && st.scale, role: st && st.role });
       const target = shot === 'night' ? 23 * 60 : null;
       // map/place/inspector: late afternoon of day 1; busy: day 2 evening; night: 23:00.
-      const n = target ? Math.ceil((target - p.sim.clock.minute) / p.sim.tickMinutes) : shot === 'busy' ? 70 : 19;
+      // lead: the company at work, a few hours into day 1.
+      const n = target ? Math.ceil((target - p.sim.clock.minute) / p.sim.tickMinutes) : shot === 'busy' ? 70 : shot === 'lead' ? 3 : 19;
       for (let i = 0; i < n; i++) await tickSim(null, p);
       p.sim.stats.rulesTicks = n;
       render();
@@ -476,6 +487,7 @@ export async function mount(el, app, params = {}) {
     if (shot === 'inspector' && firstChar) inspect(firstChar.id);
     if (shot === 'place' && busiest) showPlace(busiest.l.id);
     if (shot === 'god') openWorldEvent(v, { locationId: busiest ? busiest.l.id : null });
+    if (shot === 'lead') tab.set('lead');
     if (shot === 'cap') {
       p.sim.settings.mode = 'llm';
       p.sim.settings.callCap = p.sim.stats.llmCalls;

@@ -450,6 +450,18 @@ Self-test steps (`selftest/world.js`) cover the role switch (Watch hides the god
 ticks once, Play god brings them back), save and rewind on the timeline, the scale picker on the
 country starter, and zooming into a place and back out by the breadcrumb.
 
+Leader (0.4.0, `world-lead.js`): the role switch adds the leader, named for the scale (CEO, Mayor,
+Ruler, Sovereign, Head of the house), and a side tab labelled with the title. It holds the approval
+meter with its trend arrow, who backs you and who is against you, at the company scale the
+dashboard (`.world-lead-tile[data-metric]`: cash, revenue, burn, morale, reputation, product,
+valuation, each with a trend arrow, green when the move is good), runway and any standing offer,
+the goal and last order, the directive grid (`.world-lead-dir[data-directive]`, name and hint; a
+small form `.world-lead-dialog` when an order needs a target, an option or words) and a free-order
+box (`.world-lead-input`, `.world-lead-send`). Taking charge opens the tab; outside the role it
+offers a button to take charge. Skip ahead stays available to the leader. Self-test steps
+(`selftest/lead.js`) open the company starter in rules mode, switch from Watch to CEO, give a
+bonus, a budget order and free words, and check the dashboard and the approval move.
+
 ## 11. Play view (`app/js/ui/views/play.js`)
 
 Chat, group chat and adventure (SPEC 7.6, 6.20; the user guide is `docs/CHAT.md`). The view only

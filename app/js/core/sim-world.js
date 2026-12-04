@@ -156,6 +156,11 @@ export function buildWorld(project, simArg) {
     const keep = new Set(sim.castIds);
     chars = chars.filter((c) => keep.has(c.id) || (c.fields && c.fields.ext && c.fields.ext.worldId === sim.id));
   }
+  // 0.4.0: people a leader fired, exiled or threw out (`sim.goneIds`) have left this world.
+  if (sim && Array.isArray(sim.goneIds) && sim.goneIds.length) {
+    const gone = new Set(sim.goneIds);
+    chars = chars.filter((c) => !gone.has(c.id));
+  }
   if (sim && Array.isArray(sim.placeIds)) {
     const all = new Map(locs.map((l) => [l.id, l]));
     const fullTree = buildTree(locs, all);

@@ -11,8 +11,8 @@ import { setRole } from '../core/sim-player.js';
 import { listWorlds, switchWorld, renameWorld, forkWorld, deleteWorld } from '../core/sim-worlds.js';
 import { SCALES } from '../data/index.js';
 
-const SCALE_ICON = { house: 'home', town: 'map', city: 'grid', country: 'layers', world: 'globe' };
-const ROLE_ICON = { watch: 'eye', live: 'user', god: 'zap' };
+const SCALE_ICON = { house: 'home', town: 'map', company: 'folder', city: 'grid', country: 'layers', world: 'globe' };
+const ROLE_ICON = { watch: 'eye', live: 'user', god: 'zap', lead: 'star' };
 const scaleName = (id) => (SCALES.find((s) => s.id === id) || { name: id }).name;
 
 /**
@@ -88,7 +88,8 @@ export function RoleSwitch(v) {
   };
   el = Segmented({
     value, size: 'sm', ariaLabel: 'Your part in the world', class: 'world-role', onChange,
-    options: roleChoices().map((r) => ({ value: r.id, label: r.name, icon: ROLE_ICON[r.id], title: r.line }))
+    // The leader is named for the scale (CEO, Mayor, Ruler); the view re-renders on a world switch.
+    options: roleChoices(v.getProject().sim).map((r) => ({ value: r.id, label: r.name, icon: ROLE_ICON[r.id], title: r.line }))
   });
   el.sync = () => {
     const now = (v.getProject().sim || {}).role || 'god';
