@@ -13,13 +13,11 @@
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: tag and release `v0.2.0` at `3293fe0` (CI, CodeQL and release-verify green; 0 open alerts;
+- **Last known good**: tag and release `v0.3.0` at `ec41b81` (CI, CodeQL and release-verify green; 0 open alerts;
   release assets match `SHA256SUMS`).
 
 ## NEXT ACTION
-- 0.3.0: PLAN.md row T36 (independent verification, commit, CI and alerts on the commit,
-  reproducible release, tag `v0.3.0`).
-- After that, in order of value: run what 0.3.0 only tested against stand-in servers (list in
+- In order of value: run what 0.3.0 only tested against stand-in servers (list in
   `docs/EVIDENCE.md`, "Not run for real"): a voice server, a video model, the face pass, recall by
   embeddings, a local text server on first run.
 
