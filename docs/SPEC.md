@@ -1482,7 +1482,8 @@ softened and nothing is downloaded. Reference: `docs/AUDIO.md`.
 - **Settings** (`settings.sound`, `core/sound-settings.js`, defaults in `data/sound.js`): `music`
   (off), `musicSeconds` 30 (15-120), `musicLoop` (off), `musicVariant` auto, `musicVolume`,
   `comfyUrl`; `sfx` (off), `sfxSeconds` 3 (1-10), `sfxTakes` 1 (1-4), `sfxPerReply` 2 (1-4),
-  `sfxRoute` auto | assetforge | comfyui, `sfxVolume`; `animate` (off). Settings > Interface > Sound.
+  `sfxRoute` auto | assetforge | comfyui, `sfxVolume`; `animate` living | video | off (living;
+  `true` from an earlier build reads as video). Settings > Interface > Sound.
 - **Music** (`core/audio-gen.js`): `buildAceGraph(variant, p)` builds the ACE-Step 1.5 graph in API
   format, node for node and value for value the graph comfy-forge `TOOLS/music.py build` writes
   (tested against its output for aio, turbo and xl-sft); instrumental unless lyrics are given.
@@ -1506,8 +1507,8 @@ softened and nothing is downloaded. Reference: `docs/AUDIO.md`.
   removes the job. `generateImage` / `generateVideo` accept `gpuPriority`; animated scenes use -1.
 - **Play** (`ui/play-sound.js`, `ui/scene-motion.js`): a theme per scene, cross-faded; the cues of
   each new reply (cached ones play as the message shows, a new one when ready if its message is
-  still the latest); "Sound for this" on replies while effects are on; with Animate scenes and
-  `videoSupport` ok, every fresh "Illustrate this moment" picture gets a clip linked as
+  still the latest); "Sound for this" on replies while effects are on; with Animate scenes set to
+  video and `videoSupport` ok, every fresh "Illustrate this moment" picture gets a clip linked as
   `assetLinks[still].video` that loops muted over the still (hidden under reduce motion).
 - **Launcher** (`server/storyforge.py`): `GET /api/sound`, `POST /api/sound/sfx`,
   `POST /api/sound/cancel`; AssetForge found by probe (`ASSETFORGE`, else PATH), run as an
@@ -1544,3 +1545,24 @@ softened and nothing is downloaded. Reference: `docs/AUDIO.md`.
   the vision tasks follow the Vision preset; manga.page carries the colour manga director;
   image.prompt gets `tagBank` (`TAG_BANK` in `data/visuals.js`) when the rating is explicit or
   unbound.
+
+### 6.27 Amendments in 0.4.0: living scenes (binding)
+
+Animated scenes need no video model: the living picture does what a living wallpaper does with a
+still. Reference: `docs/LIVING.md` ("Regions", "Scene beats").
+
+- **Regions** (`ui/living-depth.js`, `estimateRegions`, `findLights`): sky, water and up to 6 lights
+  per picture, heuristic, in the maps texture's alpha as one flow code (0.5 none, below sky, above
+  water). The shader drifts the sky, ripples and glints the water and pulses a glow at each light,
+  scaled by the preset's motion (0 for Still).
+- **Beats** (`core/scene-beats.js`, tables `BEAT_CUES`, `BEAT_TURNS`, `BEAT_STATES` in
+  `data/visuals.js`): `sceneBeats(text, { narrator })` returns one-shots (lightning, flash, shake,
+  flicker; at most 4, in reading order) and a state change (weather, lights, time) read from
+  narration and sound cues only. `mergeBeatState`, `beatPreset`, `beatDark` turn the state into a
+  preset and a darkness.
+- **Play** (`ui/play-beats.js`): on `play:reply` the banner and the Stage background play the
+  beats; the state is kept as `session.beats = { place, state }` and opens again for the same place.
+- **Living picture**: `shot(kind, strength)` (skipped under reduce motion, hidden or off-screen),
+  `setDark(amount)`; `LivingFrame.beat({ shots, state })`, `set({ ..., beat })`.
+- **Setting**: `sound.animate` living (default) | video | off. Living makes no GPU job; video also
+  queues the picture-to-video clip of 6.25.

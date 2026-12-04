@@ -115,6 +115,56 @@ export const LIVING_HINTS = [
   { preset: 'portrait', words: ['portrait', 'upper body', 'close-up', 'face'] }
 ];
 
+// Scene beats (core/scene-beats.js, docs/LIVING.md "Scene beats"): what a reply does to the living
+// scene picture, the way a living wallpaper reacts, with no video model and no GPU job.
+//   BEAT_CUES   sound cues (core/sound-cues.js) that fire one-shots; a cue matches when one of its
+//               words starts with one of `words`. Loud (capitals) at full strength, soft at `soft`.
+//   BEAT_TURNS  phrases in narration (regex source, case-insensitive). `shots` fire, `set` changes the
+//               scene from then on (weather, lights, time), until a new scene picture replaces it.
+//   BEAT_STATES what a state looks like: preset overrides (particles, grade, flicker) and how far
+//               the lights are down (dark 0..1).
+export const BEAT_CUES = [
+  { shots: ['lightning', 'shake'], words: ['thunder', 'krakoom', 'kra-koom', 'kraka'], soft: 0.5 },
+  { shots: ['flash', 'shake'], words: ['boom', 'kaboom', 'blam', 'bang', 'blast', 'fwoosh', 'whoomph', 'kablam'], soft: 0.4 },
+  { shots: ['shake'], words: ['slam', 'crash', 'thud', 'bam', 'wham', 'smash', 'crunch', 'thwack', 'rumble', 'clang', 'whump', 'thump', 'crack', 'shatter', 'kssh', 'krssh'], soft: 0.35 }
+];
+export const BEAT_TURNS = [
+  { shots: ['lightning'], re: String.raw`\blightning\s+(?:flash|strike|split|fork|crack|tear|illuminat|light|rip|bolt)|\b(?:flash|bolt|fork) of lightning` },
+  { shots: ['flash', 'shake'], re: String.raw`\b(?:explodes?|exploded|exploding|explosion|detonat\w*|blows? up|blew up|goes up in a fireball)\b` },
+  { shots: ['flash'], re: String.raw`\b(?:gunshot|muzzle flash|fires? (?:a shot|the gun|his gun|her gun|their gun|at)|pulls? the trigger)\b` },
+  { shots: ['shake'], re: String.raw`\b(?:the (?:ground|floor|earth|building|walls?) (?:shakes|shook|trembles|trembled|lurches|lurched|heaves)|earthquake|tremors?)\b` },
+  { shots: ['flicker'], re: String.raw`\bthe (?:lights?|lamps?|bulbs?|candles?|torch(?:es)?|screens?) (?:flicker|stutter|sputter|waver|buzz)` },
+  { set: { lights: 'out' }, re: String.raw`\b(?:lights?|lamps?|power|electricity) (?:go(?:es)? out|went out|die[sd]?|cut(?:s)? out|fails?|failed|goes dead|went dead|shuts? off)|\bplunged into (?:darkness|black)|\b(?:blows?|blew|snuffs?|snuffed|pinch(?:es|ed)?) out (?:the )?(?:candles?|lamps?|lanterns?|torch)|\b(?:candles?|lanterns?|torch(?:es)?|fire) (?:gutters?|guttered|goes out|went out|dies|died)|\bkills? the lights?|\bdarkness swallows` },
+  { set: { lights: 'dim' }, re: String.raw`\b(?:dims? the lights?|lights? (?:dim|dimmed|lowers?|lowered)|lowers? the lamps?)` },
+  { set: { lights: 'on' }, re: String.raw`\b(?:lights?|power) (?:come|comes|came|flicker(?:s|ed)?|snap(?:s|ped)?|blink(?:s|ed)?) (?:back )?on|\b(?:lights?|strikes?|struck) (?:a |the )?(?:candles?|lamps?|lanterns?|torch|match)|\bflicks? (?:on )?the lights?(?: on)?|\bturns? (?:on )?the lights?(?: on)?` },
+  { set: { weather: 'storm' }, re: String.raw`\b(?:the |a )?storm (?:breaks|broke|hits|hit|rolls in|rolled in|arrives|arrived)|\bthunderstorm\b` },
+  { set: { weather: 'rain' }, re: String.raw`\b(?:rain|downpour|drizzle)\s+(?:begins|began|starts|started|comes|came|falls|fell|pours|poured|hammers|hammered|lashes|lashed|patters|pattered|picks up|drums|drummed)|\b(?:starts?|started|begins?|began) to rain|\b(?:starts?|started|begins?|began) raining|\bthe heavens open` },
+  { set: { weather: 'snow' }, re: String.raw`\bsnow\s+(?:begins|began|starts|started|falls|fell|drifts|drifted|swirls|swirled)|\b(?:starts?|started|begins?|began) to snow|\bblizzard\b` },
+  { set: { weather: 'fog' }, re: String.raw`\b(?:fog|mist)\s+(?:rolls|rolled|creeps|crept|rises|rose|settles|settled|thickens|thickened|curls|curled)` },
+  { set: { weather: 'fire' }, re: String.raw`\b(?:bursts?|burst|goes up|went up) (?:into|in) flames?|\bcatch(?:es)? fire|caught fire|\bfire (?:spreads|spread|roars|roared|erupts|erupted|breaks out|broke out)|\bblaze (?:spreads|spread|roars|erupts)` },
+  { set: { weather: 'smoke' }, re: String.raw`\bsmoke (?:fills|filled|pours|poured|billows|billowed|chokes|choked)|\bash (?:falls|fell|drifts|drifted)` },
+  { set: { weather: 'clear' }, re: String.raw`\b(?:rain|storm|snow|downpour|drizzle) (?:stops|stopped|ends|ended|eases|eased|lets up|let up|passes|passed|dies down|died down)|\b(?:fog|mist|smoke) (?:lifts|lifted|clears|cleared|thins|thinned)|\bfire (?:dies|died|is out|was out)|\bclouds part` },
+  { set: { time: 'dawn' }, re: String.raw`\b(?:dawn (?:breaks|broke|comes|came)|the sun (?:rises|rose|comes up|came up)|sunrise|first light)\b` },
+  { set: { time: 'dusk' }, re: String.raw`\b(?:the sun (?:sets|set|goes down|went down|sinks|sank)|sunset|dusk (?:falls|fell|settles|settled)|twilight (?:falls|fell))\b` },
+  { set: { time: 'night' }, re: String.raw`\b(?:night (?:falls|fell|comes|came)|darkness (?:falls|fell)|nightfall)\b` }
+];
+export const BEAT_STATES = {
+  weather: {
+    clear: {},
+    rain: { particles: 'rain', grade: 'cold' },
+    storm: { particles: 'rain', grade: 'cold', flicker: 0.35 },
+    snow: { particles: 'snow', grade: 'cold' },
+    fog: { particles: 'fog' },
+    fire: { particles: 'embers', grade: 'warm', flicker: 0.6 },
+    smoke: { particles: 'ash', grade: 'noir' }
+  },
+  time: { dawn: { grade: 'warm' }, dusk: { grade: 'dusk' }, night: { grade: 'cold', dark: 0.25 } },
+  lights: { on: { dark: 0 }, dim: { dark: 0.45 }, out: { dark: 0.8 } }
+};
+// Shots from one reply: at most this many, this far apart (ms).
+export const BEAT_MAX_SHOTS = 4;
+export const BEAT_GAP_MS = 650;
+
 // Image profiles: how a model family wants to be prompted and sampled. A profile sets the prompt
 // dialect ('natural' sentences or comma-separated 'tags'), default sampling numbers, a quality
 // prefix put in front of every prompt and a negative added to every request. Settings > Models >

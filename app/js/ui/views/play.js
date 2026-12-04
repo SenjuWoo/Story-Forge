@@ -29,6 +29,7 @@ import { quickReplyRow, quickReplyEditor, slashAutocomplete } from '../play-comp
 import { micButton } from '../voice.js';
 import { createPlaySound } from '../play-sound.js';
 import { sceneMotion } from '../scene-motion.js';
+import { playBeats, sessionBeat } from '../play-beats.js';
 import { quietAll, readAloud, setSpeakingFor } from '../play-portrait.js';
 import {
   INPUT_MODES, nextMode, placeholderFor, modeForSuggestion, playerTurns, sceneBannerAsset, ambienceFor
@@ -562,6 +563,7 @@ export async function mount(el, app, params = {}) {
   disposers.push(() => banner.destroy());
   const bannerWrap = h('div.play-banner', { hidden: true }, banner.el);
   let bannerId = null;
+  let bannerKey = '';
   let bannerMotion = () => {};
   disposers.push(effect(() => {
     listRev.get();
@@ -569,15 +571,24 @@ export async function mount(el, app, params = {}) {
     const s = session();
     const id = s ? sceneBannerAsset(project, s) : null;
     bannerWrap.hidden = !id || layout() === 'stage';
+    const key = `${id}|${s ? s.id : ''}|${s && s.locationId ? s.locationId : ''}`;
+    if (key !== bannerKey) {
+      bannerKey = key;
+      const loc = s && s.locationId ? getEntry(project, s.locationId) : null;
+      banner.set({ assetId: id, hint: loc ? `${loc.name} ${loc.summary || ''}` : '', beat: sessionBeat(app, s) });
+    }
     if (id !== bannerId) {
       bannerId = id;
-      const loc = s && s.locationId ? getEntry(project, s.locationId) : null;
-      banner.set({ assetId: id, hint: loc ? `${loc.name} ${loc.summary || ''}` : '' });
-      bannerMotion(); // "Animate scenes": the scene's clip loops over the banner too
+      bannerMotion(); // "Animate scenes" set to clips: the scene's clip loops over the banner too
       bannerMotion = sceneMotion(app, project, id, bannerWrap);
     }
   }));
   disposers.push(() => bannerMotion());
+  // Scene beats: the scene picture reacts to each reply (lightning, impacts, lights out, rain starting).
+  disposers.push(app.on('play:reply', ({ sessionId, messages } = {}) => {
+    const s = session();
+    if (s && s.id === sessionId && playBeats(app, s, messages, [banner, stage]).changed) app.saveProject();
+  }));
 
   const outfitsButton = (s) => (s.castIds.length ? IconButton({
     icon: 'layers', title: 'What they wear in this scene (pictures paint them in it)', size: 'sm', class: 'play-cast-outfits',

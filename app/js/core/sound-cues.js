@@ -42,6 +42,30 @@ function quoteRuns(text) {
   return runs;
 }
 
+/**
+ * The narration of a reply as runs of text with their offsets: *...* in the chat format, everything
+ * outside quoted speech in a narrator's prose (the same split extractCues uses).
+ * @param {string} text
+ * @param {{ narrator?: boolean }} [opts]
+ * @returns {Array<{ text: string, at: number }>}
+ */
+export function narrationRuns(text, { narrator = false } = {}) {
+  const s = String(text || '');
+  const hasStars = /(?<!\*)\*(?!\*)[^*\n]+?(?<!\*)\*(?!\*)/.test(s);
+  // No asterisks: a narrator's prose, or a reply with quoted speech, is narration outside the
+  // quotes; bare text with neither is a character talking.
+  const runs = hasStars ? asteriskRuns(s) : narrator || /["“«]/.test(s) ? quoteRuns(s) : [];
+  const out = [];
+  let at = 0;
+  for (const r of runs) {
+    const i = s.indexOf(r.text, at);
+    if (i >= 0) at = i;
+    if (r.narration) out.push({ text: r.text, at });
+    at += r.text.length;
+  }
+  return out;
+}
+
 const isCaps = (s) => /[A-Z]/.test(s) && !/[a-z]/.test(s);
 const letters = (s) => (s.match(/\p{L}/gu) || []).length;
 

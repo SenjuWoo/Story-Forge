@@ -1,7 +1,7 @@
 // settings.sound, normalised (docs/AUDIO.md "Settings"). Separate from audio-gen.js so schema.js
 // can use it without pulling in the network code. DOM-free.
 
-import { SOUND_DEFAULTS, SOUND_LIMITS, ACE_VARIANTS } from '../data/sound.js';
+import { SOUND_DEFAULTS, SOUND_LIMITS, ACE_VARIANTS, ANIMATE_MODES } from '../data/sound.js';
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const numIn = (v, [lo, hi], d) => {
@@ -36,7 +36,8 @@ export function normSound(s) {
     sfxPerReply: numIn(o.sfxPerReply, SOUND_LIMITS.sfxPerReply, d.sfxPerReply),
     sfxRoute: ['auto', 'assetforge', 'comfyui'].includes(o.sfxRoute) ? o.sfxRoute : d.sfxRoute,
     sfxVolume: unit(o.sfxVolume, d.sfxVolume),
-    animate: o.animate === true
+    // true from a 0.4.0 build before living scenes meant clips
+    animate: o.animate === true ? 'video' : ANIMATE_MODES.includes(o.animate) ? o.animate : d.animate
   };
 }
 

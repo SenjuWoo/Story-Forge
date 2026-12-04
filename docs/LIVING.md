@@ -3,7 +3,10 @@
 A still picture (a generated scene, a portrait, a manga panel, a background) is made to feel alive.
 It gets depth that shifts with the pointer and drifts when idle, breathing, sway in hair, cloth and
 foliage, a slow push-in, flickering light, a colour grade with a vignette and grain, a particle layer
-in front, and matching synthesised ambient sound. No model, no download, no asset files.
+in front, and matching synthesised ambient sound. Like a living wallpaper it also finds the sky, the
+water and the lamps in the picture (clouds drift, water ripples and glints, lamps glow), and in Play
+it reacts to the story: lightning, impacts, the lights going out, rain starting (scene beats). No
+model, no download, no asset files, no GPU job.
 
 | File | Role |
 |---|---|
@@ -19,11 +22,14 @@ in front, and matching synthesised ambient sound. No model, no download, no asse
 | `app/js/ui/living-marks.js` | "Mark the face" dialog (`markFace`) |
 | `app/js/ui/living-panel.js` | The gallery viewer's "Bring this picture to life" panel (`lifePanel`) |
 | `app/js/core/images-depth.js` | Sharper depth: a depth map from a ComfyUI depth node |
+| `app/js/core/scene-beats.js` | Scene beats: one-shots and scene state read from a reply (DOM-free) |
+| `app/js/ui/play-beats.js` | Play: plays a reply's beats on the scene picture, keeps the state per place |
+| `tests/scene-beats.test.js` | `node --test` suite for beats and regions |
 | `tests/living-face.test.js`, `tests/images-depth.test.js` | `node --test` suites for those |
 
 Presets and ambiences are data in `app/js/data/visuals.js` (`LIVING_PRESETS`, `AMBIENCE`,
-`LIVING_HINTS`, and for faces `FACE_MOTION`, `STARTER_FACE_MARKS`, `DEPTH_NODES`). The code imports
-them; it never copies them.
+`LIVING_HINTS`, `BEAT_CUES`, `BEAT_TURNS`, `BEAT_STATES`, and for faces `FACE_MOTION`,
+`STARTER_FACE_MARKS`, `DEPTH_NODES`). The code imports them; it never copies them.
 
 ## API
 
@@ -160,6 +166,29 @@ edges soft so the parallax never tears. The result is normalised on the 2nd/98th
 - **Breathe** is a gaussian around the focus point (sigma 0.24 x 0.30), weighted toward near depth
   and blurred heavily. It has no visible boundary.
 
+### Regions (`estimateRegions`, `findLights`)
+
+The tricks a living wallpaper uses on a still, found by heuristics on the 256 px analysis copy. A
+picture with none of them gets none: no motion is the safe miss.
+
+- **Sky** is walked down each column from the top while the pixel is smooth (fine detail under half
+  the 90th percentile), far (depth < 0.42), not near-black (luma > 0.09, so a dark ceiling is not sky) and cool or very
+  bright. A gap brighter than the sky (the
+  moon, stars) is forgiven for up to h / 12 px; anything darker (a beam, a roof edge) for 2 px. When fewer than 30 % of the top row start as sky the picture
+  is indoors or a close-up and gets none; so does sky under 12 % of the picture (streaks along a
+  ceiling).
+- **Water** is cool, lower than 40 % of the height, and kept only on rows where it covers at least
+  45 % of the width; it needs 8 % of the rows, and either an open sky (5 %) or a wide sheet (25 %).
+  A blue dress or a cool floor does not ripple.
+- **Lights** are local maxima brighter than 0.72 and at least 0.16 above their surroundings, with a
+  bright extent under 45 % of a window of long edge / 12; at most 6, never closer than 8 % of the
+  long edge, each with its radius and own colour. Lamps are cut out of the sky again, so the moon
+  does not drift with the clouds.
+- Sky and water lose their hair-style sway. Both go into the maps texture's alpha as one flow code:
+  0.5 none, below sky (0 full), above water (1 full).
+
+`setDebugView(4)` shows sky in blue and water in green.
+
 ### Shader layers (per pixel, in order)
 
 1. **Fit.** Screen UV maps to image UV by `fitScale` (cover crops, contain letterboxes). The letterbox
@@ -187,13 +216,21 @@ edges soft so the parallax never tears. The result is normalised on the 2nd/98th
 5. **Breathing.** `uv -= (uv - focus) x (0.16, 1) x breatheMask x breathe x 0.012 x breath(t)`. The
    breath waveform has a 4.6 s period with a quicker inhale (42 %) than exhale, eased at both turns.
    That is at most a 1.2 % vertical swell at breathe = 1.
-6. **Flicker.** Two C1-continuous value-noise signals (left and right, so the light seems to move)
+6. **Sky and water.** The sky drifts in slow sines (periods of about 57 to 140 s, at most 1.5 % of
+   the width) so clouds slide and churn while the horizon stays put. Water gets ripple bands that
+   travel toward the viewer (about 0.2 % of the width) and glints where the picture is already
+   bright. Both scale with the preset's motion and are 0 for "Still".
+7. **Lamps.** A soft gaussian glow in each light's colour, pulsing between about 0.6 and 1.05 at its own pace;
+   off while the lights are down.
+8. **Flicker.** Two C1-continuous value-noise signals (left and right, so the light seems to move)
    modulate luminance. The effect is stronger in bright, warm areas and floored at 80 %. It never
    strobes. The neon grade adds slow smooth dips.
-7. **Grade.** `GRADES[id]` is data: saturation, an S-curve contrast, additive split-tone shadow and
+9. **Grade.** `GRADES[id]` is data: saturation, an S-curve contrast, additive split-tone shadow and
    highlight tints (both zero at black, so OLED black stays black) and per-channel gain.
-8. **Vignette.** A soft radial falloff; strength comes from the grade (0.24 to 0.48).
-9. **Grain.** Animated interleaved-gradient noise at ±1.5 %, faded to zero near black.
+10. **Lights down and flashes.** `uDark` scales the picture to 30 % at full dark and lets the
+   highlights fall first; `uFlash` adds a flash, 1.45 on full sky against 0.55 elsewhere (lightning).
+11. **Vignette.** A soft radial falloff; strength comes from the grade (0.24 to 0.48).
+12. **Grain.** Animated interleaved-gradient noise at ±1.5 %, faded to zero near black.
 
 Numbers and grade vectors ease toward a new preset with a time constant of about 0.33 s. A new
 source fades out over 0.25 s and in over 0.6 s.
@@ -242,6 +279,34 @@ a radial-gradient `::after`. Particles still run.
   the canvases and removes the element.
 - `livingStats()` counts live instances, listeners, observers, pending frames and GL contexts. Every
   counter returns to 0 when every instance is destroyed.
+
+## Scene beats (`core/scene-beats.js`, `ui/play-beats.js`)
+
+In Play the scene picture (the banner and the Stage background) reacts to each reply the way a
+living wallpaper reacts to the clock or the music. Nothing is generated: the beats are read from
+the reply's narration (`*...*` in the chat format, prose outside quotes for a narrator) and its
+sound cues (`core/sound-cues.js`), so speech never fires one.
+
+| Beat | Read from | On the picture |
+|---|---|---|
+| lightning | "lightning splits / strikes / forks", a —KRAKOOM— or THUNDER cue | a double flash, strongest on the sky, and a rumble |
+| flash | "explodes", "gunshot", a —BOOM— or BANG cue | a warm flash and a shake |
+| shake | —SLAM—, CRASH, THUD and other impacts; "the ground shakes" | the frame jolts (0.55 s, soft cues at a third) |
+| flicker | "the lights flicker / stutter" | the light stutters for 1.4 s |
+| lights | "the lights go out", "blows out the candle", "dims the lights", "lights come back on" | the picture darkens (out: to about 44 %, dim: about 69 %, highlights first) and lamps stop glowing, or comes back |
+| weather | rain, storm, snow, fog, fire, smoke starting or stopping | particles and grade change (rain: rain and a cold grade) |
+| time | "dawn breaks", "the sun sets", "night falls" | grade (warm, dusk, cold and a little darker) |
+
+- One-shots play in reading order, at most 4 per reply, 0.65 s apart; a phrase and its cue within
+  120 characters are one strike. The tables are data (`BEAT_CUES`, `BEAT_TURNS`, `BEAT_STATES`).
+- Weather, lights and time hold until the story changes them. They are kept on the session per
+  place (`session.beats = { place, state }`), so a new picture of the same place opens in the same
+  state, and a new place starts fresh.
+- `createLivingImage` gains `shot(kind, strength)` and `setDark(amount)`; `LivingFrame` gains
+  `beat({ shots, state })` and `set({ ..., beat })`. Reduce motion and hidden or off-screen
+  pictures skip the one-shots; the lights and grade still change, at once.
+- Settings > Interface > Sound > **Animate scenes**: Living (default), Living + clips (also a
+  picture-to-video clip, `docs/AUDIO.md`), Off.
 
 ## Talking portraits (`talking.js`, 0.3.0)
 

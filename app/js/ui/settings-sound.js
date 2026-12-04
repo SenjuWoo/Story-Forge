@@ -98,7 +98,18 @@ export function soundSection(app) {
     })),
     volume('sfxVolume', 'Effects volume'),
     h('h3.set-h3', null, 'Animated scenes'),
-    toggle('animate', 'Animate scenes', 'A fresh scene picture in Play becomes a short looping clip in place of the still. Needs SwarmUI with an image-to-video model or a ComfyUI video workflow; a clip takes a while (a minute or more is likely, not measured) and waits behind every other job. Reduce motion turns the clips off.'),
+    (() => {
+      const f = Field({
+        label: 'Animate scenes',
+        hint: 'Living: the scene picture reacts to the story the way a living wallpaper does: lightning flashes the sky, a —SLAM— shakes the frame, rain starts falling, the lights go out, water ripples, lamps glow. No GPU job, nothing to install (needs Living images on). Living + clips: also a short picture-to-video clip in place of a fresh still; needs SwarmUI with an image-to-video model or a ComfyUI video workflow, takes a minute or more and waits behind every other job. Reduce motion stills the flashes, shakes and clips.'
+      }, Segmented({
+        value: so.animate, ariaLabel: 'Animate scenes',
+        options: [{ value: 'living', label: 'Living' }, { value: 'video', label: 'Living + clips' }, { value: 'off', label: 'Off' }],
+        onChange: (v) => { so.animate = v; save(); }
+      }));
+      f.dataset.setting = 'sound.animate';
+      return f;
+    })(),
     h('div.set-row', null,
       Button({ label: 'Check', icon: 'search', size: 'sm', class: 'set-sound-check', disabled: () => busy.get(), onClick: check }),
       Button({ label: 'Try a theme', icon: 'music', size: 'sm', variant: 'ghost', class: 'set-sound-music', disabled: () => busy.get(), onClick: tryMusic }),

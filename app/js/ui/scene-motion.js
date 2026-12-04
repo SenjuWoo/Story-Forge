@@ -1,6 +1,7 @@
-// "Animate scenes" (docs/AUDIO.md): a fresh scene picture in Play is turned into a short
-// picture-to-video clip that loops in place of the still. Off by default; only where the image
-// source can make videos (videoSupport). The clip waits behind every other GPU job (priority -1)
+// "Animate scenes" set to "Living + clips" (docs/AUDIO.md): a fresh scene picture in Play is also
+// turned into a short picture-to-video clip that loops in place of the still. The default, "Living",
+// makes no clip (the living picture and its scene beats do the moving, ui/play-beats.js); clips only
+// where the image source can make videos (videoSupport). The clip waits behind every other GPU job (priority -1)
 // and is linked to the still (`project.assetLinks[stillId].video`), so it is made once.
 
 import { h } from './kit.js';
@@ -10,7 +11,7 @@ import { soundSettings } from '../core/sound-settings.js';
 const hosts = new Map();    // stillId -> Set of elements showing that still
 const pending = new Map();  // stillId -> running job
 
-const wanted = (app) => soundSettings(app.settings).animate && !(app.settings.ui && app.settings.ui.reduceMotion);
+const wanted = (app) => soundSettings(app.settings).animate === 'video' && !(app.settings.ui && app.settings.ui.reduceMotion);
 
 function detach(host) {
   for (const el of host.querySelectorAll(':scope > .scene-motion')) {
@@ -38,7 +39,7 @@ async function attach(app, project, stillId, host) {
 }
 
 /**
- * Show the still's clip over `host` when one exists and "Animate scenes" is on; follows the setting.
+ * Show the still's clip over `host` when one exists and "Animate scenes" makes clips; follows the setting.
  * @returns {() => void} cleanup
  */
 export function sceneMotion(app, project, stillId, host) {
@@ -56,12 +57,12 @@ export function sceneMotion(app, project, stillId, host) {
 }
 
 /**
- * Queue a clip for a fresh scene picture when "Animate scenes" is on and the image source can.
+ * Queue a clip for a fresh scene picture when "Animate scenes" is "Living + clips" and the image source can.
  * Quiet: no toast when it cannot (Settings > Interface > Sound shows why).
  * @returns {Promise<string|null>} the video asset id, or null
  */
 export async function animateScene(app, project, stillId, { prompt = '' } = {}) {
-  if (!stillId || !soundSettings(app.settings).animate) return null;
+  if (!stillId || soundSettings(app.settings).animate !== 'video') return null;
   const have = linkedAsset(project, stillId, 'video');
   if (have) return have;
   if (pending.has(stillId)) return pending.get(stillId);

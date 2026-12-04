@@ -222,9 +222,13 @@ test('GPU queue wiring: a local picture and a theme on one app context never ove
 
 // ---------- settings ----------
 
-test('sound settings: all off by default, clamped, unknown keys kept; app settings carry them', () => {
+test('sound settings: GPU work off by default, scenes Living, clamped, unknown keys kept; app settings carry them', () => {
   assert.deepEqual(normSound(null), SOUND_DEFAULTS);
-  assert.equal(SOUND_DEFAULTS.music || SOUND_DEFAULTS.sfx || SOUND_DEFAULTS.animate, false);
+  assert.equal(SOUND_DEFAULTS.music || SOUND_DEFAULTS.sfx, false);
+  assert.equal(SOUND_DEFAULTS.animate, 'living', 'living scenes need no GPU job, so they are on');
+  assert.equal(normSound({ animate: true }).animate, 'video', "an earlier build's true meant clips");
+  assert.equal(normSound({ animate: 'off' }).animate, 'off');
+  assert.equal(normSound({ animate: 'nope' }).animate, 'living');
   assert.equal(SOUND_DEFAULTS.musicSeconds, 30);
   assert.equal(SOUND_DEFAULTS.sfxSeconds, 3);
   const s = normSound({ musicSeconds: 999, sfxSeconds: 0, sfxTakes: 9, musicVariant: 'nope', sfxRoute: 'x', musicVolume: 3, extra: 1 });

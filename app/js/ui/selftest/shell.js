@@ -214,14 +214,15 @@ export const steps = [
     }
   },
   {
-    name: 'settings: the Sound section renders, everything off by default, a toggle saves (docs/AUDIO.md)',
+    name: 'settings: the Sound section renders, music and effects off by default, scenes Living, a toggle saves (docs/AUDIO.md)',
     async run(app, { go, waitFor, expect }) {
       await go('#/settings?tab=interface');
       const section = await waitFor('[data-setting="sound"]');
       const sw = (key) => section.querySelector(`[data-setting="sound.${key}"] [role="switch"]`);
-      for (const key of ['music', 'sfx', 'animate']) {
+      for (const key of ['music', 'sfx']) {
         expect(sw(key) && sw(key).getAttribute('aria-checked') === 'false', `${key} off by default`);
       }
+      expect(app.settings.sound.animate === 'living' && section.querySelector('[data-setting="sound.animate"] [role="radiogroup"]'), 'Animate scenes: Living by default (no GPU job), a mode switch');
       expect(app.settings.sound.musicSeconds === 30 && app.settings.sound.sfxSeconds === 3, 'default lengths 30 s and 3 s');
       expect(section.querySelector('input[aria-label="ComfyUI address for music"]') && section.querySelector('.set-sound-check'), 'music server address and Check');
       sw('music').click();

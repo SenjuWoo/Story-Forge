@@ -12,11 +12,16 @@
   CRASH inside narration) are made with AssetForge (`audio-sfx`) or Stable Audio Open in ComfyUI,
   once per sound, and played from the cache after that. "Sound for this" on a reply makes its
   sounds now. A new sound takes much longer than reading it (84 s for the first one with the model loading), so its first time plays late or next time.
-- **Animate scenes**: a fresh scene picture becomes a short looping clip in place of the still
+- **Living scenes**: Animate scenes is on by default and needs no video model and no GPU job. Like
+  a living wallpaper, the scene picture finds its sky, water and lamps (clouds drift, water ripples
+  and glints, lamps glow) and reacts to each reply: lightning flashes the sky, a —SLAM— shakes the
+  frame, the lights go out, rain or snow starts, dawn warms the grade. Weather, lights and time hold
+  per place until the story changes them. Settings: Living, Living + clips, Off.
+- **Living + clips**: a fresh scene picture also becomes a short looping clip in place of the still
   where the picture source can make videos.
 - **One GPU job at a time**: pictures, videos, music and effects from local servers wait in one
   queue; clips wait behind everything else.
-- Settings > Interface > Sound: everything off by default, lengths, takes, volumes, the music
+- Settings > Interface > Sound: music and effects off by default, lengths, takes, volumes, the music
   server, Check, Try a theme, Try an effect, and what each costs.
 - Launcher: `GET /api/sound`, `POST /api/sound/sfx`, `POST /api/sound/cancel` start AssetForge with
   an argument list (the prompt in a file), record the job by PID and stop only that process and its

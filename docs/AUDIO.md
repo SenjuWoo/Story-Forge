@@ -14,7 +14,8 @@ Forge. All three are off until you turn them on in **Settings > Interface > Soun
 | `app/js/data/sound.js` | Defaults, limits, ACE-Step variants, Stable Audio values, mood fallbacks |
 | `app/js/data/tasks.js` | Prompt tasks `audio.music` and `audio.sfx` (editable like every task) |
 | `app/js/ui/play-sound.js` | Play: when to ask for a theme or an effect, the cross-fading player |
-| `app/js/ui/scene-motion.js` | Play: "Animate scenes" (queue a clip, loop it over the still) |
+| `app/js/ui/scene-motion.js` | Play: "Animate scenes" set to Living + clips (queue a clip, loop it over the still) |
+| `app/js/ui/play-beats.js` | Play: scene beats on the living scene picture (`docs/LIVING.md`) |
 | `app/js/ui/settings-sound.js` | Settings > Interface > Sound |
 | `server/storyforge.py` | `/api/sound`, `/api/sound/sfx`, `/api/sound/cancel` (AssetForge launcher) |
 | `tests/audio.test.js`, `tests/server/test_sound.py` | Node and server suites |
@@ -25,7 +26,8 @@ Forge. All three are off until you turn them on in **Settings > Interface > Soun
 |---|---|---|---|
 | Scene music | ACE-Step 1.5 in ComfyUI | off, 30 s (15-120), instrumental, plays once | measured: 30 s of music in 9.2 s, 10 s in 8.4 s, each with the model loading |
 | Sound effects | AssetForge `audio-sfx` (MOSS-SoundEffect v2), else Stable Audio Open in ComfyUI | off, 3 s (1-10), 1 take, 2 per reply | measured: one 2 s effect in 84 s with the model loading; later ones are faster (not measured); each take costs the time again |
-| Animate scenes | Picture to video in SwarmUI (Wan, LTX, Hunyuan, SVD, Cosmos image-to-video) or a ComfyUI video workflow with `%image%` | off | not measured (no video model here); expect a minute or more |
+| Animate scenes: Living | The living picture in the browser (regions and scene beats) | on | none: no GPU job |
+| Animate scenes: + clips | Picture to video in SwarmUI (Wan, LTX, Hunyuan, SVD, Cosmos image-to-video) or a ComfyUI video workflow with `%image%` | off | not measured (no video model here); expect a minute or more |
 
 Every result is kept with the story (`project.sound`, `project.assetLinks`): a scene's theme and a
 cue's effect are made once and replayed from then on, so the cost is paid the first time only.
@@ -74,7 +76,13 @@ cue's effect are made once and replayed from then on, so the cost is paid the fi
 
 ## Animate scenes
 
-When **Animate scenes** is on and the picture source can turn a picture into a video
+Three settings. **Living** (the default) needs nothing: the scene picture moves the way a living
+wallpaper does (clouds drift, water ripples, lamps glow) and reacts to each reply: lightning
+flashes the sky, a —SLAM— shakes the frame, rain starts falling, the lights go out
+(`docs/LIVING.md`, "Scene beats"). **Off** stops the reacting. **Living + clips** adds a
+picture-to-video clip:
+
+When the picture source can turn a picture into a video
 (`videoSupport`), every fresh "Illustrate this moment" picture in Play gets a short clip, made with
 the lowest priority in the GPU queue and linked to the still (`assetLinks[still].video`). The clip
 loops muted over the still; webm and mp4 play as video, animated webp as a picture. Reduce motion
@@ -129,8 +137,8 @@ Python), else `assetforge` on PATH. Missing is fine: the routes say so and the a
   is enough). **Try a theme** makes 15 s and plays it.
 - **Stable Audio Open** (effects without AssetForge): its checkpoint in `models/checkpoints` and
   `t5_base` in `models/text_encoders` of that ComfyUI.
-- **Animate scenes**: a SwarmUI image-to-video model, or a ComfyUI video workflow in Settings >
-  Pictures.
+- **Animate scenes**: Living needs nothing. Living + clips needs a SwarmUI image-to-video model,
+  or a ComfyUI video workflow in Settings > Pictures.
 
 ## When it does not work
 

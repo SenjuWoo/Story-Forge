@@ -331,7 +331,7 @@ export const steps = [
       HTMLMediaElement.prototype.play = function play() { played.push(this.currentSrc || this.src || ''); return Promise.resolve(); };
       let m = null;
       try {
-        app.settings.sound = { ...normSound(before.sound), sfx: true, animate: true, music: false };
+        app.settings.sound = { ...normSound(before.sound), sfx: true, animate: 'video', music: false };
         app.settings.ui.reduceMotion = false;
         const soundId = app.saveAsset({ mime: 'audio/wav', dataUrl: wav, provider: 'assetforge', meta: { role: 'sfx' } });
         rememberCue(p, sfxKey('SLAM', 3), { assetId: soundId, kind: 'sfx', text: 'SLAM', prompt: 'a heavy door slams', seconds: 3 });
@@ -360,6 +360,58 @@ export const steps = [
         app.ctx.run = before.run;
         HTMLMediaElement.prototype.play = before.play;
         if (m) { s.messages.splice(s.messages.indexOf(m), 1); app.saveProject(); }
+      }
+    }
+  },
+  {
+    name: 'scene beats: a reply with lightning and "the lights go out" play on the scene picture, kept per place; Off stops them (docs/LIVING.md)',
+    async run(app, { go, waitFor, expect }) {
+      await ensureProject(app, go);
+      const p = project(app);
+      const s = active(app);
+      const before = { sound: app.settings.sound, reduce: app.settings.ui.reduceMotion, living: app.settings.ui.livingImages, beats: s.beats };
+      // A small night lake, drawn here: sky on top, water below, the moon as a light.
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 170;
+      const x = c.getContext('2d');
+      x.fillStyle = '#132050'; x.fillRect(0, 0, 256, 72);
+      x.fillStyle = '#2f6a2a'; x.fillRect(0, 72, 256, 24);
+      x.fillStyle = '#1d3f78'; x.fillRect(0, 96, 256, 74);
+      x.fillStyle = '#fff3d0'; x.beginPath(); x.arc(190, 26, 5, 0, 7); x.fill();
+      let m = null;
+      try {
+        app.settings.sound = { ...normSound(before.sound), animate: 'living' };
+        app.settings.ui.reduceMotion = false;
+        app.settings.ui.livingImages = true;
+        delete s.beats;
+        const still = app.saveAsset({ mime: 'image/png', dataUrl: c.toDataURL('image/png'), width: 256, height: 170 });
+        m = newMsg('narrator', '*Lightning splits the sky. —KRAKOOM— The lights go out.*', { assetId: still });
+        s.messages.push(m);
+        app.saveProject();
+        await go('#/');
+        await ensureProject(app, go);
+        const living = await waitFor(() => document.querySelector('.play-banner:not([hidden]) .living:not([data-mode="loading"])') || document.querySelector('.play-theatre-bg .living:not([data-mode="loading"])'));
+        app.emit('play:reply', { sessionId: s.id, messages: [m] });
+        expect(s.beats && s.beats.state && s.beats.state.lights === 'out', `the scene state is kept on the session (${JSON.stringify(s.beats)})`);
+        await waitFor(() => living.dataset.dark === '0.8');
+        await waitFor(() => living.dataset.shot === 'lightning' || living.dataset.shot === 'shake');
+        // A new mount opens in the same state (same place).
+        await go('#/');
+        await ensureProject(app, go);
+        const again = await waitFor(() => document.querySelector('.play-banner:not([hidden]) .living[data-dark]') || document.querySelector('.play-theatre-bg .living[data-dark]'));
+        expect(again.dataset.dark === '0.8', 'the lights stay out after a reload');
+        // Off: nothing reads the replies.
+        app.settings.sound = { ...app.settings.sound, animate: 'off' };
+        const n = newMsg('narrator', '*The rain begins to hammer the roof.*');
+        app.emit('play:reply', { sessionId: s.id, messages: [n] });
+        expect(!s.beats.state.weather, 'Animate scenes Off: no beats');
+      } finally {
+        app.settings.sound = before.sound;
+        app.settings.ui.reduceMotion = before.reduce;
+        app.settings.ui.livingImages = before.living;
+        if (before.beats === undefined) delete s.beats; else s.beats = before.beats;
+        if (m) s.messages.splice(s.messages.indexOf(m), 1);
+        app.saveProject();
       }
     }
   }

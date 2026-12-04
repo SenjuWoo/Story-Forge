@@ -11,6 +11,8 @@ import { talkingPortrait } from './talking.js';
 import { LOOK_NONE_OUTFIT } from '../data/index.js';
 import { uid, nowIso } from '../core/util.js';
 import { createLivingImage, resolvePreset } from './living.js';
+import { beatPreset, beatDark } from '../core/scene-beats.js';
+import { BEAT_GAP_MS } from '../data/visuals.js';
 import { createSoundscape } from './soundscape.js';
 
 const MAX_UPLOAD_SIDE = 1600;
@@ -261,7 +263,9 @@ export async function importImage(app, source, { caption = '', link = null, proj
  *   fit?: 'cover'|'contain', interactive?: boolean, ratio?: string, label?: string, class?: string,
  *   living?: boolean }} [opts]
  *   hint: text (a prompt, a scene) used to pick a living preset when none is given.
- * @returns {{ el: HTMLElement, set(next: { assetId?: string|null, src?: string|null, preset?: string|object, hint?: string }): Promise<void>,
+ *   set(...).beat: the scene state (core/scene-beats.js) the picture opens in; without it, none.
+ * @returns {{ el: HTMLElement, set(next: { assetId?: string|null, src?: string|null, preset?: string|object, hint?: string, beat?: object }): Promise<void>,
+ *   beat(b: { shots?: Array<{ kind: string, strength: number }>, state?: object }): void,
  *   snapshot(): string|null, pause(): void, resume(): void, destroy(): void }}
  */
 export function LivingFrame(app, { assetId = null, src = null, preset, hint = '', fit = 'cover', interactive = true, ratio = '', label = '', class: cls = '', living } = {}) {
@@ -272,7 +276,10 @@ export function LivingFrame(app, { assetId = null, src = null, preset, hint = ''
   let token = 0;
   let current = '';
   const wantsLiving = () => (living === undefined ? app.settings.ui.livingImages !== false : living);
-  const presetFor = (p, text) => resolvePreset(p || pickLivingPreset(text || ''));
+  let beatState = {};
+  const beatTimers = new Set();
+  const presetFor = (p, text) => resolvePreset(beatPreset(resolvePreset(p || pickLivingPreset(text || '')), beatState));
+  let lastP, lastText;
 
   const clear = () => {
     if (live) {
@@ -288,6 +295,7 @@ export function LivingFrame(app, { assetId = null, src = null, preset, hint = ''
   let depthUrl = null; // "Sharper depth": the picture's linked depth map (0.3.0)
   const show = (url, p, text) => {
     current = url || '';
+    lastP = p; lastText = text;
     if (!url) {
       clear();
       el.dataset.state = 'empty';
@@ -304,6 +312,7 @@ export function LivingFrame(app, { assetId = null, src = null, preset, hint = ''
       } else {
         live = createLivingImage(el, { src: url, depthSrc: depthUrl, preset: presetFor(p, text), interactive, fit, reduceMotion: !!app.settings.ui.reduceMotion });
       }
+      live.setDark(beatDark(beatState));
     } else {
       if (live) {
         live.destroy();
@@ -332,10 +341,24 @@ export function LivingFrame(app, { assetId = null, src = null, preset, hint = ''
     }
     if (mine !== token) return;
     depthUrl = depth;
+    beatState = next.beat && typeof next.beat === 'object' ? next.beat : {};
     show(url, next.preset, next.hint);
   };
 
   set({ assetId, src, preset, hint });
+
+  /** Scene beats: a new scene state (eased in) and one-shots, one after another. */
+  const beat = ({ shots = [], state } = {}) => {
+    if (state && typeof state === 'object') {
+      beatState = state;
+      if (live) { live.setPreset(presetFor(lastP, lastText)); live.setDark(beatDark(beatState)); }
+    }
+    shots.forEach((sh, i) => {
+      const fire = () => { beatTimers.delete(t); if (live) live.shot(sh.kind, sh.strength); };
+      const t = setTimeout(fire, i * BEAT_GAP_MS);
+      beatTimers.add(t);
+    });
+  };
   const off = app.on('settings:changed', () => {
     if (!current) return;
     if (live) live.setReduceMotion(!!app.settings.ui.reduceMotion);
@@ -345,12 +368,15 @@ export function LivingFrame(app, { assetId = null, src = null, preset, hint = ''
   return {
     el,
     set,
+    beat,
     snapshot: () => (live ? live.snapshot() : current || null),
     pause: () => live && live.pause(),
     resume: () => live && live.resume(),
     destroy: () => {
       token++;
       off();
+      for (const t of beatTimers) clearTimeout(t);
+      beatTimers.clear();
       clear();
     }
   };

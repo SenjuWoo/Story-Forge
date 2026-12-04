@@ -19,10 +19,13 @@
 ## NEXT ACTION
 - 0.4.0 in progress (local commits on `main`, nothing pushed): Home modes, picture fidelity,
   WooJuice presets, RPG mode with hot-seat co-op, company scale and the leader role, generated
-  sound (ACE-Step music, AssetForge effects) and animated scenes are all merged. Left: verifier
+  sound (ACE-Step music, AssetForge effects) and animated scenes are all merged; living scenes
+  (wallpaper-style sky/water/lamp regions and scene beats from replies, no GPU) added. Left: verifier
   pass, browser check of the merged app, new screenshots, then the owner's call on push/release.
   Not run for real: picture reading with a vision model (none installed), a live model writing
-  RPG turns and sound cues, Animate scenes (no video model), Stable Audio Open (no checkpoint).
+  RPG turns and sound cues, Living + clips (no video model), Stable Audio Open (no checkpoint).
+  Living scenes checked in the browser on a drawn night lake (sky 39 %, water 46 %, 2 lights;
+  lightning and lights-out frames looked right); not yet on real generated scene art.
   Real runs done: ACE-Step 10 s / 30 s through the launcher (8.4 s / 9.2 s), AssetForge 2 s effect
   (83.8 s cold). SwarmUI's orphaned ComfyUI on 7822 fails every sampler with Errno 22.
 - In order of value: run what 0.3.0 only tested against stand-in servers (list in

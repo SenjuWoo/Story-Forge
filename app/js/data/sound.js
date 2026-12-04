@@ -16,12 +16,15 @@
 //   sfxPerReply    at most this many new effects are made per reply
 //   sfxRoute       'auto' (AssetForge, else ComfyUI with Stable Audio Open), 'assetforge', 'comfyui'
 //   sfxVolume      0 to 1
-//   animate        animate scene pictures (a short picture-to-video clip shown in place of the still)
+//   animate        how scene pictures move: 'living' (the living picture reacts to the story: lightning,
+//                  impacts, rain starting, lights going out; no GPU job), 'video' (that plus a short
+//                  picture-to-video clip in place of the still, needs a video model), 'off'
 export const SOUND_DEFAULTS = {
   music: false, musicSeconds: 30, musicLoop: false, musicVariant: 'auto', musicVolume: 0.45, comfyUrl: '',
   sfx: false, sfxSeconds: 3, sfxTakes: 1, sfxPerReply: 2, sfxRoute: 'auto', sfxVolume: 0.8,
-  animate: false
+  animate: 'living'
 };
+export const ANIMATE_MODES = ['living', 'video', 'off'];
 
 export const SOUND_LIMITS = {
   musicSeconds: [15, 120], sfxSeconds: [1, 10], sfxTakes: [1, 4], sfxPerReply: [1, 4]

@@ -8,6 +8,7 @@ import { msgText, getEntry } from '../core/schema.js';
 import { LivingFrame } from './media.js';
 import { speakerName, sceneBannerAsset } from './play-logic.js';
 import { speakerPortrait, setSpeakingFor } from './play-portrait.js';
+import { sessionBeat } from './play-beats.js';
 
 const MAX_ACTORS = 5;
 
@@ -40,7 +41,7 @@ export function createStage(app, ctl) {
   let follow = true;
   let actors = new Map(); // charId -> portrait
   let castKey = '';
-  let bgId = null;
+  let bgKey = '';
   let streaming = null; // { st, speakerId }
 
   const lines = () => {
@@ -112,10 +113,11 @@ export function createStage(app, ctl) {
     if (!s) { reset(); return; }
     buildActors(s);
     const id = sceneBannerAsset(ctl.project(), s);
-    if (id !== bgId) {
-      bgId = id;
+    const key = `${id}|${s.id}|${s.locationId || ''}`;
+    if (key !== bgKey) {
+      bgKey = key;
       const loc = s.locationId ? getEntry(ctl.project(), s.locationId) : null;
-      bg.set({ assetId: id, hint: loc ? `${loc.name} ${loc.summary || ''}` : '' });
+      bg.set({ assetId: id, hint: loc ? `${loc.name} ${loc.summary || ''}` : '', beat: sessionBeat(app, s) });
       el.classList.toggle('has-bg', !!id);
     }
     if (follow) cursor = lines().length - 1;
@@ -155,6 +157,7 @@ export function createStage(app, ctl) {
 
   return {
     el, render, reset, pending, clearPending,
+    beat: (b) => bg.beat(b),
     toEnd: () => { follow = true; cursor = lines().length - 1; show(); },
     destroy: () => { reset(); bg.destroy(); }
   };

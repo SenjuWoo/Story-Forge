@@ -172,6 +172,11 @@ uniform vec2 uRes, uScale, uFocus, uParallax;
 uniform float uTime, uZoom, uPivot, uSway, uBreathe, uBreath, uFlicker, uFlickA, uFlickB;
 uniform float uSat, uContrast, uVignette, uGrain, uFade, uDebug;
 uniform vec3 uShadow, uHighlight, uGain;
+uniform float uWater, uSky, uGlow, uDark, uAspect;
+uniform vec2 uShake;
+uniform vec3 uFlash;
+uniform vec4 uLights[6];
+uniform vec3 uLightC[6];
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 vec2 mirror(vec2 u) { return 1.0 - abs(1.0 - mod(u, 2.0)); }
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
@@ -181,7 +186,7 @@ void main() {
   vec2 perPx = uScale / uRes;
   vec2 edge = min(buv, 1.0 - buv) / perPx;
   float inside = clamp(min(edge.x, edge.y) + 0.5, 0.0, 1.0);
-  vec2 uv = (buv - uFocus) / uZoom + uFocus;
+  vec2 uv = (buv + uShake - uFocus) / uZoom + uFocus;
   float d = texture2D(uMaps, mirror(uv)).r;
   vec2 p = uv + uParallax * (d - uPivot);
   d = texture2D(uMaps, mirror(p)).r;
@@ -192,17 +197,42 @@ void main() {
              + 0.30 * sin(t * 1.71 - p.y * 8.0 + p.x * 4.1 + 1.7)
              + 0.25 * sin(t * 0.59 + p.y * 2.4 - p.x * 1.9 + 4.0);
   float gust = 0.62 + 0.38 * sin(t * 0.21 + p.x * 1.3 + 0.8);
+  // flow code (alpha): below 0.5 sky, above water
+  float sky = clamp((0.5 - m.a) * 2.0 - 0.03, 0.0, 1.0);
+  float water = clamp((m.a - 0.5) * 2.0 - 0.03, 0.0, 1.0);
+  // sky: clouds slide and churn slowly; the horizon edge stays where it is
+  p += sky * uSky * vec2(0.010 * sin(t * 0.045 + p.y * 5.0) + 0.005 * sin(t * 0.11 + p.y * 13.0 + p.x * 3.0),
+                         0.0025 * sin(t * 0.08 + p.x * 6.0));
+  // water: ripple bands travel toward the viewer
+  float rip = sin(p.y * 160.0 - t * 2.2 + sin(p.x * 18.0 + t * 0.7) * 1.4);
+  p.x += water * uWater * 0.0022 * rip;
+  p.y += water * uWater * 0.0012 * sin(p.y * 90.0 - t * 1.6 + p.x * 11.0);
   p.x += m.g * uSway * wave * gust;
   p.y += m.g * uSway * 0.22 * sin(t * 1.33 + p.x * 9.0 + p.y * 5.0);
   vec2 rel = p - uFocus;
   p -= rel * vec2(0.16, 1.0) * (m.b * uBreathe * uBreath);
   vec3 c = texture2D(uImage, mirror(p)).rgb;
   if (uDebug > 0.5) {
-    vec3 dv = uDebug < 1.5 ? vec3(m.r) : uDebug < 2.5 ? vec3(m.g) : vec3(m.b);
+    vec3 dv = uDebug < 1.5 ? vec3(m.r) : uDebug < 2.5 ? vec3(m.g) : uDebug < 3.5 ? vec3(m.b) : vec3(0.0, water, sky);
     gl_FragColor = vec4(dv * inside, 1.0);
     return;
   }
   float l = dot(c, LUMA);
+  // glints on water where the picture is already bright (reflections)
+  float glint = pow(max(0.0, sin(p.x * 220.0 + t * 1.3) * sin(p.y * 140.0 - t * 2.1)), 12.0);
+  c += water * uWater * glint * 0.18 * smoothstep(0.3, 0.9, l);
+  // lamps: a soft glow that breathes, each at its own pace
+  vec3 glow = vec3(0.0);
+  for (int i = 0; i < 6; i++) {
+    vec4 L = uLights[i];
+    vec2 dd = (p - L.xy) * vec2(uAspect, 1.0);
+    float r2 = dot(dd, dd) / max(1e-5, L.z * L.z);
+    float fi = float(i);
+    float pulse = 0.82 + 0.18 * sin(t * (1.3 + fi * 0.37) + fi * 2.1) + 0.05 * sin(t * 7.3 + fi);
+    glow += uLightC[i] * L.w * exp(-r2 * 1.6) * pulse;
+  }
+  c += glow * uGlow * 0.22;
+  l = dot(c, LUMA);
   float warm = clamp((c.r - c.b) * 2.0 + 0.3, 0.0, 1.0);
   float fw = smoothstep(0.12, 0.8, l) * mix(0.45, 1.0, warm);
   float f = mix(uFlickA, uFlickB, smoothstep(0.0, 1.0, suv.x));
@@ -214,6 +244,11 @@ void main() {
   l = clamp(dot(c, LUMA), 0.0, 1.0);
   c += uShadow * (4.0 * l * (1.0 - l) * (1.0 - l)) + uHighlight * (l * l);
   c *= uGain;
+  // lights out: darker overall and the highlights fall away first
+  c *= mix(1.0, 0.3, uDark);
+  c = mix(c, c * c * 1.4, uDark * 0.5);
+  // flashes (lightning, a blast, a muzzle): the sky takes more of a lightning flash
+  c += uFlash * (0.55 + 0.9 * sky);
   float r = length(suv - 0.5) * 1.4142;
   c *= 1.0 - uVignette * pow(smoothstep(0.3, 1.05, r), 1.4);
   float g = ign(gl_FragCoord.xy + vec2(fract(t * 7.13) * 113.0, fract(t * 3.71) * 71.0)) - 0.5;
@@ -223,7 +258,8 @@ void main() {
 
 const UNIFORMS = ['uImage', 'uMaps', 'uRes', 'uScale', 'uFocus', 'uParallax', 'uTime', 'uZoom', 'uPivot', 'uSway',
   'uBreathe', 'uBreath', 'uFlicker', 'uFlickA', 'uFlickB', 'uSat', 'uContrast', 'uVignette', 'uGrain', 'uFade',
-  'uDebug', 'uShadow', 'uHighlight', 'uGain'];
+  'uDebug', 'uShadow', 'uHighlight', 'uGain', 'uWater', 'uSky', 'uGlow', 'uDark', 'uAspect', 'uShake', 'uFlash',
+  'uLights[0]', 'uLightC[0]'];
 
 // Module-level counters (plain numbers, no DOM) so tests and the demo can prove nothing leaks.
 const stats = { created: 0, destroyed: 0, live: 0, listeners: 0, observers: 0, raf: 0, contexts: 0 };
@@ -320,6 +356,11 @@ export function createLivingImage(container, opts = {}) {
   let gradeCur = gradeVec(preset.grade), gradeTgt = gradeCur.slice();
   let fade = 0, fadeTarget = 1, pendingSwap = null;
   let particles = null, pAlpha = 1, pendingAmb = undefined;
+  // scene beats (docs/LIVING.md "Scene beats"): one-shots and the lights-down level
+  const shots = [];               // { kind, strength, t, seed }
+  const dark = { cur: 0, tgt: 0 };
+  let shotSeed = seed * 7.31;
+  let lightPos = new Float32Array(24), lightCol = new Float32Array(18);
   const px = { x: 0, v: 0 }, py = { x: 0, v: 0 };
   let pointerClient = null, lastPointerT = -1e9, idleBlend = 1, orient = null, orientBase = null;
   let loadToken = 0;
@@ -496,6 +537,43 @@ export function createLivingImage(container, opts = {}) {
     };
   }
 
+  function packLights(list) {
+    lightPos = new Float32Array(24); lightCol = new Float32Array(18);
+    (list || []).slice(0, 6).forEach((l, i) => {
+      lightPos.set([l.x, l.y, l.r, l.i], i * 4);
+      lightCol.set(l.color, i * 3);
+    });
+  }
+  // How much the picture moves at all under the current preset: 0 for "Still".
+  const motion = () => Math.min(1, (cur.depth + cur.sway + cur.breathe) * 1.5);
+
+  const SHOT_LIFE = { shake: 0.55, flash: 0.7, lightning: 0.9, flicker: 1.4 };
+  function shotValues(still) {
+    let sx = 0, sy = 0, fr = 0, fg = 0, fb = 0, dip = 0;
+    for (let i = shots.length - 1; i >= 0; i--) {
+      const s = shots[i];
+      const age = clock - s.t;
+      if (still || age < 0 || age > SHOT_LIFE[s.kind]) { shots.splice(i, 1); continue; }
+      const k = s.strength;
+      if (s.kind === 'shake') {
+        const env = Math.pow(1 - age / SHOT_LIFE.shake, 2);
+        sx += 0.014 * k * env * smoothNoise(clock * 38 + s.seed);
+        sy += 0.01 * k * env * smoothNoise(clock * 33 + s.seed + 17.3);
+      } else if (s.kind === 'flash') {
+        const e = 0.42 * k * Math.exp(-age * 6);
+        fr += e; fg += e * 0.72; fb += e * 0.42;
+      } else if (s.kind === 'lightning') {
+        const pulse = (a, len) => (a >= 0 ? Math.exp(-a / len) : 0);
+        const e = 0.8 * k * (pulse(age, 0.05) + 0.75 * pulse(age - 0.16, 0.07) + 0.4 * pulse(age - 0.34, 0.1));
+        fr += e * 0.82; fg += e * 0.88; fb += e;
+      } else if (s.kind === 'flicker') {
+        const on = smoothNoise(clock * 14 + s.seed) > 0.05 ? 0.75 : 0.1;
+        dip = Math.max(dip, k * on * (1 - age / SHOT_LIFE.flicker));
+      }
+    }
+    return { shake: [sx, sy], flash: [fr, fg, fb], dip };
+  }
+
   function renderGL(still) {
     if (!gl || !prog || glLost || !analysis) return;
     const v = frameValues(still);
@@ -529,6 +607,18 @@ export function createLivingImage(container, opts = {}) {
     gl.uniform1f(loc.uGrain, still ? 0 : 0.03);
     gl.uniform1f(loc.uFade, fade);
     gl.uniform1f(loc.uDebug, debug);
+    const sv = shotValues(still);
+    const dk = Math.min(1, dark.cur + sv.dip);
+    const mo = motion();
+    gl.uniform1f(loc.uWater, still ? 0 : mo);
+    gl.uniform1f(loc.uSky, still ? 0 : mo);
+    gl.uniform1f(loc.uGlow, mo * (1 - dk));
+    gl.uniform1f(loc.uDark, dk);
+    gl.uniform1f(loc.uAspect, imgW / Math.max(1, imgH));
+    gl.uniform2f(loc.uShake, sv.shake[0], sv.shake[1]);
+    gl.uniform3f(loc.uFlash, sv.flash[0], sv.flash[1], sv.flash[2]);
+    gl.uniform4fv(loc['uLights[0]'], lightPos);
+    gl.uniform3fv(loc['uLightC[0]'], lightCol);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     frames++;
   }
@@ -539,8 +629,13 @@ export function createLivingImage(container, opts = {}) {
     const ty = -v.pyv * cur.depth * PARALLAX_UV * 0.6 * cssH;
     const s = v.zoom * 1.02;
     const sy = s * (1 + v.breath * cur.breathe * 0.0025);
-    img.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${s.toFixed(4)}, ${sy.toFixed(4)})`;
-    img.style.filter = GRADES[preset.grade].css;
+    const sv = shotValues(still);
+    const dk = Math.min(1, dark.cur + sv.dip);
+    const shx = tx - sv.shake[0] * cssW, shy = ty - sv.shake[1] * cssH;
+    img.style.transform = `translate3d(${shx.toFixed(2)}px, ${shy.toFixed(2)}px, 0) scale(${s.toFixed(4)}, ${sy.toFixed(4)})`;
+    const base = GRADES[preset.grade].css;
+    const bright = 1 - 0.65 * dk + (sv.flash[0] + sv.flash[1] + sv.flash[2]) / 3;
+    img.style.filter = Math.abs(bright - 1) < 0.002 ? base : `${base === 'none' ? '' : `${base} `}brightness(${bright.toFixed(3)})`;
     img.style.opacity = String(fade);
     const f = Math.max(-1, Math.min(1, (v.fa + v.fb) * 0.5));
     shade.style.opacity = (cur.flicker * 0.08 * (1 - f)).toFixed(3);
@@ -564,6 +659,7 @@ export function createLivingImage(container, opts = {}) {
     if (pendingSwap) { const s = pendingSwap; pendingSwap = null; s(); }
     for (const k of NUMERIC) cur[k] = tgt[k];
     gradeCur = gradeTgt.slice();
+    dark.cur = dark.tgt;
     if (pendingAmb !== undefined) {
       particles = createParticleState({ ambience: pendingAmb, width: cssW, height: cssH, seed });
       particles.ambId = pendingAmb; pendingAmb = undefined; pAlpha = 1;
@@ -614,6 +710,7 @@ export function createLivingImage(container, opts = {}) {
     const a = 1 - Math.exp(-dt * 3);
     for (const k of NUMERIC) cur[k] += (tgt[k] - cur[k]) * a;
     for (let i = 0; i < gradeCur.length; i++) gradeCur[i] += (gradeTgt[i] - gradeCur[i]) * a;
+    dark.cur += (dark.tgt - dark.cur) * (1 - Math.exp(-dt * 2));
     // fades
     const fr = fadeTarget > fade ? dt / 0.6 : dt / 0.25;
     fade = fadeTarget > fade ? Math.min(fadeTarget, fade + fr) : Math.max(fadeTarget, fade - fr);
@@ -677,7 +774,7 @@ export function createLivingImage(container, opts = {}) {
     }
     const a = analyzeImage(data, w, h, ANALYSIS_EDGE, { depth });
     depthUsed = !!a.external;
-    return { width: a.width, height: a.height, maps: a.maps, pivot: a.pivot, focus: a.focus, subject: a.subject };
+    return { width: a.width, height: a.height, maps: a.maps, pivot: a.pivot, focus: a.focus, subject: a.subject, regions: a.regions, lights: a.lights };
   }
 
   // Sharper depth: an optional depth map picture (white = near) used instead of the estimate.
@@ -699,6 +796,7 @@ export function createLivingImage(container, opts = {}) {
     let next = 'css';
     try {
       analysis = analyse();
+      packLights(analysis.lights);
       if (initGL()) { uploadTextures(); next = 'gl'; }
     } catch (err) {
       logs.push({ stage: 'source', ok: false, log: String(err && err.name || err) });
@@ -826,7 +924,29 @@ export function createLivingImage(container, opts = {}) {
     resume() { userPaused = false; kick(); },
     /** Reduce-motion override at runtime (QA / settings toggle). */
     setReduceMotion(on) { optReduce = !!on; kick(); },
-    /** 0 = normal, 1 = depth, 2 = sway mask, 3 = breathe mask (GL mode only). */
+    /**
+     * A one-shot beat: 'shake' (an impact), 'flash' (a blast, a muzzle), 'lightning' (a double
+     * flash, strongest on the sky) or 'flicker' (the lights stutter). strength 0..1. Skipped under
+     * reduced motion and while hidden or off-screen; returns true when it plays.
+     */
+    shot(kind, strength = 1) {
+      if (destroyed || !SHOT_LIFE[kind] || reduced() || hidden || !onScreen) return false;
+      const k = Math.min(1, Math.max(0, Number(strength) || 0));
+      if (!k) return false;
+      if (shots.length >= 8) shots.shift();
+      shots.push({ kind, strength: k, t: clock, seed: (shotSeed += 13.7) });
+      el.dataset.shot = kind; // the last one played (self-test, QA)
+      kick();
+      return true;
+    },
+    /** Lights down: 0 = as painted, 1 = lights out. Eases over ~1.5 s (at once under reduced motion). */
+    setDark(amount) {
+      if (destroyed) return;
+      dark.tgt = Math.min(1, Math.max(0, Number(amount) || 0));
+      el.dataset.dark = String(+dark.tgt.toFixed(3));
+      kick();
+    },
+    /** 0 = normal, 1 = depth, 2 = sway mask, 3 = breathe mask, 4 = sky (blue) and water (green) (GL mode only). */
     setDebugView(m) { debug = m | 0; kick(); },
     /**
      * Advance the animation by `dt` seconds and draw one frame now, independent of the frame loop
@@ -846,7 +966,9 @@ export function createLivingImage(container, opts = {}) {
         mode, webgl: glVersion, contextLost: glLost, logs: logs.slice(), size: [pxW, pxH], css: [cssW, cssH],
         pixelRatio: dprUsed, fps, throttled, frames, rafFrames, running: running(), reduced: reduced(),
         preset: preset.id, particles: particles ? particles.particles.length : 0, depth: depthUsed ? 'map' : 'estimate',
-        analysis: analysis ? { width: analysis.width, height: analysis.height, pivot: +analysis.pivot.toFixed(3), focus: analysis.focus.map((v) => +v.toFixed(3)), subject: +analysis.subject.toFixed(3) } : null
+        analysis: analysis ? { width: analysis.width, height: analysis.height, pivot: +analysis.pivot.toFixed(3), focus: analysis.focus.map((v) => +v.toFixed(3)), subject: +analysis.subject.toFixed(3),
+          sky: +(analysis.regions ? analysis.regions.sky : 0).toFixed(3), water: +(analysis.regions ? analysis.regions.water : 0).toFixed(3), lights: (analysis.lights || []).length } : null,
+        dark: +dark.tgt.toFixed(3), shots: shots.length
       };
     },
     /**

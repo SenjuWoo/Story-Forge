@@ -150,9 +150,11 @@ test('packMaps and analyzeImage produce an RGBA texture of the analysis size', (
   assert.equal(a.width, 256);
   assert.equal(a.height, 192);
   assert.equal(a.maps.length, 256 * 192 * 4);
-  assert.equal(a.maps[3], 255);
+  assert.ok(a.maps[3] >= 0 && a.maps[3] <= 255);
   const p = packMaps(Float32Array.of(0, 1), Float32Array.of(0.5, 0), Float32Array.of(1, 0));
-  assert.deepEqual(Array.from(p), [0, 128, 255, 255, 255, 0, 0, 255]);
+  assert.deepEqual(Array.from(p), [0, 128, 255, 128, 255, 0, 0, 128], 'no regions: flow code 0.5 (none)');
+  const f = packMaps(Float32Array.of(0, 0), Float32Array.of(0, 0), Float32Array.of(0, 0), { sky: Float32Array.of(1, 0), water: Float32Array.of(0, 1) });
+  assert.deepEqual([f[3], f[7]], [0, 255], 'full sky 0, full water 255');
 });
 
 test('particles: counts follow area, ids resolve, none is empty', () => {

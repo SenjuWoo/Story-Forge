@@ -67,10 +67,13 @@ does not tell you what your story may contain.
   any face blinks and talks, with the mouth following the voice. Computed in the browser; a
   picture server adds painted blink and talk frames, and a short film where it has a video model.
 - **Voices.** One per character, a narrator for the rest, speech input for your turn.
-- **Scene music, sound effects, animated scenes.** Short themes from ACE-Step on your ComfyUI,
-  effects from AssetForge for the sounds written into replies (cached, generated once), and scene
-  pictures that turn into looping clips where a video model exists. Off by default; one GPU job at
-  a time. [`docs/AUDIO.md`](docs/AUDIO.md).
+- **Living scenes.** The scene picture behaves like a living wallpaper: clouds drift, water
+  ripples, lamps glow, and it reacts to the story as you read: lightning flashes the sky, a
+  —SLAM— shakes the frame, the lights go out, rain starts. No video model, no GPU job.
+  [`docs/LIVING.md`](docs/LIVING.md).
+- **Scene music, sound effects, clips.** Short themes from ACE-Step on your ComfyUI, effects from
+  AssetForge for the sounds written into replies (cached, generated once), and looping clips where
+  a video model exists. Off by default; one GPU job at a time. [`docs/AUDIO.md`](docs/AUDIO.md).
 - **OLED-first.** True black, one warm accent, serif page.
 - **Yours.** Stories are plain JSON in a folder on your disk. No telemetry, no sign-up, no server of
   ours. Keys stay in your browser.
