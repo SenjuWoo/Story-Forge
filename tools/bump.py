@@ -3,7 +3,8 @@
     python tools/bump.py 0.2.0 [--root PATH] [--dry-run] [--force] [--json]
 
 `app/js/version.js` owns the version. This script writes the same value into the mirrors
-(`VERSION`, `package.json`) and opens a `## <version>` heading at the top of `CHANGELOG.md`.
+(`VERSION`, `package.json`) and opens a `## <version>` heading at the top of `CHANGELOG.md`
+(an existing `## Unreleased` heading is renamed to it, so notes gathered there become the release).
 `tests/server/test_version.py` fails whenever they disagree, so a hand edit that misses one is
 caught. Nothing is committed or tagged; the reply lists the next steps.
 
@@ -27,6 +28,9 @@ SEMVER_RE = re.compile(r'^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z
 JS_RE = re.compile(r"""(export\s+const\s+VERSION\s*=\s*)(['"])([^'"]*)(['"])""")
 PKG_RE = re.compile(r'^(\s*"version"\s*:\s*")([^"]*)(")', re.M)
 HEADING_RE = re.compile(r'^## ', re.M)
+UNRELEASED_RE = re.compile(r'^## Unreleased[ \t]*$', re.M)
+# The newest released version: the first "## " heading that is not "## Unreleased".
+TOP_VERSION_RE = re.compile(r'^## (?!Unreleased[ \t]*$)(\S+)', re.M)
 
 
 class BumpError(Exception):
@@ -92,12 +96,16 @@ def plan(root: Path, version: str, force: bool = False) -> tuple[str, list[dict[
     log = read(log_path)
     if not re.search(r'^## ' + re.escape(version) + r'\s*$', log, re.M):
         first = HEADING_RE.search(log)
+        unreleased = UNRELEASED_RE.search(log)
         heading = f'## {version}\n\n'
-        if first:
+        if unreleased:
+            # Notes gathered under "## Unreleased" become this version's section.
+            new_log = log[:unreleased.start()] + f'## {version}' + log[unreleased.end():]
+        elif first:
             new_log = log[:first.start()] + heading + log[first.start():]
         else:
             new_log = log.rstrip('\n') + '\n\n' + heading
-        top = re.search(r'^## (\S+)', log, re.M)
+        top = TOP_VERSION_RE.search(log)
         change(log_path, log, new_log, top.group(1) if top else '(none)')
     return current, changes, texts
 

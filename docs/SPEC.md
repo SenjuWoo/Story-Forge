@@ -1350,3 +1350,64 @@ and the "Living images" switch are honoured. Nothing is filtered.
   `LANGUAGE_CODES`, `VOICE_LINES` in `data/voices.js`. Starter pictures get their marks when a
   starter opens.
 - **Events**: `marks:changed { assetId, marks }`, `voices:changed { engine }`.
+
+### 6.23 Amendments: RPG mode (binding)
+
+Play gains an RPG mode for up to six players on one screen. It offers free-form story play (AI
+Dungeon style) or a game master with real rules (fables.gg style): sheets, d20 checks, HP, XP,
+levels, gear, gold, conditions and quests. Guide: `docs/RPG.md`. It adds no dependency and needs
+no new route, so it works on every text route, AI Horde included. Nothing is filtered, and
+built-in scenarios carry their rating.
+
+- **Data** (`data/rpg.js`, re-exported by `data/index.js`):
+  - `RPG_RULES` (story, rpg), `RPG_COOP` (turns, rounds) and `RPG_MAX_PLAYERS` = 6.
+  - `RPG_STATS` (might, agility, toughness, wits, insight, presence), `RPG_STAT_ALIASES`,
+    `RPG_LEVEL_XP`, `RPG_DC`, `RPG_OUTCOMES` and `RPG_DOWN`.
+  - `RPG_ARCHETYPES` (10, each with stats, hp, hpGrowth, gold, gear and an ability).
+  - `RPG_SCENARIOS` (6, each with id, title, genreIds, ratingId, tagline, premise, world, opening,
+    quest, NPCs with stated ages, places and lore).
+  - `RPG_GM` (role, narration, checks, coop, stateBlock, storyNumbers) and `RPG_WAIT_ACTION`.
+- **Tasks** (`data/tasks.js`, all user-editable):
+  - `rpg.open`: the opening scene.
+  - `rpg.turn`: vars actions, outcome, actors, others, sheet and words; it ends with the state-line
+    instruction.
+  - `rpg.story`: no dice and no numbers.
+  - `rpg.adjudicate`: json, utility role, context none, unrated; returns
+    `{ roll, stat, dc, advantage, why }`.
+- **Engine** (`core/rpg.js`, DOM-free):
+  - `newRpgProject(scenarioId, opts)` returns a project doc (codex, quest,
+    `project.ext.rpg.scenarioId`) that does not need saving first.
+  - `startRpg(ctx, project, { scenarioId | 'this', players, rules, coop, ... })` returns a Session
+    (mode 'adventure', `session.rpg`), pushed and made active before the first await.
+  - Turns and replies: `rpgTurn`, `resolveRound`, `rpgContinue`, `regenerateRpgReply` and
+    `syncRpgVersion`. A failed or stopped turn or round leaves nothing behind: the message, the
+    roll counter and the turn are restored.
+  - `adjudicate` makes one call with no retry. Any unreadable or failed answer means "no roll"; a
+    stop rethrows.
+  - `rollCheck(session, playerId, stat, dc, { advantage, why })` rolls d20 + floor((score-10)/2)
+    against DC 5..25; a natural 20 is a crit and a natural 1 a fumble. The dice come from
+    `createRng(`${seed}:${n}`)` with the session's roll counter, so a retry rolls the same number.
+  - `parseStateBlock` / `applyStateBlock(session, text, { actorIds })` read a tolerant
+    `[[hp:Name -4; xp:+20; gold:+15; item:+X; cond:+Y; quest:done Z]]` and never throw. Unknown
+    names are dropped. HP 0 sets "Down"; the game never ends by itself.
+  - Helpers: `activePlayer`, `nextTurn`, `setTurn`, `setPending`, `sheetSummary`, `addPlayer`,
+    `removePlayer`, `updateSheet`, `addQuest`, `setQuest`, `setRpgMode` and `rpgTranscript`.
+- **Schema additions** (optional; older projects load unchanged):
+  - `session.rpg = { rules, coop, party: [sheet], quests, turn: { order, index, round }, pending,
+    seed, rolls, log, scenarioId }`.
+  - Player messages: `msg.name`, `msg.rpgPlayerId` and `msg.rolls`.
+  - GM replies: `version.rpg = { changes, after }` and `msg.rpgBefore`; the snapshots are kept on
+    the newest reply only.
+  - `project.ext.rpg.scenarioId`.
+  - Prompt history, transcripts, exports and the speaker name use `msg.name` for a player message
+    when it is set.
+- **Interface** (`ui/play-rpg.js`, `css/rpg.css`):
+  - New adventure dialog (`.rpg-new-modal`: scenario cards, rules, players, co-op). It opens from
+    the empty state, the chats head, the command `play.rpg` and
+    `#/p/<id>/play?new=rpg[&scenario=<id|this>][&rules=story|rpg]` (the query only prefills).
+  - Party panel (`.rpg-panel`): a side column at 1200 px and wider, a drawer below that. It holds
+    cards editable by hand, quests, the mode menu and Add player.
+  - Turn banner (`.rpg-turn`) and rounds inputs (`.rpg-round-input`, `.rpg-resolve`).
+  - Dice chips (`.rpg-roll`) under player lines and change chips (`.rpg-change`) under GM replies.
+- **Self-test**: step file `selftest/rpg.js`, run after `play`. It covers a `?new=rpg` start with
+  two players, a Do turn with a roll, a sheet change and the turn passing, and a resolved round.

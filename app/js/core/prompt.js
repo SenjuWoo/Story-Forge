@@ -140,7 +140,8 @@ export function sessionHistory(project, session, { uptoMsgId } = {}) {
     const t = msgText(m).trim();
     if (!t) continue;
     if (m.role === 'player') {
-      turns.push({ role: 'user', content: formatInput(t, m.inputMode || 'do', name) });
+      // A player message may carry its own actor's name (RPG co-op: several players on one screen).
+      turns.push({ role: 'user', content: formatInput(t, m.inputMode || 'do', str(m.name) || name) });
     } else if (m.role === 'system') {
       turns.push({ role: 'user', content: `[${t}]` });
     } else {

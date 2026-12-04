@@ -59,7 +59,8 @@ const KEY = {
   'sim.reply': (v) => v.reply && v.memory,
   'sim.suggest': (v) => v[0].label && v[0].kind,
   'sim.newcomer': (v) => v.name && v.summary && v.personality,
-  'look.check': (v) => typeof v.hairColour === 'boolean' && typeof v.marks === 'boolean'
+  'look.check': (v) => typeof v.hairColour === 'boolean' && typeof v.marks === 'boolean',
+  'rpg.adjudicate': (v) => typeof v.roll === 'boolean' && typeof v.stat === 'string' && typeof v.advantage === 'string'
 };
 
 const jsonTasks = Object.keys(TASKS).filter((k) => TASKS[k].kind === 'json');

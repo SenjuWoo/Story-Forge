@@ -17,6 +17,8 @@ import { LivingFrame, makeImage, addToGallery } from './media.js';
 import { inspectorBody } from './shell-inspector.js';
 import { speakerName, INPUT_MODES } from './play-logic.js';
 import { speakerPortrait, setSpeakingFor, readAloud } from './play-portrait.js';
+import { isRpg, regenerateRpgReply, syncRpgVersion } from '../core/rpg.js';
+import { rpgMessageExtras, rpgKey } from './play-rpg.js';
 
 /**
  * Round avatar for a codex character: its portrait (still picture) or its initial. A thin wrapper
@@ -59,7 +61,7 @@ export function createMessageList(app, ctl) {
 
   const keyOf = (m, isLastReply, cps) => [
     m.active, m.versions.length, msgText(m), m.assetId || '', isLastReply ? 1 : 0, editingId === m.id ? 1 : 0, streamingId === m.id ? 1 : 0,
-    m.hidden ? 1 : 0, m.stale ? 1 : 0, m.expression || '', m.name || '', m.charId || '', cps
+    m.hidden ? 1 : 0, m.stale ? 1 : 0, m.expression || '', m.name || '', m.charId || '', cps, rpgKey(m)
   ].join('|');
 
   function lastReplyId(s) {
@@ -222,13 +224,14 @@ export function createMessageList(app, ctl) {
       dataset: { msgId: m.id }
     },
     face ? face.el : null,
-    h('div.play-msg-main', null, head(m, name, cps), staleNote(m), body(m), art(m), streamingId === m.id ? null : tools(m, isLastReply)));
+    h('div.play-msg-main', null, head(m, name, cps), staleNote(m), body(m), rpgMessageExtras(m), art(m), streamingId === m.id ? null : tools(m, isLastReply)));
   }
 
   function swipeTo(m, to) {
     const s = ctl.session();
     if (!s) return;
     swipeMessage(s, m.id, to);
+    if (isRpg(s)) syncRpgVersion(s, m); // the party follows the shown version of the newest GM reply
     save();
   }
 
@@ -250,7 +253,7 @@ export function createMessageList(app, ctl) {
     return out;
   }
 
-  const regenerate = (m) => streamInto(m, 'Writing another version', (s, signal, task) => regenerateReply(app.ctx, ctl.project(), s, {
+  const regenerate = (m) => streamInto(m, 'Writing another version', (s, signal, task) => (isRpg(s) ? regenerateRpgReply : regenerateReply)(app.ctx, ctl.project(), s, {
     msgId: m.id, signal, onDelta: (d) => streamer && streamer.push(d), onStatus: status(task)
   }));
 

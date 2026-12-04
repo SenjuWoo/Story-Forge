@@ -202,6 +202,17 @@ const BUILDERS = {
     const summary = sentences.slice(0, 3).join(' ').split(' ').slice(0, 110).join(' ');
     return { title: `The ${cap(salientWords(text)[0] || 'beginning')}`, summary: summary || 'Nothing happened yet.' };
   },
+  // RPG mode: anything active rolls (so the offline demo shows dice); looking and talking do not.
+  'rpg.adjudicate'(env) {
+    const action = str(env.vars.action);
+    const quiet = !action || /^(i\s+)?(look|listen|ask|say|talk|wait|rest|think|nod|smile)\b/i.test(action);
+    if (quiet) return { roll: false, stat: '', dc: 0, advantage: 'none', why: 'nothing at stake' };
+    const stats = [['might', /\b(force|smash|break|attack|hit|lift|push|kick)\b/i], ['agility', /\b(sneak|climb|jump|dodge|shoot|pick|steal|run)\b/i],
+      ['wits', /\b(hack|read|study|cast|repair|fix|disarm|solve)\b/i], ['presence', /\b(persuade|lie|charm|seduce|threaten|bribe)\b/i],
+      ['insight', /\b(search|spot|notice|track|heal|examine)\b/i]];
+    const hit = stats.find(([, re]) => re.test(action));
+    return { roll: true, stat: hit ? hit[0] : 'toughness', dc: 10 + env.rng.int(3) * 2, advantage: 'none', why: 'it could go wrong' };
+  },
   'play.suggest'(env) {
     const a = env.cast[0] || 'them';
     return [`Ask ${a.split(' ')[0]} what they are hiding`, 'Wait and watch the door', `Bluff about knowing ${env.cast[1] ? env.cast[1].split(' ')[0] : 'the truth'}`, 'Grab the letter and run'];

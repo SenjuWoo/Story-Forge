@@ -388,6 +388,8 @@ class RouteTests(unittest.TestCase):
             'set up pictures': 'setup',
             'is it working': 'setup',
             'first run setup': 'setup',
+            'play an rpg with dice and a party': 'rpg',
+            'co-op dungeon crawl with a game master': 'rpg',
         }
         for request, expected in cases.items():
             with self.subTest(request=request):

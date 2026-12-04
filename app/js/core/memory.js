@@ -35,7 +35,7 @@ export function transcript(project, session, from = 0, to = undefined) {
   return (session.messages || []).slice(from, to).map((m) => {
     const t = m.hidden ? '' : msgText(m).trim();
     if (!t) return '';
-    if (m.role === 'player') return formatInput(t, m.inputMode || 'do', name);
+    if (m.role === 'player') return formatInput(t, m.inputMode || 'do', String(m.name || '').trim() || name);
     if (m.role === 'character' && (m.charId || m.name)) {
       const who = (m.charId && (getEntry(project, m.charId) || {}).name) || String(m.name || '').trim();
       return who && !t.startsWith(`${who}:`) ? `${who}: ${t}` : t;

@@ -104,7 +104,7 @@ const playerTurns = (session) => (session.messages || []).filter((m) => m.role =
  */
 async function runReply(ctx, project, session, {
   taskId, speakerId = null, vars = {}, history, uptoMsgId, castIds, group = false, signal, onDelta, onStatus, words, persist = true,
-  generationType
+  generationType, trimIncomplete
 } = {}) {
   syncPersona(project, session);
   const g = groupOf(session);
@@ -133,13 +133,16 @@ async function runReply(ctx, project, session, {
   const r = await ctx.run(taskId, {
     project, session: view, history: spliceDepth(turns, notes.depth), castIds: ids, signal, onDelta, onStatus,
     vars: { ...notes.vars, ...vars }, extraSystem: notes.extraSystem || undefined, words, persistLore: persist,
-    params: Object.keys(params).length ? params : undefined, generationType
+    params: Object.keys(params).length ? params : undefined, generationType, trimIncomplete
   });
   if (view !== session) {
     for (const k of ['loreState', 'vars']) if (Object.prototype.hasOwnProperty.call(view, k)) session[k] = view[k];
   }
   return r;
 }
+
+/** The reply call above, for engines built on play (core/rpg.js): notes, persona and lore timers included. */
+export { runReply as runPlayReply };
 
 /** Text of a character's reply, kept to that character. */
 function cleanReply(project, session, text, speaker, group) {

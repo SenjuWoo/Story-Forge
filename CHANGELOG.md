@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+### RPG mode in Play
+- **Play a story as a game.** Choose free-form story play, where you type anything and the world
+  answers, or a game master with real rules: character sheets, d20 checks against a difficulty,
+  advantage and disadvantage, critical hits and fumbles, HP, XP and levels, gear, gold, conditions
+  and quests. `docs/RPG.md` explains it.
+- **The app rolls the dice, never the model.** One small call decides whether an action needs a
+  roll. The die is seeded per session, so a retry rolls the same number. The game master narrates
+  around the result. A chip under the player's line shows the die face, stat, total, DC and
+  outcome.
+- **Sheets that keep themselves.** The game master ends each reply with a short state line, which
+  the app applies and hides. The changes show as chips ("Mara -3 HP", "+10 XP"). The reader
+  tolerates the mistakes small models make, so it works on AI Horde too. At 0 HP a player is
+  Down, never dead by rule.
+- **Co-op on one screen** for up to six players. Take turns, with a turn banner, Pass and Someone
+  else, or play in rounds, where everyone writes and Resolve round answers them all at once.
+- **A party panel**: HP bars, stats, conditions, abilities, gear and quests, all editable by hand.
+  Players can join or leave mid-adventure, and the rules or co-op mode can change at any time.
+- **New adventure**: six built-in scenarios (cyberpunk heist, dark fantasy dungeon, zombie
+  survival, space salvage, pirate isles, cosmic horror) or your own story. There are ten
+  archetypes, and a player can be their own hero or one of the story's characters. It opens from
+  Play, the `play.rpg` command or `#/p/<id>/play?new=rpg`.
+- **Regenerate, swipe and continue** keep the sheets right: nothing is counted twice.
+- **New tasks** `rpg.open`, `rpg.turn`, `rpg.story` and `rpg.adjudicate`, all editable under
+  Presets > Tasks.
+
 ## 0.3.0
 
 Chat and group chat, worlds at every scale, faces that blink and talk, setup in one screen, and
