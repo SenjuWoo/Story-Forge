@@ -8,7 +8,7 @@
   `.github/workflows/release-verify.yml` (rebuilds a release from its tag).
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
 - **Tests**: `python server/storyforge.py verify` runs the three gates as one table:
-  `node --test tests/` (641), `python -I -m unittest discover -s tests/server -p "test_*.py"` (94),
+  `node --test tests/` (645), `python -I -m unittest discover -s tests/server -p "test_*.py"` (95),
   `python tests/e2e/smoke.py` (102 interface steps in headless Edge or Chrome, offline demo).
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
@@ -68,6 +68,8 @@
   recall, voice servers, sharper depth, microphone, first-run detection of a local text server.
 - Free community models sometimes write their planning into a reply; the group reply instruction
   asks for the message alone, which reduces it and cannot rule it out.
+- A dialog opened in one view stays open when the address changes underneath it.
+- The SillyTavern folder search looks in the usual places only; elsewhere the path is pasted.
 - VN scene outfits are stored but sprites are shared per character, so a scene does not yet
   repaint sprites per outfit.
 - `v0.1.0` predates the reproducible build and cannot be release-verified.
