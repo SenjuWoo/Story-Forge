@@ -90,6 +90,54 @@ export function joinContinuation(soFar, next) {
   return ' ';
 }
 
+// A sentence end: terminal punctuation, then any closing quotes, brackets or emphasis marks.
+const SENTENCE_END = /[.!?…—–~]["'”’»」』)\]*_]*/gu;
+const ENDS_COMPLETE = /[.!?…—–~]["'”’»」』)\]*_]*\s*$/u;
+
+/**
+ * Prose that was cut off at the length limit, trimmed back to its last complete sentence so a
+ * block never ends on a fragment (the next continuation would restate it). Text that already ends
+ * on a sentence is returned unchanged; so is text where the trim would drop more than
+ * `maxLoss` of it (a single long unfinished sentence is better than nothing).
+ * @param {string} text
+ * @param {{ maxLoss?: number }} [opts]
+ * @returns {string}
+ */
+export function completeProse(text, { maxLoss = 0.4 } = {}) {
+  const t = String(text || '').trimEnd();
+  if (!t || ENDS_COMPLETE.test(t)) return t;
+  let cut = -1;
+  for (const m of t.matchAll(SENTENCE_END)) {
+    const end = m.index + m[0].length;
+    if (end < t.length && /\s/.test(t[end])) cut = end;
+  }
+  if (cut < 0 || cut < t.length * (1 - maxLoss)) return t;
+  return t.slice(0, cut);
+}
+
+/**
+ * Remove from the start of `next` any text that repeats the end of `prev` (models often restate
+ * the last line before going on). Only overlaps of at least `min` characters count.
+ * @param {string} prev
+ * @param {string} next
+ * @param {{ min?: number, max?: number }} [opts]
+ * @returns {string}
+ */
+export function stripOverlap(prev, next, { min = 16, max = 400 } = {}) {
+  const a = String(prev || '').trimEnd();
+  const b = String(next || '');
+  const lead = b.length - b.trimStart().length;
+  const body = b.slice(lead);
+  for (let k = Math.min(max, a.length, body.length); k >= min; k--) {
+    if (a.endsWith(body.slice(0, k))) {
+      const rest = body.slice(k);
+      // Keep the cut only on a word boundary, so a shared prefix of two different words stays.
+      if (!rest || /^[\s,.;:!?…—–"'”’)\]]/u.test(rest) || /\s$/.test(body.slice(0, k))) return rest.replace(/^\s+/, '');
+    }
+  }
+  return b;
+}
+
 /**
  * Request metadata about the project (SPEC 6.4 meta.project), extended with names the offline
  * demo and diagnostics use. Never contains story text beyond the premise.

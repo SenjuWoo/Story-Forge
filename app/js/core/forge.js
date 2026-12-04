@@ -14,6 +14,9 @@ export { linkRelations, linkLocations, resolveName, normalizeName, characterFrom
 
 const str = (v) => (v === null || v === undefined ? '' : String(v).trim());
 const aborted = (err, signal) => (signal && signal.aborted) || (err && err.code === 'aborted') || isAbortError(err);
+// Stand-in names sent to the model when it must invent an entry the concept did not sketch.
+const NEW_CHARACTER = 'a new character (choose a fitting name)';
+const NEW_PLACE = 'a new place (choose a fitting name)';
 
 function genreNames(ctx, genreIds) {
   const names = (genreIds || []).map((id) => {
@@ -121,8 +124,17 @@ export async function sparkIdeas(ctx, { genreIds = [], count = 4, hint = '', sig
  * @returns {Promise<object>} Entry
  */
 export async function genCharacter(ctx, project, { name = '', role = '', oneLine = '', notes = '', signal } = {}) {
-  const r = await ctx.run('forge.character', { project, vars: { name, role, oneLine, notes }, signal });
-  return characterFromSheet(r.value, { name, role, oneLine });
+  const invent = !str(name);
+  const r = await ctx.run('forge.character', {
+    project, signal,
+    vars: {
+      name: invent ? NEW_CHARACTER : name, role: role || 'supporting',
+      oneLine: oneLine || 'someone this story still needs, unlike anyone already in the cast', notes
+    }
+  });
+  const sheet = r.value && typeof r.value === 'object' ? r.value : {};
+  if (invent && (!str(sheet.name) || normalizeName(sheet.name) === normalizeName(NEW_CHARACTER))) throw new Error('The model did not name the new character');
+  return characterFromSheet(sheet, { name, role, oneLine });
 }
 
 /**
@@ -135,10 +147,18 @@ export async function genCharacter(ctx, project, { name = '', role = '', oneLine
 export async function genLocation(ctx, project, { name = '', kind = '', oneLine = '', otherPlaces = [], signal } = {}) {
   const known = [...project.codex.filter((e) => e.type === 'location').map((e) => e.name), ...otherPlaces]
     .filter((n) => n && normalizeName(n) !== normalizeName(name));
+  const invent = !str(name);
   const r = await ctx.run('forge.location', {
-    project, vars: { name, kind, oneLine, otherPlaces: [...new Set(known)].join(', ') || 'none yet' }, signal
+    project, signal,
+    vars: {
+      name: invent ? NEW_PLACE : name, kind: kind || 'place',
+      oneLine: oneLine || 'somewhere scenes of this story will happen, unlike the places already known',
+      otherPlaces: [...new Set(known)].join(', ') || 'none yet'
+    }
   });
-  return locationFromData(r.value, { name, kind, oneLine });
+  const data = r.value && typeof r.value === 'object' ? r.value : {};
+  if (invent && (!str(data.name) || normalizeName(data.name) === normalizeName(NEW_PLACE))) throw new Error('The model did not name the new place');
+  return locationFromData(data, { name, kind, oneLine });
 }
 
 /**
@@ -266,8 +286,13 @@ export async function forgeProject(ctx, opts = {}) {
   if (!premise && concept.logline) project.premise = concept.logline;
 
   const sketches = (list, max) => (Array.isArray(list) ? list : []).filter((x) => x && str(x.name)).slice(0, Math.max(0, max));
-  const castSketch = sketches(concept.cast, castCount);
-  const placeSketch = sketches(concept.places, placeCount);
+  // A model may return fewer sketches than asked (a cut-off or lazy concept): the missing ones are
+  // invented one by one, so the cast and the map always reach the size the user chose. Not after a
+  // failed concept: the model is not answering, and the fallback project stays minimal.
+  const topUp = (list, want, blank) => (okConcept ? [...list, ...Array.from({ length: Math.max(0, want - list.length) }, (_, i) => blank(list.length + i))] : list);
+  const castSketch = topUp(sketches(concept.cast, castCount), castCount, (i) => ({ name: '', role: i === 0 ? 'protagonist' : '', oneLine: '', invent: true }));
+  const placeSketch = topUp(sketches(concept.places, placeCount), placeCount, () => ({ name: '', kind: '', oneLine: '', invent: true }));
+  const taken = (type) => new Set(project.codex.filter((e) => e.type === type).map((e) => normalizeName(e.name)));
 
   const perItem = async (stage, items, label, make) => {
     if (!items.length) {
@@ -279,12 +304,18 @@ export async function forgeProject(ctx, opts = {}) {
       let lastErr = null;
       for (const item of items) {
         try {
-          const e = addEntry(project, await make(item, sig));
+          const made = await make(item, sig);
+          if (item.invent && taken(made.type).has(normalizeName(made.name))) throw new Error(`${made.name} already exists`);
+          const e = addEntry(project, made);
           progress(e.name, { entry: e });
         } catch (err) {
           if (aborted(err, sig)) throw err;
           failed++;
           lastErr = err;
+          if (item.invent) {
+            progress(`One of the ${label} could not be invented: ${str(err && err.message)}`, { error: err });
+            continue;
+          }
           const e = addEntry(project, label === 'characters'
             ? characterFromSheet({}, { name: item.name, role: item.role, oneLine: item.oneLine })
             : locationFromData({}, { name: item.name, kind: item.kind, oneLine: item.oneLine }));
@@ -296,10 +327,13 @@ export async function forgeProject(ctx, opts = {}) {
     });
   };
 
-  await perItem('characters', castSketch, 'characters', (c, sig) => genCharacter(ctx, project, { name: c.name, role: c.role, oneLine: c.oneLine, signal: sig }));
+  await perItem('characters', castSketch, 'characters', (c, sig) => genCharacter(ctx, project, {
+    name: c.name, role: c.role, oneLine: c.oneLine, signal: sig,
+    notes: c.invent ? 'Invent this character from nothing: give them a name, a role in this story and an agenda of their own.' : ''
+  }));
   linkRelations(project);
   await perItem('places', placeSketch, 'places', (p, sig) => genLocation(ctx, project, {
-    name: p.name, kind: p.kind, oneLine: p.oneLine, otherPlaces: placeSketch.map((x) => x.name), signal: sig
+    name: p.name, kind: p.kind, oneLine: p.oneLine, otherPlaces: placeSketch.map((x) => x.name).filter(Boolean), signal: sig
   }));
   linkLocations(project);
 

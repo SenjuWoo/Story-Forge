@@ -8,12 +8,12 @@ import { resolveRole, getKey, firstRunSettings } from './settings.js';
 import { createPresets } from './presets.js';
 import { buildProse, buildUtility } from './prompt.js';
 import { newProject } from './schema.js';
-import { wordCount } from './util.js';
+import { wordCount, estimateTokens } from './util.js';
 import { LENGTHS, UTILITY_PARAMS } from '../data/index.js';
 import { demoHandler } from './demo.js';
-import { cleanProse, cleanText, joinContinuation, projectMeta } from './context-text.js';
+import { cleanProse, cleanText, joinContinuation, completeProse, projectMeta } from './context-text.js';
 
-export { cleanProse, cleanText, joinContinuation } from './context-text.js';
+export { cleanProse, cleanText, joinContinuation, completeProse, stripOverlap } from './context-text.js';
 
 const MAX_CONTINUATIONS = 3;
 const DEFAULT_CONTEXT = 8192;
@@ -301,7 +301,15 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
           provider: rp, model: resolved.model, models: resolved.models || undefined, messages, params, signal: opts.signal,
           onDelta, onReasoning: opts.onReasoning, onStatus: opts.onStatus, meta: { ...meta, attempt }
         });
-        addUsage(usage, r.usage);
+        if (r.usage && (Number(r.usage.promptTokens) || Number(r.usage.completionTokens))) {
+          addUsage(usage, r.usage);
+        } else {
+          // Providers that report no usage (AI Horde, some local servers): estimate, and say so.
+          const sent = messages.map((m) => (typeof m.content === 'string' ? m.content
+            : (Array.isArray(m.content) ? m.content.map((p) => (p && p.text) || '').join(' ') : ''))).join('\n');
+          addUsage(usage, { promptTokens: estimateTokens(sent), completionTokens: estimateTokens(r.text || ''), cost: r.usage && r.usage.cost });
+          usage.estimated = true;
+        }
         if (r.model) lastModel = r.model;
         return r;
       };
@@ -358,6 +366,8 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
           }
           attempts = cont + 1;
           text = cleanProse(text, task.instruction);
+          // Still cut off: end on the last whole sentence instead of a fragment.
+          if (finishReason === 'length' && opts.trimIncomplete !== false) text = completeProse(text);
         } else {
           const r = await call(built.messages, opts.onDelta, 1);
           finishReason = r.finishReason;

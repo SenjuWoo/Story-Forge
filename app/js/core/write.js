@@ -5,6 +5,7 @@ import { newChapter as makeChapter, newBlock, blockText, chapterText, touch } fr
 import { nowIso, wordCount } from './util.js';
 import { REWRITE_MODES } from '../data/index.js';
 import { storyHistory } from './prompt.js';
+import { stripOverlap } from './context-text.js';
 import { summarizeChapter } from './memory.js';
 
 /** Thrown by write tools. code: 'not_found' | 'bad_block'. */
@@ -43,8 +44,10 @@ function chapterFor(project, chapterId) {
   return ensureChapter(project);
 }
 
-function version(r) {
-  return { text: r.text, ts: nowIso(), model: r.model || '' };
+// `before` is the text the new prose follows: an echo of its last lines is dropped.
+function version(r, before = '') {
+  const text = before ? (stripOverlap(before, r.text) || r.text) : r.text;
+  return { text, ts: nowIso(), model: r.model || '' };
 }
 
 function sceneTail(chapter) {
@@ -66,8 +69,9 @@ export async function continueStory(ctx, project, { chapterId, direction = '', w
   const r = await ctx.run('write.continue', {
     project, chapterId: ch.id, history, words, signal, onDelta, onStatus, vars: { direction: dir ? `Direction: ${dir}` : '' }
   });
+  const before = sceneTail(ch);
   if (dir) ch.blocks.push(newBlock('direction', dir));
-  const block = newBlock('prose', '', { versions: [version(r)] });
+  const block = newBlock('prose', '', { versions: [version(r, before)] });
   ch.blocks.push(block);
   touch(project);
   return block;
@@ -88,7 +92,7 @@ export async function writeBeat(ctx, project, { beatId, chapterId, words, signal
     project, chapterId: ch.id, history: storyHistory(project, { chapterId: ch.id }), words, signal, onDelta, onStatus,
     vars: { beat: [str(beat.title), str(beat.summary)].filter(Boolean).join(': ') }
   });
-  const block = newBlock('prose', '', { versions: [version(r)] });
+  const block = newBlock('prose', '', { versions: [version(r, sceneTail(ch))] });
   ch.blocks.push(block);
   beat.done = true;
   beat.chapterId = ch.id;

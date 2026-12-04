@@ -48,7 +48,7 @@ export const TASKS = {
     shape: [{ title: S, premise: S }]
   },
   'forge.concept': {
-    kind: 'json', role: 'utility', context: 'none', rated: true, params: { max_tokens: 900, temperature: 1.0 },
+    kind: 'json', role: 'utility', context: 'none', rated: true, params: { max_tokens: 1500, temperature: 1.0 },
     vars: ['premise', 'imageNotes', 'genres', 'castCount', 'placeCount'],
     instruction: 'Develop this idea into the foundation of a story.\n\nIDEA: {{premise}}\n{{imageNotes}}\nGENRES: {{genres}}\n\nKeep everything the idea states. Add what it needs: a protagonist with a want and a flaw, opposition with a reason, a setting with its own rules, a central question. Sketch {{castCount}} characters (different roles, ages and agendas, at least one who complicates things) and {{placeCount}} places where scenes will happen.',
     format: '{"title": "", "logline": "one sentence: who wants what, what stands in the way, what it costs", "tone": "three or four words", "themes": ["", ""], "world": {"name": "", "summary": "4 to 6 sentences: place, era, how life works here, what is wrong with it", "era": "", "rules": "magic, technology or social rules that shape the plot, 2 to 4 sentences", "visualStyle": "one line: the look of this story for an illustrator (medium, palette, lighting)"}, "cast": [{"name": "", "role": "protagonist | antagonist | ally | rival | love interest | mentor | wildcard", "oneLine": "who they are and what they want"}], "places": [{"name": "", "kind": "tavern, bridge, flat ...", "oneLine": "what it is like and why scenes happen here"}]}',
@@ -69,14 +69,14 @@ export const TASKS = {
     shape: { name: S, kind: S, summary: S, description: S, atmosphere: S, visual: S, features: [S], links: [S] }
   },
   'forge.lore': {
-    kind: 'json', role: 'utility', context: 'digest', rated: false, params: { max_tokens: 900, temperature: 0.95 },
+    kind: 'json', role: 'utility', context: 'digest', rated: false, params: { max_tokens: 1300, temperature: 0.95 },
     vars: ['count', 'focus'],
     instruction: 'Write {{count}} lore entries this story will need: factions, history, customs, laws, creatures, technology or magic. {{focus}}\nEach entry states facts a writer must not contradict. No vague mood pieces.',
     format: '[{"name": "", "type": "lore | faction | item", "category": "history, custom, law, creature, magic, technology ...", "keys": ["words that should bring this entry to mind"], "summary": "one line", "body": "3 to 6 sentences of fact"}]',
     shape: [{ name: S, type: S, category: S, keys: [S], summary: S, body: S }]
   },
   'forge.outline': {
-    kind: 'json', role: 'utility', context: 'digest', rated: true, params: { max_tokens: 900, temperature: 0.9 },
+    kind: 'json', role: 'utility', context: 'digest', rated: true, params: { max_tokens: 1500, temperature: 0.9 },
     vars: ['count', 'direction'],
     instruction: 'Outline this story in {{count}} beats, from opening image to ending. {{direction}}\nEach beat is an event that changes the situation, caused by a choice, with a clear turn. Escalate. Include at least one reversal and one moment where the protagonist is wrong. The ending answers the central question.',
     format: '[{"title": "", "summary": "two or three sentences: what happens, who chooses what, what changes"}]',

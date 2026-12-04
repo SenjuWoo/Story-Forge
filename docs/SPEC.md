@@ -904,3 +904,18 @@ ms)`, `expect(cond, message)`, `text(sel)`.
   the top three as `models`; openrouter -> `openrouter/free`; other providers -> the first model
   from `listModels`; nothing found -> `LLMError{code:'bad_request'}` telling the user to pick a
   model in Settings. `ctx.run` accepts and forwards `onStatus`.
+
+#### Found by the first real-model run (AI Horde, community model)
+
+- **Forge top-up.** When a successful concept sketches fewer characters or places than `castCount` /
+  `placeCount`, `forgeProject` invents the missing ones one call at a time (`genCharacter` /
+  `genLocation` with an empty `name`). An invented entry without a name, or with a name already in
+  the codex, is dropped and reported through `onStage` progress; it is never stored as a stub.
+  After a failed concept nothing is topped up.
+- **No fragments.** Prose still cut off at the length limit after the automatic continuations is
+  trimmed to its last whole sentence (`completeProse`); `continueStory` and `writeBeat` drop an
+  echo of the previous text from the start of new prose (`stripOverlap`).
+- **Usage.** When a provider reports no token usage, `ctx.run` estimates it and sets
+  `usage.estimated`.
+- **Room for JSON.** `forge.concept`, `forge.lore` and `forge.outline` ask for 1500 / 1300 / 1500
+  output tokens: 900 cut the concept off before its cast and places on a verbose model.
