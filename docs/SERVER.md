@@ -107,12 +107,16 @@ With `--json` a command prints one JSON object on stdout and nothing on stderr u
 | `/api/st/find` | GET, HEAD | SillyTavern folders in the usual places: `{"found":[{"path","users","characters"}]}`. |
 | `/api/st/scan?path=<folder>` | GET, HEAD | Counts and file lists of one SillyTavern folder (read only). |
 | `/api/st/file?path=<folder>&rel=<user>/<kind>/<file>` | GET, HEAD | One file of it, or `<user>/settings.json` as the persona projection. |
+| `/api/sound` | GET | Sound routes: `{"app":"storyforge","ok":true,"assetforge":{found,ready,version,reason},"comfyui":[{url,version}]}`; `?refresh=1` probes again. `docs/AUDIO.md`. |
+| `/api/sound/sfx` | POST | `{prompt, seconds?, takes?, seed?, job}`: runs `assetforge run audio-sfx` (argument list, prompt in a file) and answers the audio file with `X-Sound-Ms`. One job at a time, recorded by PID. |
+| `/api/sound/cancel` | POST | `{job}`: stops that job's process and its children by PID: `{"ok":true,"job","stopped"}`. |
 
 Every error the server generates is JSON: `{"error":{"code":"…","message":"…"}}`. The codes are
 `bad_host`, `bad_origin`, `bad_path`, `bad_request`, `not_found`, `not_sillytavern`, `bad_type`,
 `app_missing`, `bad_collection`, `bad_id`, `bad_json`, `too_large`, `length_required`,
 `method_not_allowed`, `bad_target`, `host_not_allowed`, `redirect_blocked`,
-`upstream_unreachable`, `upstream_error`, `upstream_timeout`, `corrupt_document` and
+`upstream_unreachable`, `upstream_error`, `upstream_timeout`, `corrupt_document`, `bad_job`,
+`sfx_unavailable`, `sfx_busy`, `sfx_cancelled`, `sfx_failed`, `sfx_timeout` and
 `internal_error`.
 
 ### Local servers
@@ -220,9 +224,14 @@ read too) in parallel and answers within about 6 s whatever happens: a closed po
 - Cross-site guard: for every non-GET/HEAD request and every `/api/proxy` request, an `Origin`
   header, when present, must be `http://localhost:<port>` or `http://127.0.0.1:<port>`.
   Anything else, including `null`, gets 403.
-- `/api/detect` and `/api/st/*` read things on this PC, so they get the same Origin check on GET
-  and also refuse a `Sec-Fetch-Site` other than `same-origin` or `none` (403 `bad_origin`): a page
-  on another site cannot read them, even through a GET. They answer GET and HEAD only.
+- `/api/detect`, `/api/st/*` and `/api/sound*` read things on this PC (or start a program on it),
+  so they get the same Origin check on GET and also refuse a `Sec-Fetch-Site` other than
+  `same-origin` or `none` (403 `bad_origin`): a page on another site cannot read them, even through
+  a GET. `/api/detect` and `/api/st/*` answer GET and HEAD only; `/api/sound/sfx` and
+  `/api/sound/cancel` are POST.
+- `/api/sound/sfx` starts AssetForge with an argument list (the prompt goes in a file, never on
+  the command line), records the process by its PID and stops only that process and its children
+  on cancel, timeout or shutdown. Nothing is stopped by name.
 - The server sends no CORS headers. Every response closes its connection, so an unread body can
   never be read as a second request.
 - API keys stay in the browser. The server only relays the `Authorization` / `apikey` header of a

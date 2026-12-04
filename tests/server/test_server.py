@@ -484,7 +484,7 @@ class CliTests(unittest.TestCase):
                                   '--port', str(free_port()))
             report = json.loads(result.stdout)
             self.assertEqual(set(report), {'ok', 'health', 'version', 'python', 'app', 'library', 'port', 'local',
-                                           'online', 'toolchain', 'payload', 'problems', 'warnings'})
+                                           'online', 'toolchain', 'payload', 'sound', 'problems', 'warnings'})
             self.assertFalse(report['ok'])  # temp app has no index.html
             self.assertEqual(result.returncode, 1)
             self.assertEqual(report['app'], {'path': str(app), 'present': False})

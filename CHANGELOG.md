@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Generated sound and animated scenes
+- **Scene music**: each Play scene (place, mood, genre) gets a short theme from ACE-Step 1.5 in
+  ComfyUI, 30 s by default (15-120), instrumental, made once and kept with the story; themes
+  cross-fade. The writer model picks the tags, tempo and key from the scene (`audio.music`); with no
+  model a table per mood does. The all-in-one turbo checkpoint is used first; the keys and files
+  come from the server.
+- **Sound effects**: the sounds a reply writes (`*the door shuts with a hard —SLAM—*`, CAPS like
+  CRASH inside narration) are made with AssetForge (`audio-sfx`) or Stable Audio Open in ComfyUI,
+  once per sound, and played from the cache after that. "Sound for this" on a reply makes its
+  sounds now. A new sound takes 15-90 s, so its first time plays late or next time.
+- **Animate scenes**: a fresh scene picture becomes a short looping clip in place of the still
+  where the picture source can make videos.
+- **One GPU job at a time**: pictures, videos, music and effects from local servers wait in one
+  queue; clips wait behind everything else.
+- Settings > Interface > Sound: everything off by default, lengths, takes, volumes, the music
+  server, Check, Try a theme, Try an effect, and what each costs.
+- Launcher: `GET /api/sound`, `POST /api/sound/sfx`, `POST /api/sound/cancel` start AssetForge with
+  an argument list (the prompt in a file), record the job by PID and stop only that process and its
+  children. `doctor` and `capabilities` show sound as optional. `docs/AUDIO.md`.
+
 ## 0.4.0
 
 ### Home: every mode on one screen

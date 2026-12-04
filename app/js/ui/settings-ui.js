@@ -1,7 +1,7 @@
 // Settings > Story defaults (rating, style, art style for new projects) and Interface (theme,
 // accent, text size, reading face, typewriter, reduce motion, living images, soundscape, and the
 // Voices section: read aloud, browser voices or a speech server, the narrator, each character's
-// voice, and a box to try speech input). docs/VOICE.md.
+// voice, and a box to try speech input; docs/VOICE.md) and the Sound section (settings-sound.js, docs/AUDIO.md).
 
 import { h, signal, computed, Field, Select, Segmented, Slider, Toggle, Button, Chips, TextInput, icon } from './kit.js';
 import { getKey, setKey } from '../core/settings.js';

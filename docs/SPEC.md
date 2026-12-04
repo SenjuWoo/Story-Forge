@@ -1464,3 +1464,48 @@ the user. Reference: `docs/API-WORLD.md` ("A company, and the leader").
 - **Schema additions** (optional; a 0.3.0 project loads and ticks unchanged): `sim.company`,
   `sim.lead`, `sim.goneIds`, `agent.gone`, `agent.goneT`, `event.leadId`, `project.world.company`.
 - **Tasks** added to `data/tasks.js`: `sim.directive`.
+
+### 6.25 Amendments: generated sound and animated scenes (binding)
+
+Play can score a scene, voice the sounds a reply writes and let a fresh scene picture move, all on
+the local GPU through ComfyUI, AssetForge or SwarmUI. Off by default; nothing is filtered or
+softened and nothing is downloaded. Reference: `docs/AUDIO.md`.
+
+- **Settings** (`settings.sound`, `core/sound-settings.js`, defaults in `data/sound.js`): `music`
+  (off), `musicSeconds` 30 (15-120), `musicLoop` (off), `musicVariant` auto, `musicVolume`,
+  `comfyUrl`; `sfx` (off), `sfxSeconds` 3 (1-10), `sfxTakes` 1 (1-4), `sfxPerReply` 2 (1-4),
+  `sfxRoute` auto | assetforge | comfyui, `sfxVolume`; `animate` (off). Settings > Interface > Sound.
+- **Music** (`core/audio-gen.js`): `buildAceGraph(variant, p)` builds the ACE-Step 1.5 graph in API
+  format, node for node and value for value the graph comfy-forge `TOOLS/music.py build` writes
+  (tested against its output for aio, turbo and xl-sft); instrumental unless lyrics are given.
+  `detectAce(env)` reads the nodes, save node, model files, keys, time signatures and languages
+  from `/object_info`; aio first. `generateMusic(ctx, req)` runs it through the picture engine's
+  ComfyUI client (`runGraph`, the launcher proxy, cancel of its own job) and returns an asset with
+  `meta.role` music.
+- **Sound effects**: `sfxRoute(ctx)` picks AssetForge through the launcher (`POST /api/sound/sfx`)
+  when it is found and ready, else Stable Audio Open in ComfyUI (`buildStableAudioGraph`,
+  `detectStableAudio`). `generateSfx(ctx, req)` returns an asset with `meta.role` sfx.
+- **Cues** (`core/sound-cues.js`, `extractCues(text, { narrator, max })`): an em-dash sound inside
+  narration (any case) and CAPS onomatopoeia inside narration; dialogue stutters, em-dash asides
+  in prose and shouted dialogue are not cues.
+- **Cache** (`project.sound = { cues: { [key]: { assetId, kind, text, prompt, seconds, createdAt } },
+  scenes: { [signature]: key } }`): `ensureCueSound` keys an effect on its cue text and length
+  (`sfxKey`), `ensureSceneMusic` a theme on its scene signature (place, ambience, genre, length,
+  loop) and its prompt hash (`musicKey`). The cache is read before any model call; concurrent
+  requests for one key share one job; a missing asset is made again.
+- **GPU queue** (`core/gpu-queue.js`, `gpuQueue(ctx)`): pictures and videos from a local picture
+  server, music and effects run one at a time per app; higher priority first; a stop while waiting
+  removes the job. `generateImage` / `generateVideo` accept `gpuPriority`; animated scenes use -1.
+- **Play** (`ui/play-sound.js`, `ui/scene-motion.js`): a theme per scene, cross-faded; the cues of
+  each new reply (cached ones play as the message shows, a new one when ready if its message is
+  still the latest); "Sound for this" on replies while effects are on; with Animate scenes and
+  `videoSupport` ok, every fresh "Illustrate this moment" picture gets a clip linked as
+  `assetLinks[still].video` that loops muted over the still (hidden under reduce motion).
+- **Launcher** (`server/storyforge.py`): `GET /api/sound`, `POST /api/sound/sfx`,
+  `POST /api/sound/cancel`; AssetForge found by probe (`ASSETFORGE`, else PATH), run as an
+  argument list with the prompt in a file, one job at a time, recorded by PID and stopped with its
+  children by that PID on cancel, timeout (600 s) or shutdown. `doctor` and `capabilities` report
+  sound as optional information. Errors in `docs/SERVER.md`.
+- **Tasks** added to `data/tasks.js`: `audio.music` (scene to ACE-Step tags, bpm, key) and
+  `audio.sfx` (cue to a caption-style effect prompt), both with demo builders.
+- **Schema additions** (optional): `settings.sound`, `project.sound`.

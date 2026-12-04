@@ -214,6 +214,24 @@ export const steps = [
     }
   },
   {
+    name: 'settings: the Sound section renders, everything off by default, a toggle saves (docs/AUDIO.md)',
+    async run(app, { go, waitFor, expect }) {
+      await go('#/settings?tab=interface');
+      const section = await waitFor('[data-setting="sound"]');
+      const sw = (key) => section.querySelector(`[data-setting="sound.${key}"] [role="switch"]`);
+      for (const key of ['music', 'sfx', 'animate']) {
+        expect(sw(key) && sw(key).getAttribute('aria-checked') === 'false', `${key} off by default`);
+      }
+      expect(app.settings.sound.musicSeconds === 30 && app.settings.sound.sfxSeconds === 3, 'default lengths 30 s and 3 s');
+      expect(section.querySelector('input[aria-label="ComfyUI address for music"]') && section.querySelector('.set-sound-check'), 'music server address and Check');
+      sw('music').click();
+      await waitFor(async () => (await app.store.get('settings', 'app')).sound.music === true);
+      sw('music').click();
+      await waitFor(async () => (await app.store.get('settings', 'app')).sound.music === false);
+      expect(app.settings.sound.music === false, 'scene music back off');
+    }
+  },
+  {
     name: 'settings: add a provider from a template and remove it',
     async run(app, { go, click, waitFor, expect }) {
       await go('#/settings?tab=models');

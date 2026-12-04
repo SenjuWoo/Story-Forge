@@ -119,6 +119,7 @@ class DoctorGroupTests(unittest.TestCase):
         kw.setdefault('port', free_port())
         kw.setdefault('local_targets', [])
         kw.setdefault('tools', TOOLS)
+        kw.setdefault('sound', sf.sound_report(False))  # no AssetForge or ComfyUI probe in unit tests
         return sf.doctor_report(app_dir=app, **kw)
 
     def assert_well_formed(self, report) -> None:
