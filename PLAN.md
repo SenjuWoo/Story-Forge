@@ -15,9 +15,9 @@ images and an OLED-first interface. Contract: `docs/SPEC.md`.
 | T06a | Design system and component kit | complete | T02 | cmd:node --test tests/kit.test.js | cmd:node --test tests/ @ 47a571a exit=0 |
 | T06b | Living images engine (WebGL parallax, particles, soundscape) | complete | T02 | cmd:node --test tests/living.test.js | cmd:node --test tests/ @ 89b2cb0 exit=0 |
 | T06c | Real-model run of the engines (AI Horde, no key) and the fixes it forced | complete | T06 | file:docs/EVIDENCE.md | file:docs/EVIDENCE.md (run 2 @ 0581870: every stage done, 2/2 cast, 2/2 places); cmd:node --test tests/ @ 0581870 exit=0 |
-| T07 | UI shell, onboarding, library, settings, self-test runner, browser smoke driver | in progress | T05, T06 | cmd:python tests/e2e/smoke.py | - |
-| T08 | Forge + Write + Bible views, immersive reader (vertical slice) | pending | T07 | cmd:python tests/e2e/smoke.py | - |
-| T09 | Play, Visual Novel, Manga, Gallery, Living World, Codex, Presets views | pending | T07 | cmd:python tests/e2e/smoke.py | - |
+| T07 | UI shell, onboarding, library, settings, self-test runner, browser smoke driver, shared pictures/sound module | complete | T05, T06 | cmd:python tests/e2e/smoke.py | cmd:python tests/e2e/smoke.py @ 16a29da exit=0 (16 steps); cmd:node --test tests/ @ 16a29da exit=0 (343 pass) |
+| T08 | Forge + Write + Bible views, immersive reader (vertical slice) | in progress | T07 | cmd:python tests/e2e/smoke.py | - |
+| T09 | Play, Visual Novel, Manga, Gallery, Living World, Codex, Presets views | in progress | T07 | cmd:python tests/e2e/smoke.py | - |
 | T10 | Real-model run in the browser through the launcher | pending | T08 | file:docs/EVIDENCE.md | - |
 | T11 | Docs (README, CHANGELOG, guides), version, licence | pending | T09, T10 | file:README.md | - |
 | T12 | Independent verification, fixes, commit, tag v0.1.0 | pending | T11 | cmd:node --test tests/ && python -I -m unittest discover -s tests/server -p "test_*.py" && python tests/e2e/smoke.py | - |

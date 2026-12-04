@@ -7,15 +7,15 @@
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
 - **Tests**: `node --test tests/` and `python -I -m unittest discover -s tests/server -p "test_*.py"`
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: commit `0581870` (engines, server, kit, living images; no app page yet).
+- **Last known good**: commit `16a29da` (the app opens: Home, onboarding, Settings; no story views yet).
 
 ## NEXT ACTION
-- T07 (shell: `app/index.html`, `app/js/ui/app.js`, `shell.js`, `router.js`, Home, onboarding,
-  Settings, `selftest.js`, `tests/e2e/smoke.py`, `docs/SHELL.md`) is being built. Verify it
-  (`node --test tests/`, `python tests/e2e/smoke.py`, look at it in a browser), commit, then build
-  the views against `docs/SHELL.md`: Forge + Write + Bible first, then Play + Visual Novel,
-  Manga + Gallery, World, Codex + Presets. Each view owns `app/js/ui/views/<name>.js`,
-  `app/css/view-<name>.css` and `app/js/ui/selftest/<name>.js`.
+- Five view packages are being built against `docs/SHELL.md`, each in its own files
+  (`app/js/ui/views/<name>.js`, helpers `<name>-*.js`, `app/css/view-<name>.css`,
+  `app/js/ui/selftest/<name>.js`): Forge + Write + Bible; Play + Visual Novel; Manga + Gallery;
+  World; Codex + Presets. When each lands: run `node --test tests/` and
+  `python tests/e2e/smoke.py`, look at it in a browser, fix, commit. Then the full smoke run with
+  every step file, a real-model run in the browser, README, verifier pass, tag `v0.1.0`.
 
 ## Done
 - Spec (`docs/SPEC.md`), plan, ownership record, repository skeleton.
@@ -26,6 +26,9 @@
 - Local server and single launcher (`docs/SERVER.md`), 24 tests.
 - Design system and kit (`docs/UI.md`, `app/kit-demo.html`); living images (`docs/LIVING.md`,
   `app/living-demo.html`).
+- App shell (`docs/SHELL.md`): page, rail, top bar, routing, Home, onboarding, Settings, model
+  switch, context inspector, command palette, self-test (`?selftest=1`) and its headless driver
+  `tests/e2e/smoke.py`; shared pictures and sound for views (`app/js/ui/media.js`).
 - Real model, no key: a forge and a continuation ran through AI Horde from Node; its defects are
   fixed and covered by `tests/field.test.js`.
 
