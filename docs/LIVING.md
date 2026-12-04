@@ -67,7 +67,7 @@ export function mount(el, app, params) {
   const preset = resolvePreset(scene.living || pickLivingPreset(scene.prompt)); // explicit choice wins
   const live = createLivingImage(stage, {
     preset,
-    reduceMotion: app.settings.reduceMotion                // the media query is watched automatically
+    reduceMotion: app.settings.ui.reduceMotion                // the media query is watched automatically
   });
   app.asset(scene.imageId).then((url) => url && live.setSource(url));
   const sound = createSoundscape();                        // play() from a user gesture (a click)

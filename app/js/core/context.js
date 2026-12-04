@@ -90,7 +90,7 @@ function addUsage(total, u) {
  *   keyStorage?: object, log?: Function }} [opts]
  * @returns {object} ctx: run, models, modelInfo, contextLength, resolve, on, settings, presets, store
  */
-export function createContext({ store = null, settings, presets, fetchImpl, keyStorage, log } = {}) {
+export function createContext({ store = null, settings, presets, fetchImpl, keyStorage, log, proxyBase } = {}) {
   const listeners = new Map();
   const modelCache = new Map();
 
@@ -108,6 +108,7 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
     const c = {};
     if (fetchImpl) c.fetchImpl = fetchImpl;
     if (log) c.log = log;
+    if (proxyBase !== undefined) c.proxyBase = proxyBase;
     if (Object.keys(c).length) configureLLM(c);
   };
 

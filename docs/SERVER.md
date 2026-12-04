@@ -43,7 +43,7 @@ python server/storyforge.py <same commands>
 | Route | Methods | Notes |
 | --- | --- | --- |
 | `/`, `/<file>` | GET, HEAD | Static files from `app/` only. Fixed MIME map (`.js` is `text/javascript`), `Cache-Control: no-cache`, ETag. Rejected paths: `..`, dot-segments, `\`, `:` and anything that resolves outside `app/`. |
-| `/api/ping` | GET | `{"app":"storyforge","version":"…","store":true,"proxy":true}` |
+| `/api/ping` | GET | `{"app":"storyforge","version":"…","store":true,"proxy":true,"library":"<folder of the library>"}` |
 | `/api/store/<coll>` | GET | `[{id, title, updatedAt?, kind?, index?}]`, sorted by id. `title = doc.title \|\| doc.name \|\| id`. The other keys appear only when the document has them. |
 | `/api/store/<coll>/<id>` | GET, PUT, DELETE | `coll` must be one of `projects`, `presets`, `assets`, `settings`. `id` must match `^[A-Za-z0-9_-]{1,64}$`. PUT answers `{"ok":true,"id":…}`. |
 | `/api/proxy/<http\|https>/<host[:port]>/<path>?<query>` | any | Streamed pass-through. Details below. |

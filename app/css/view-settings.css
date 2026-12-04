@@ -1,0 +1,78 @@
+/* Settings view. Tokens only. */
+
+.settings { max-width: 920px; margin: 0 auto; padding: var(--s-6) var(--s-6) var(--s-8); display: flex; flex-direction: column; gap: var(--s-4); }
+.settings-head { display: flex; flex-direction: column; gap: 4px; }
+.settings-title { font-family: var(--font-read); font-weight: 400; font-size: 30px; color: var(--text); }
+.settings-sub { font-size: 13px; }
+.settings-tabs { position: sticky; top: 0; z-index: 2; background: var(--bg); padding-top: var(--s-2); }
+.settings-panel { outline: none; padding-top: var(--s-3); }
+.settings-panel > div { display: flex; flex-direction: column; gap: var(--s-6); }
+
+.set-section { display: flex; flex-direction: column; gap: var(--s-3); }
+.set-section-head { display: flex; flex-direction: column; gap: 2px; }
+.set-h { font-size: 14px; font-weight: 600; color: var(--text); }
+.set-sub { font-size: 12.5px; }
+.set-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.set-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3) var(--s-4); }
+.set-note { display: flex; align-items: flex-start; gap: 6px; font-size: 12.5px; line-height: 1.5; }
+.set-warn { color: var(--warn); }
+.set-link { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-text); font-size: 12.5px; text-decoration: none; }
+.set-link:hover { text-decoration: underline; }
+
+/* Providers */
+.set-providers { display: flex; flex-direction: column; gap: var(--s-2); }
+.set-provider {
+  display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface-1); box-shadow: var(--hi);
+}
+.set-provider-head { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
+.set-provider-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 220px; }
+.set-provider-name strong { font-size: 13.5px; font-weight: 600; }
+.set-provider-url { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-provider-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.set-provider-actions { display: flex; align-items: center; gap: 4px; }
+.set-key { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; font-size: 12.5px; }
+.set-key .sf-input { width: min(320px, 100%); }
+.set-key-hint { flex-basis: 100%; font-size: 11.5px; line-height: 1.45; }
+.set-oauth { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; font-size: 12.5px; }
+.set-edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3) var(--s-4); padding-top: var(--s-2); border-top: 1px solid var(--line); }
+.set-toggles { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--s-3) var(--s-6); }
+.set-result { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-dim); line-height: 1.5; }
+.set-result[data-ok="true"] svg { color: var(--ok); }
+.set-result[data-ok="false"] { color: var(--text); }
+.set-result[data-ok="false"] svg { color: var(--warn); flex: none; }
+.set-test-img { width: 64px; height: 64px; border-radius: var(--r-1); border: 1px solid var(--line); object-fit: cover; }
+
+/* Roles */
+.set-roles { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface-1); }
+.set-role { display: grid; grid-template-columns: minmax(150px, 210px) minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); }
+.set-role + .set-role { border-top: 1px solid var(--line); }
+.set-role-text { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
+.set-role-text strong { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.set-role-model { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.set-role-label { font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-role-info { font-size: 11.5px; }
+.set-role-info:empty { display: none; }
+.set-role-actions { display: flex; gap: 4px; }
+
+/* Interface. A Field is a flex column, which would stretch segmented controls into empty bars. */
+.settings .sf-field > .sf-seg { align-self: flex-start; max-width: 100%; }
+.settings .sf-field > .sf-slider { max-width: 520px; }
+.set-color { width: 34px; height: 30px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-1); background: none; cursor: pointer; }
+.set-color::-webkit-color-swatch-wrapper { padding: 3px; }
+.set-color::-webkit-color-swatch { border: 0; border-radius: 3px; }
+.set-sample { margin: var(--s-2) 0 0; padding: var(--s-4) var(--s-5); border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg); max-width: none; }
+
+/* Data */
+.set-location { display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-3) var(--s-4); border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface-1); }
+.set-location > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.set-location > svg { color: var(--text-faint); margin-top: 2px; }
+.set-path { font-size: 12px; word-break: break-all; }
+
+@media (max-width: 719.98px) {
+  .settings { padding: var(--s-4) var(--s-4) var(--s-7); }
+  .settings-title { font-size: 24px; }
+  .set-grid, .set-edit { grid-template-columns: 1fr; }
+  .set-role { grid-template-columns: 1fr; gap: var(--s-2); }
+  .settings-tabs { overflow-x: auto; }
+}

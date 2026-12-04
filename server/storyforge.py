@@ -516,7 +516,8 @@ class StoryForgeHandler(BaseHTTPRequestHandler):
             if method not in ('GET', 'HEAD'):
                 return self._error(405, 'method_not_allowed', 'use GET', {'Allow': 'GET, HEAD'})
             return self._send_json(200, {'app': 'storyforge', 'version': self.server.version,
-                                         'store': True, 'proxy': True})
+                                         'store': True, 'proxy': True,
+                                         'library': str(self.server.library.root)})
         parts = path.rstrip('/').split('/')  # ['', 'api', 'store', coll, id]
         if len(parts) in (4, 5) and parts[2] == 'store':
             coll = parts[3]

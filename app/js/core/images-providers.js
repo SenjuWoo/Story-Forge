@@ -333,7 +333,7 @@ export async function generateImage(ctx, { prompt, negative = '', width = 1024, 
   const size = fitImageSize(providerId, width, height, { keyed: !!key });
   const s = Number.isFinite(Number(seed)) ? Math.abs(Math.floor(Number(seed))) % 2147483647 : 1 + Math.floor((Date.now() % 2147483646));
   const env = {
-    fetchImpl: (ctx && ctx.fetchImpl) || globalThis.fetch, proxyBase: ctx && ctx.proxyBase, signal, onProgress,
+    fetchImpl: (...a) => ((ctx && ctx.fetchImpl) ? ctx.fetchImpl(...a) : globalThis.fetch(...a)), proxyBase: ctx && ctx.proxyBase, signal, onProgress,
     pollMs: Math.max(0, Number(pollMs) || 0), key, model: (role && role.model) || own.model || '', baseUrl, maxPolls: ctx && ctx.imageMaxPolls
   };
   const req = { prompt: text, negative: String(negative || '').trim(), width: size.width, height: size.height, seed: s };

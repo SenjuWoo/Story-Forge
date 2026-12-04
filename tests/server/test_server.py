@@ -10,6 +10,7 @@ import contextlib
 import http.client
 import io
 import json
+import os
 import re
 import socket
 import subprocess
@@ -242,7 +243,9 @@ class ApiTests(ServerCase):
     def test_ping(self):
         status, data = self.json_request('GET', '/api/ping')
         self.assertEqual(status, 200)
+        library = data.pop('library')
         self.assertEqual(data, {'app': 'storyforge', 'version': EXPECTED_VERSION, 'store': True, 'proxy': True})
+        self.assertTrue(os.path.isabs(library) and os.path.basename(library) == 'library', library)
 
     def test_store_crud_with_bak_and_trash(self):
         doc = {'title': 'One', 'updatedAt': '2026-01-01T00:00:00Z', 'kind': 'project', 'index': {'words': 3},

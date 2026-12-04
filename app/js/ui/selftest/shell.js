@@ -1,0 +1,269 @@
+// Self-test steps for the shell package (U0). Run by ../selftest.js under ?selftest=1 against the
+// offline demo provider and a memory store. Each step: { name, run(app, helpers) }.
+
+import { LLMError } from '../../core/llm.js';
+import { STARTERS } from '../../data/index.js';
+import { PROJECT_VIEWS } from '../router.js';
+
+const viewState = () => document.querySelector('#view')?.dataset.viewState;
+const viewName = () => document.querySelector('#view')?.dataset.view;
+const rendered = (name) => () => viewName() === name && ['ready', 'placeholder', 'error'].includes(viewState());
+
+export const steps = [
+  {
+    name: 'app object matches the contract',
+    async run(app, { expect }) {
+      const fns = ['openProject', 'closeProject', 'saveProject', 'newProject', 'deleteProject', 'listProjects', 'saveSettings', 'navigate',
+        'task', 'explainError', 'asset', 'saveAsset', 'speak', 'stopSpeaking', 'theme', 'accent', 'on', 'emit', 'duplicateProject',
+        'importProjectFile', 'exportProject', 'modelLabel', 'openModelSwitch', 'openContextInspector', 'setImmersive', 'css', 'showError'];
+      for (const f of fns) expect(typeof app[f] === 'function', `app.${f} is a function`);
+      for (const s of ['project', 'route', 'saveState', 'revision', 'tasks', 'lastReport', 'immersive']) {
+        expect(app[s] && typeof app[s].get === 'function' && typeof app[s].subscribe === 'function', `app.${s} is a signal`);
+      }
+      for (const o of ['ctx', 'store', 'settings', 'presets']) expect(app[o] && typeof app[o] === 'object', `app.${o} is present`);
+      expect(typeof app.commands.register === 'function' && typeof app.commands.list === 'function', 'app.commands registry');
+      expect(typeof app.version === 'string' && app.version.length > 0, 'app.version');
+      expect(typeof app.isLauncher === 'boolean', 'app.isLauncher is boolean');
+      expect(app.ctx.settings === app.settings, 'ctx.settings is app.settings');
+      expect(app.store.kind === 'memory', 'self-test runs on a memory store');
+      expect(app.settings.roles.writer.providerId === 'mock', 'writer is the offline demo');
+      expect(typeof app.ctx.getKey === 'function' && 'proxyBase' in app.ctx, 'ctx.getKey and ctx.proxyBase are set for the image engine');
+    }
+  },
+  {
+    name: 'boot reached Home',
+    async run(app, { waitFor, expect }) {
+      await waitFor('#view[data-view="home"][data-view-state="ready"]');
+      const n = await waitFor(() => document.querySelectorAll('.home-starter').length);
+      expect(n === STARTERS.length && n >= 3, `${STARTERS.length} starter worlds are shown (got ${n})`);
+      expect(document.querySelector('.home-forge'), 'the primary action is there');
+      expect(getComputedStyle(document.documentElement).backgroundColor === 'rgb(0, 0, 0)', 'oled background is true black');
+    }
+  },
+  {
+    name: 'rail reaches every top-level route',
+    async run(app, { click, waitFor, expect }) {
+      for (const name of ['forge', 'presets', 'settings', 'home']) {
+        await click(`[data-rail="${name}"]`);
+        await waitFor(rendered(name));
+        expect(viewState() !== 'error', `${name} rendered without an error`);
+        expect(document.querySelector(`[data-rail="${name}"]`).getAttribute('aria-pressed') === 'true', `${name} is marked active`);
+      }
+      expect(!document.querySelector('[data-rail="write"]'), 'project views are hidden while no project is open');
+    }
+  },
+  {
+    name: 'unknown routes fall back to Home',
+    async run(app, { go, expect }) {
+      await go('#/somewhere/else');
+      expect(viewName() === 'home', 'unknown route -> home');
+      await go('#/p/prj_doesnotexist/write');
+      expect(viewName() === 'home' && !app.project.get(), 'missing project -> home');
+    }
+  },
+  {
+    name: 'opening a starter world lands on Write with the project set',
+    async run(app, { click, waitFor, expect }) {
+      await waitFor('.home-starter');
+      await click('.home-starter .sf-card-hit');
+      await waitFor(() => app.project.get() && rendered('write')());
+      const p = app.project.get();
+      expect(p.title === STARTERS[0].title, `project title is the starter's (${p.title})`);
+      expect(app.route.get().projectId === p.id && app.route.get().name === 'write', 'route is the project write view');
+      expect(location.hash === `#/p/${p.id}/write`, 'hash is #/p/<id>/write');
+      expect(document.querySelector('[data-rail="write"]'), 'project views appear in the rail');
+      expect(document.querySelector('.shell-title')?.textContent === p.title, 'title shows in the top bar');
+    }
+  },
+  {
+    name: 'every project view renders',
+    async run(app, { click, go, waitFor, expect }) {
+      const p = app.project.get();
+      expect(p, 'a project is open');
+      for (const name of PROJECT_VIEWS.filter((v) => v !== 'bible')) {
+        await click(`[data-rail="${name}"]`);
+        await waitFor(rendered(name));
+        expect(viewState() !== 'error', `${name} rendered without an error`);
+      }
+      await go(`#/p/${p.id}/bible`);
+      expect(viewName() === 'bible' && viewState() !== 'error', 'bible rendered');
+      await go(`#/p/${p.id}/write`);
+    }
+  },
+  {
+    name: 'rename the project inline',
+    async run(app, { click, waitFor, expect, sleep }) {
+      await click('.shell-title');
+      const input = await waitFor('.shell-title-input');
+      input.value = 'Self-test Harbour';
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await waitFor(() => document.querySelector('.shell-title')?.textContent === 'Self-test Harbour');
+      expect(app.project.get().title === 'Self-test Harbour', 'project.title updated');
+      await sleep(0);
+      expect(['dirty', 'saving', 'saved'].includes(app.saveState.get()), 'save state reflects the change');
+    }
+  },
+  {
+    name: 'save round-trips through the store',
+    async run(app, { expect, waitFor }) {
+      const p = app.project.get();
+      const ok = await app.saveProject({ now: true });
+      expect(ok === true, 'saveProject({ now }) resolved true');
+      const doc = await app.store.get('projects', p.id);
+      expect(doc && doc.title === 'Self-test Harbour', `stored title is the new one (${doc && doc.title})`);
+      expect(doc.index && Array.isArray(doc.index.genreIds), 'listing index carries genres');
+      await waitFor(() => app.saveState.get() === 'saved');
+      const listed = (await app.listProjects()).find((s) => s.id === p.id);
+      expect(listed && listed.title === 'Self-test Harbour', 'listProjects sees the new title');
+    }
+  },
+  {
+    name: 'settings: theme to paper and back, text size',
+    async run(app, { go, click, waitFor, expect }) {
+      await go('#/settings?tab=interface');
+      await waitFor('[data-setting="theme"]');
+      const pick = (label) => [...document.querySelectorAll('[data-setting="theme"] .sf-seg-item')].find((b) => b.textContent.trim() === label);
+      pick('Paper').click();
+      await waitFor(() => document.documentElement.dataset.theme === 'paper');
+      expect(app.settings.ui.themeId === 'paper', 'settings.ui.themeId is paper');
+      const stored = await app.store.get('settings', 'app');
+      await waitFor(async () => (await app.store.get('settings', 'app'))?.ui.themeId === 'paper');
+      expect(stored, 'settings are stored');
+      expect(getComputedStyle(document.documentElement).backgroundColor !== 'rgb(0, 0, 0)', 'paper is not black');
+      pick('OLED').click();
+      await waitFor(() => document.documentElement.dataset.theme === 'oled');
+      const range = document.querySelector('[data-setting="textSize"] input');
+      range.value = '21';
+      range.dispatchEvent(new Event('input', { bubbles: true }));
+      range.dispatchEvent(new Event('change', { bubbles: true }));
+      await waitFor(() => document.documentElement.style.getPropertyValue('--read-size') === '21px');
+      expect(app.settings.ui.textSize === 21, 'text size saved in settings');
+      range.value = '18';
+      range.dispatchEvent(new Event('input', { bubbles: true }));
+      range.dispatchEvent(new Event('change', { bubbles: true }));
+      await waitFor(() => document.documentElement.style.getPropertyValue('--read-size') === '');
+      await click('[data-setting="reduceMotion"] [role="switch"]');
+      await click('[data-setting="reduceMotion"] [role="switch"]');
+      expect(app.settings.ui.reduceMotion === true, 'reduce motion toggles and stays on for the test');
+    }
+  },
+  {
+    name: 'settings: add a provider from a template and remove it',
+    async run(app, { go, click, waitFor, expect }) {
+      await go('#/settings?tab=models');
+      const before = app.settings.providers.length;
+      await click('[data-action="add-provider"]');
+      const item = await waitFor(() => [...document.querySelectorAll('.sf-menu-item')].find((b) => b.textContent.includes('llama.cpp')));
+      item.click();
+      await waitFor(() => app.settings.providers.length === before + 1);
+      const added = app.settings.providers.find((p) => p.templateId === 'llamacpp');
+      expect(added && added.useProxy === true, 'llama.cpp provider added with the proxy flag');
+      await waitFor(() => document.querySelector(`[data-provider-id="${added.id}"]`));
+      expect((await app.store.get('settings', 'app')).providers.some((p) => p.id === added.id), 'provider saved');
+      await click(`[data-provider-id="${added.id}"] [data-action="remove-provider"]`);
+      const confirm = await waitFor(() => [...document.querySelectorAll('.sf-modal button')].find((b) => b.textContent.trim() === 'Remove'));
+      confirm.click();
+      await waitFor(() => !app.settings.providers.some((p) => p.id === added.id));
+      await waitFor(() => !document.querySelector(`[data-provider-id="${added.id}"]`));
+      expect(app.settings.providers.length === before, 'provider removed');
+    }
+  },
+  {
+    name: 'app.task shows in the top bar and Stop aborts it',
+    async run(app, { click, waitFor, expect, press }) {
+      const fake = (signal) => new Promise((resolve, reject) => {
+        const t = setTimeout(() => resolve('finished'), 60000);
+        signal.addEventListener('abort', () => { clearTimeout(t); reject(new LLMError('aborted')); });
+      });
+      const run = app.task('Fake long job', fake);
+      await waitFor('.shell-task-stop');
+      expect(document.querySelector('.shell-task-name')?.textContent === 'Fake long job', 'task label shows');
+      await click('.shell-task-stop');
+      expect(await run === undefined, 'stopped task resolves undefined');
+      await waitFor(() => !document.querySelector('.shell-task'));
+      const run2 = app.task('Second job', fake);
+      await waitFor('.shell-task-stop');
+      document.body.focus();
+      await press('Escape', {}, document.body);
+      expect(await run2 === undefined, 'Esc stops the most recent task');
+      expect(app.tasks.get().length === 0, 'no tasks left');
+    }
+  },
+  {
+    name: 'explainError returns actions for every LLMError code',
+    async run(app, { expect }) {
+      for (const code of ['auth', 'credits', 'rate_limit', 'moderation', 'context', 'network', 'empty', 'server', 'bad_request']) {
+        const ex = app.explainError(new LLMError(code), { retry: () => {} });
+        expect(ex.title && ex.body, `${code} explained`);
+        expect(ex.actions.length > 0 && ex.actions.every((a) => a.label && typeof a.run === 'function'), `${code} has actions`);
+      }
+      const shown = app.showError(new LLMError('rate_limit', undefined, { retryAfter: 30 }));
+      expect(shown.title, 'showError returns the explanation');
+      document.querySelectorAll('.sf-toast').forEach((t) => t.querySelector('[aria-label="Dismiss"]')?.click());
+    }
+  },
+  {
+    name: 'command palette opens and navigates',
+    async run(app, { waitFor, expect, press, type }) {
+      document.body.focus();
+      await press('k', { ctrlKey: true }, document.body);
+      await waitFor('.shell-palette-input');
+      await type('.shell-palette-input', 'settings');
+      await waitFor(() => document.querySelector('.shell-palette-item[aria-selected="true"] .shell-palette-title')?.textContent === 'Settings');
+      await press('Enter', {}, '.shell-palette-input');
+      await waitFor(rendered('settings'));
+      expect(!document.querySelector('.shell-palette-input'), 'palette closed after running');
+      expect(app.commands.list().length > 3, 'built-in commands are registered');
+    }
+  },
+  {
+    name: 'model quick switch and context inspector open',
+    async run(app, { waitFor, expect, closeLayers }) {
+      app.openModelSwitch();
+      await waitFor('.shell-modelswitch .mp-row-auto');
+      expect(document.querySelector('.shell-modelswitch .mp-row-auto[aria-selected="true"]'), 'the automatic model is selected');
+      await closeLayers();
+      app.openContextInspector();
+      await waitFor('.shell-inspector');
+      await closeLayers();
+      app.setImmersive(true);
+      expect(document.querySelector('.shell').classList.contains('is-immersive'), 'immersive hides the chrome');
+      app.setImmersive(false);
+      expect(!document.querySelector('.shell').classList.contains('is-immersive'), 'immersive off');
+    }
+  },
+  {
+    name: 'onboarding opens, previews live and finishes',
+    async run(app, { waitFor, expect, click }) {
+      const { showOnboarding } = await import('../views/onboarding.js');
+      const done = showOnboarding(app);
+      await waitFor('.onb');
+      expect(document.querySelectorAll('.onb-route').length === 4, 'four routes on step 1');
+      await click('.onb-route[data-route="demo"]');
+      expect(app.settings.roles.writer.providerId === 'mock', 'demo route selects the mock writer');
+      await click('.onb-next');
+      await waitFor('.rating-card');
+      expect(document.querySelectorAll('.rating-card').length >= 5, 'rating cards on step 2');
+      await click('.onb-next');
+      await waitFor('.onb-theme');
+      await click('.onb-theme[data-theme="dusk"]');
+      expect(document.documentElement.dataset.theme === 'dusk', 'theme previews live');
+      await click('.onb-theme[data-theme="oled"]');
+      await click('.onb-next');
+      await done;
+      expect(!document.querySelector('.onb') && app.settings.onboarded === true, 'onboarding closed and recorded');
+    }
+  },
+  {
+    name: 'close the project',
+    async run(app, { go, expect, waitFor }) {
+      await go('#/home');
+      const p = app.project.get();
+      expect(p, 'project still open on Home');
+      await app.closeProject();
+      await waitFor(() => !document.querySelector('[data-rail="write"]'));
+      expect(!app.project.get(), 'project closed');
+      expect(document.querySelector(`.home-card[data-project-id="${p.id}"]`) || (await app.listProjects()).some((s) => s.id === p.id), 'project stays in the library');
+    }
+  }
+];

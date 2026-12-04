@@ -175,6 +175,8 @@
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
+  /* Hidden tips must not add scroll width to their container. */
+  visibility: hidden;
   transform: translate(-50%, 3px);
   transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
   transition-delay: 0s;
@@ -183,6 +185,7 @@
 [data-tip]:hover::after,
 [data-tip]:focus-visible::after {
   opacity: 1;
+  visibility: visible;
   transform: translate(-50%, 0);
   transition-delay: .45s;
 }
