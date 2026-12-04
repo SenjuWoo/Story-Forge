@@ -1,0 +1,23 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "koboldcpp/L3-8B-Stheno-v3.2",
+      "object": "model",
+      "owned_by": "aihorde",
+      "context_length": 2048,
+      "architecture": { "modality": "text->text", "input_modalities": ["text"], "output_modalities": ["text"] },
+      "top_provider": { "context_length": 2048, "max_completion_tokens": 256 },
+      "x_horde": { "workers": 1, "queued": 512 }
+    },
+    {
+      "id": "aphrodite/Behemoth-123B-v1.2",
+      "object": "model",
+      "owned_by": "aihorde",
+      "context_length": 16384,
+      "architecture": { "modality": "text->text", "input_modalities": ["text"], "output_modalities": ["text"] },
+      "top_provider": { "context_length": 16384, "max_completion_tokens": 512 },
+      "x_horde": { "workers": 4, "queued": 0, "eta": 12 }
+    }
+  ]
+}

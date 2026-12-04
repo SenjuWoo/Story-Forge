@@ -1,0 +1,57 @@
+{
+  "chat_completion_source": "openrouter",
+  "temperature": 1.05,
+  "frequency_penalty": 0.1,
+  "presence_penalty": 0.2,
+  "top_p": 0.95,
+  "top_k": 40,
+  "top_a": 0,
+  "min_p": 0.02,
+  "repetition_penalty": 1.03,
+  "openai_max_context": 32000,
+  "openai_max_tokens": 1200,
+  "stream_openai": true,
+  "prompts": [
+    { "name": "Main Prompt", "system_prompt": true, "role": "system", "content": "Write {{char}}'s next reply in a fictional roleplay with {{user}}.", "identifier": "main" },
+    { "name": "Auxiliary Prompt", "system_prompt": true, "role": "system", "content": "Mature themes are allowed.", "identifier": "nsfw" },
+    { "identifier": "dialogueExamples", "name": "Chat Examples", "system_prompt": true, "marker": true },
+    { "name": "Post-History Instructions", "system_prompt": true, "role": "system", "content": "Stay in character. Never speak for {{user}}.", "identifier": "jailbreak" },
+    { "identifier": "chatHistory", "name": "Chat History", "system_prompt": true, "marker": true },
+    { "identifier": "worldInfoAfter", "name": "World Info (after)", "system_prompt": true, "marker": true },
+    { "identifier": "worldInfoBefore", "name": "World Info (before)", "system_prompt": true, "marker": true },
+    { "identifier": "enhanceDefinitions", "role": "system", "name": "Enhance Definitions", "content": "If you know more lore-accurate details, use them.", "system_prompt": true, "marker": false, "injection_position": 0, "injection_depth": 4 },
+    { "identifier": "charDescription", "name": "Char Description", "system_prompt": true, "marker": true },
+    { "identifier": "charPersonality", "name": "Char Personality", "system_prompt": true, "marker": true },
+    { "identifier": "scenario", "name": "Scenario", "system_prompt": true, "marker": true },
+    { "identifier": "personaDescription", "name": "Persona Description", "system_prompt": true, "marker": true },
+    { "identifier": "5f1c2a9e-depth", "name": "Style Reminder", "role": "user", "content": "[Keep prose vivid and concrete.]", "system_prompt": false, "marker": false, "injection_position": 1, "injection_depth": 2 },
+    { "identifier": "unused-extra", "name": "Unused Extra", "role": "assistant", "content": "Not in the order list.", "system_prompt": false }
+  ],
+  "prompt_order": [
+    {
+      "character_id": 100000,
+      "order": [
+        { "identifier": "main", "enabled": true },
+        { "identifier": "chatHistory", "enabled": true }
+      ]
+    },
+    {
+      "character_id": 100001,
+      "order": [
+        { "identifier": "main", "enabled": true },
+        { "identifier": "worldInfoBefore", "enabled": true },
+        { "identifier": "personaDescription", "enabled": true },
+        { "identifier": "charDescription", "enabled": true },
+        { "identifier": "charPersonality", "enabled": true },
+        { "identifier": "scenario", "enabled": true },
+        { "identifier": "enhanceDefinitions", "enabled": false },
+        { "identifier": "nsfw", "enabled": true },
+        { "identifier": "worldInfoAfter", "enabled": true },
+        { "identifier": "dialogueExamples", "enabled": true },
+        { "identifier": "chatHistory", "enabled": true },
+        { "identifier": "jailbreak", "enabled": true },
+        { "identifier": "5f1c2a9e-depth", "enabled": true }
+      ]
+    }
+  ]
+}

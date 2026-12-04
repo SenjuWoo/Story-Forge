@@ -1,0 +1,6 @@
+{
+  "entries": {
+    "0": { "uid": 0, "key": ["Lantern Row", "the Row"], "keysecondary": ["night"], "comment": "Lantern Row", "content": "A street of shuttered shops that only open after dark.", "constant": false, "vectorized": false, "selective": true, "selectiveLogic": 0, "addMemo": true, "order": 100, "position": 0, "disable": false, "excludeRecursion": false, "probability": 100, "useProbability": true, "depth": 4, "group": "", "displayIndex": 0 },
+    "1": { "uid": 1, "key": ["Bell"], "keysecondary": [], "comment": "The Harbor Bell", "content": "Three strokes means curfew.", "constant": true, "selective": false, "order": 250, "position": 1, "disable": true, "depth": 2, "displayIndex": 1, "automationId": "x1" }
+  }
+}

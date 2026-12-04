@@ -1,0 +1,12 @@
+# user data and runtime output never enter the repo
+/library/
+/logs/
+/artifacts/
+/build/
+node_modules/
+__pycache__/
+*.pyc
+.claude/
+*.bak
+.DS_Store
+Thumbs.db
