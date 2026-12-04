@@ -161,8 +161,18 @@ function findTarget(o, w, sim, said) {
     const hit = namedIn(pool, said)[0] || locationInText(pool, said);
     return hit ? hit.id : null;
   }
-  const hit = namedIn(w.factions.filter((f) => ids.has(f.id)), said)[0];
+  // Factions answer to their name and to their codex keys ("Northgate", "sales", "paragon").
+  const pool = w.factions.filter((f) => ids.has(f.id));
+  const hit = namedIn(pool, said)[0] || pool.find((f) => (f.keys || []).some((k) => String(k).length >= 4 && hasWord(said, k)));
   return hit ? hit.id : null;
+}
+
+/** The target when the words name none: the only choice, or for a place the one in view; else null. */
+function defaultTarget(o, sim) {
+  if (!o.choices || !o.choices.length || o.target === 'person') return null;
+  if (o.choices.length === 1) return o.choices[0].id;
+  if (o.target === 'place') return (o.choices.find((c) => c.id === sim.focusId || c.id === sim.settings.focusLocationId) || o.choices[0]).id;
+  return null;
 }
 
 function pickOption(o, said) {
@@ -180,11 +190,10 @@ function ruleOrder(w, sim, said, avail) {
     if (k.words.some((wd) => hasWord(said, wd))) { o = avail.find((x) => x.id === k.id); break; }
   }
   let targetId = o ? findTarget(o, w, sim, said) : null;
-  if (o && o.target && !targetId) {
-    if (o.target === 'person') o = null; // "fire someone" without a name: say it instead
-    else if (o.target === 'place') targetId = (o.choices.find((c) => c.id === sim.focusId || c.id === sim.settings.focusLocationId) || o.choices[0] || {}).id || null;
-    else targetId = (o.choices[0] || {}).id || null;
-  }
+  // An order that needs a target the words do not name ("fire someone", "sue them") is said
+  // instead of landing on whoever happens to be first.
+  if (o && o.target && !targetId) targetId = defaultTarget(o, sim);
+  if (o && o.target && !targetId) o = null;
   if (!o) {
     o = avail.find((x) => x.id === 'announce');
     targetId = null;
@@ -222,9 +231,9 @@ async function interpret(tc, said) {
       if (o.choices) {
         const hit = resolveEntry(o.choices, v.target);
         targetId = hit ? hit.id : findTarget(o, w, sim, said);
-        if (!targetId && o.target && o.target !== 'person') targetId = (o.choices[0] || {}).id || null;
+        if (!targetId) targetId = defaultTarget(o, sim);
       }
-      if (!(o.target === 'person' && !targetId)) {
+      if (!(o.target && !targetId)) {
         const opt = o.options ? (o.options.find((x) => x.id === norm(v.option)) || { id: pickOption(o, said) }).id : null;
         return {
           order: { id: o.id, targetId, option: opt, text: clip(String(v.text || '').trim(), 300) || said },
