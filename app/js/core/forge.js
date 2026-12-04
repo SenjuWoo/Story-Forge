@@ -195,20 +195,25 @@ export async function genOutline(ctx, project, { count = 8, direction = '', sign
  * @param {object} opts see SPEC 6.6
  * @returns {Promise<object>} Project
  */
-export async function forgeProject(ctx, opts = {}) {
+export async function forgeProject(baseCtx, opts = {}) {
   const {
     images = [], genreIds = [], castCount = 4, placeCount = 4, withLore = true, withOutline = true, withOpening = true,
-    beats = 8, signal, onStage, onDelta
+    beats = 8, signal, onStage, onDelta, onStatus
   } = opts;
+  // onStatus (queue position on community providers) reaches every model call of the forge.
+  const ctx = baseCtx && onStatus
+    ? Object.create(baseCtx, { run: { value: (taskId, o = {}) => baseCtx.run(taskId, { onStatus, ...o }) } })
+    : baseCtx;
   let premise = str(opts.premise);
   const defaults = (ctx && ctx.settings && ctx.settings.defaults) || {};
   const project = newProject({
     premise,
     settings: {
+      ...(opts.settings && typeof opts.settings === 'object' ? opts.settings : {}),
       genreIds: [...genreIds],
       ratingId: opts.ratingId || defaults.ratingId || DEFAULT_RATING_ID,
       styleId: opts.styleId || defaults.styleId || DEFAULT_STYLE_ID,
-      artStyleId: defaults.artStyleId || DEFAULT_ART_STYLE_ID
+      artStyleId: (opts.settings && opts.settings.artStyleId) || defaults.artStyleId || DEFAULT_ART_STYLE_ID
     }
   });
   const report = (ev) => {

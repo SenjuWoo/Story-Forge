@@ -139,6 +139,25 @@ export function installDataOps(app) {
   /** Resolves true once a saveAsset write finished (false when it failed; true when none is pending). */
   app.assetWritten = (id) => assetWrites.get(id) || Promise.resolve(true);
 
+  /**
+   * Delete an asset from the store and the cache (after any pending write of it, which would
+   * otherwise bring it back). The caller makes sure nothing references it any more.
+   * @param {string} id
+   * @returns {Promise<boolean>}
+   */
+  app.deleteAsset = async (id) => {
+    if (!id || typeof id !== 'string' || !ID_RE.test(id)) return false;
+    await app.assetWritten(id);
+    cache.delete(id);
+    inflight.delete(id);
+    try {
+      await app.store.del('assets', id);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   // ------------------------------------------------------------------------------------------
   // Projects
   // ------------------------------------------------------------------------------------------

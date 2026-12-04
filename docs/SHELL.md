@@ -151,6 +151,8 @@ export async function mount(el, app, params) {
 ### Assets
 
 - `app.asset(id)`: `Promise<string|null>`, a data URL. LRU cache of 60.
+- `app.deleteAsset(id)`: `Promise<boolean>`. Removes it from the store (`store.del`) and the cache.
+  Make sure nothing references it first.
 - `app.saveAsset(asset)`: the asset id, returned at once (`await` on it works too). Needs
   `dataUrl`; `mime`, `width`, `height`, `prompt`, `provider` recommended. The cache is filled
   first, so `app.asset(id)` is instant afterwards. The store write runs in the background;

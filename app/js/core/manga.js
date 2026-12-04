@@ -16,8 +16,10 @@ export const LONG_BUBBLE = 140;
 /** Minimum distance between two bubble anchors, in at least one axis. */
 export const BUBBLE_GAP = 0.18;
 
-const SHOTS = ['establishing', 'wide', 'medium', 'close-up', 'insert', 'reaction'];
-const MOTIONS = ['none', 'zoom-in', 'pan-left', 'pan-right', 'shake', 'drift'];
+/** Shot names a panel may carry. */
+export const SHOTS = ['establishing', 'wide', 'medium', 'close-up', 'insert', 'reaction'];
+/** Camera motions a panel may carry. */
+export const MOTIONS = ['none', 'zoom-in', 'pan-left', 'pan-right', 'shake', 'drift'];
 const DEFAULT_FOR_COUNT = { 1: 'splash', 2: 'two-tier', 3: 'three-tier', 4: 'four-grid', 5: 'action-five', 6: 'six-grid' };
 
 const arr = (v) => (Array.isArray(v) ? v : []);
