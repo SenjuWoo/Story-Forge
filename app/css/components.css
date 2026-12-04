@@ -196,6 +196,13 @@
 [data-tip-pos="left"]::after { left: auto; right: calc(100% + 8px); bottom: auto; top: 50%; transform: translate(3px, -50%); }
 [data-tip-pos="left"]:hover::after, [data-tip-pos="left"]:focus-visible::after { transform: translate(0, -50%); }
 [data-tip=""]::after { display: none; }
+/* data-tip-auto (ui/tip-place.js): flipped or edge-aligned so the tip stays on screen. */
+[data-tip-auto~="below"]::after { bottom: auto; top: calc(100% + 7px); }
+[data-tip-auto~="above"]::after { top: auto; bottom: calc(100% + 7px); }
+[data-tip-auto~="start"]::after { left: 0; transform: translate(0, 3px); }
+[data-tip-auto~="end"]::after { left: auto; right: 0; transform: translate(0, 3px); }
+[data-tip-auto~="start"]:hover::after, [data-tip-auto~="start"]:focus-visible::after,
+[data-tip-auto~="end"]:hover::after, [data-tip-auto~="end"]:focus-visible::after { transform: translate(0, 0); }
 
 /* ============================================================================================
    Kbd, badge, spinner, meter

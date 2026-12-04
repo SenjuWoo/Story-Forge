@@ -111,6 +111,8 @@ accent and on every `GENRES[].accent`. Warn, ok, accent and text-faint meet 3:1.
   `sf-*` internals from a view. Use the component's options, or a wrapper class with custom
   properties (`--card-ratio`, `--drawer-size`, `--card-accent`, `--chip-accent`).
 - Tooltip: any element with `data-tip="text"` (optional `data-tip-pos="top|bottom|left|right"`).
+  In the shell, `ui/tip-place.js` flips a tip that would leave the window or a clipping panel and
+  aligns it to the element edge near a side (`data-tip-auto="below|above|start|end"`).
   This is CSS only and shows after a short hover or on keyboard focus. Kit buttons set it from `title`.
 - Utilities (base.css): `.row`, `.col`, `.grow`, `.wrap`, `.gap-1`..`.gap-8`, `.dim`, `.faint`,
   `.mono`, `.sr-only`, `.scroll` (overflow auto, contained overscroll, `min-height: 0`).

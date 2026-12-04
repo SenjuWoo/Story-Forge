@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+### Fixed
+- Tooltips no longer run off the top of the window or under a panel edge: next to the top they
+  open below their button, and near a side they line up with the button's edge (`ui/tip-place.js`).
+
 ## 0.4.0
 
 ### Generated sound and animated scenes

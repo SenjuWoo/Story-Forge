@@ -9,6 +9,7 @@ import { buildTopBar } from './shell-topbar.js';
 import { openPalette, registerBuiltinCommands } from './shell-palette.js';
 import { openModelSwitch } from './shell-models.js';
 import { openContextInspector } from './shell-inspector.js';
+import { installTipPlacement } from './tip-place.js';
 import * as placeholder from './views/placeholder.js';
 
 /** Rail entries: [view name, icon, label]. Project views show only while a project is open. */
@@ -64,6 +65,7 @@ export function loadView(name) {
  * @returns {{ dispose(): void, outlet: HTMLElement }}
  */
 export function mountShell(root, app) {
+  installTipPlacement();
   const outlet = h('main.shell-outlet', { id: 'view', 'data-view': '', 'data-view-state': 'loading', tabindex: '-1' });
   const peek = { on: false, timer: null };
 
