@@ -603,6 +603,9 @@ class StoryForgeHandler(BaseHTTPRequestHandler):
             conn.close()
 
     def _relay(self, resp: http.client.HTTPResponse, scheme: str, host: str, port: int, upstream_path: str) -> None:
+        # Nothing an upstream sends may start a new header line in our reply.
+        def one_line(text: object) -> str:
+            return str(text).replace('\r\n', ' ').replace('\n', ' ').replace('\r', ' ')
         location = None
         if 300 <= resp.status < 400 and resp.getheader('Location'):
             base = f'{scheme}://{format_hostport(host, port)}{upstream_path}'
@@ -610,13 +613,13 @@ class StoryForgeHandler(BaseHTTPRequestHandler):
             if location is None:
                 resp.close()
                 return self._error(403, 'redirect_blocked', 'upstream redirected to a host outside the allow-list')
-        self.send_response(resp.status, resp.reason)
+        self.send_response(resp.status, one_line(resp.reason or ''))
         for name, value in resp.getheaders():
             lower = name.lower()
             if lower in PASS_RESPONSE_HEADERS or lower.startswith(PASS_RESPONSE_PREFIXES):
-                self.send_header(name, value)
+                self.send_header(one_line(name), one_line(value))
         if location is not None:
-            self.send_header('Location', location)
+            self.send_header('Location', one_line(location))
         chunked = 'chunked' in (resp.getheader('Transfer-Encoding') or '').lower()
         length = resp.getheader('Content-Length')
         if not chunked and length is not None and length.strip().isdigit():

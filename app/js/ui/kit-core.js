@@ -348,7 +348,7 @@ function insertReactive(parent, source, before) {
     if (primitive) {
       const text = value === null || value === undefined || typeof value === 'boolean' ? '' : String(value);
       if (textNode && nodes.length === 1 && nodes[0] === textNode) {
-        if (textNode.data !== text) textNode.data = text;
+        if (textNode.textContent !== text) textNode.textContent = text;
         return;
       }
       for (const n of nodes) { dispose(n); if (n.parentNode) n.parentNode.removeChild(n); }
