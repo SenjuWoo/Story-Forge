@@ -925,13 +925,21 @@ ms)`, `expect(cond, message)`, `text(sel)`.
 - **Drafts.** The Forge view saves the story being built after every finished stage, so closing
   the page mid-forge loses at most the running stage. Discard deletes the draft.
 - **Wrapped lists.** `coerceShape` with a list shape takes the list out of a wrapping object
-  (`{ "title": "...", "beats": [...] }`, two levels deep at most); a single object with no list
-  inside is still one item.
+  (`{ "title": "...", "beats": [...] }`, two levels deep at most): the list whose items fit the
+  item shape best. An object that fits the shape at least as well as its lists' items is one item
+  (a character with a nested list of allies stays a character).
 - **Thin outlines.** `genOutline` asks once more when fewer than half the beats asked for came
   back with both a title and a summary, and keeps the fuller answer.
 - **Cut-off prose, unreported.** `ctx.run` trims prose to its last whole sentence when the
   provider says `length`, and also when the text reads as punctuated prose that stops
-  mid-sentence (`looksCutOff`); verse, lists and headings are left alone.
+  mid-sentence (`looksCutOff`). Left alone: verse, lists, headings, a last line ending on a closing
+  quote, scene breaks and all-capitals markers, short closing lines. A cut never lands after an
+  abbreviation (`Dr.`) or on a dash.
+- **Adults-only line in the registry.** `createPresets` re-appends `ADULTS_ONLY` to any override
+  of a built-in adult rating when it is read, so a preset file or a library import cannot remove
+  it. A user's own duplicate rating is not touched.
+- **Exports embed pictures only.** `storyToHtml` and `makeEpub` take `data:image/...` assets and
+  nothing else.
 - **Unnamed player.** A persona with no name (or the default "You") is sent as `UNNAMED_PLAYER`
   from `app/js/data/stacks.js`: the reader, addressed in the second person.
 - **Stand-in names.** `NEW_CHARACTER` / `NEW_PLACE` live in `app/js/data/tasks.js`; the offline

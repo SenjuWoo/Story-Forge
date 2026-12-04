@@ -119,8 +119,11 @@ function assetOf(assets, id) {
   if (!id || !assets) return null;
   const a = assets instanceof Map ? assets.get(id) : assets[id];
   if (!a) return null;
+  const url = typeof a === 'string' ? a : a.dataUrl;
+  // Only embedded pictures go into an export: never a remote or script URL.
+  if (typeof url !== 'string' || !/^data:image\//i.test(url)) return null;
   if (typeof a === 'string') return { dataUrl: a, mime: (/^data:([^;,]+)/.exec(a) || [])[1] || '' };
-  return a.dataUrl ? { ...a, mime: a.mime || (/^data:([^;,]+)/.exec(a.dataUrl) || [])[1] || '' } : null;
+  return { ...a, mime: a.mime || (/^data:([^;,]+)/.exec(a.dataUrl) || [])[1] || '' };
 }
 
 const THEMES = {

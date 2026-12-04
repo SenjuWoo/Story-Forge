@@ -105,15 +105,26 @@ export function coerceShape(value, shape) {
   return { value: out, problems };
 }
 
+/** How many keys of an item shape an object fills with a value (key case and separators ignored). */
+function coverage(obj, item) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return 0;
+  const norm = (k) => k.toLowerCase().replace(/[\s_-]/g, '');
+  const have = new Set(Object.keys(obj).filter((k) => obj[k] !== null && obj[k] !== undefined && obj[k] !== '').map(norm));
+  return Object.keys(item).filter((k) => have.has(norm(k))).length;
+}
+
 /**
- * The longest list held by an object (two levels deep at most) whose items fit the wanted item
- * shape: objects when the shape is an object, anything otherwise. null when there is none, or
- * when the object itself already carries one of the item's own keys with a plain value and no list.
+ * The list an object wraps (two levels deep at most), for a wanted item shape: the list whose
+ * items fit the shape best, the longer one on a tie. null when there is none, and when the
+ * object fits the item shape at least as well as the items of its lists do: then it is an item
+ * itself (a character with a nested list of allies), not a wrapper.
  */
 function wrappedList(v, item, depth = 0) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
-  const wantObjects = item && typeof item === 'object' && !Array.isArray(item);
+  const wantObjects = !!item && typeof item === 'object' && !Array.isArray(item);
+  const fit = (list) => (wantObjects ? Math.max(...list.slice(0, 5).map((x) => coverage(x, item))) : 1);
   let best = null;
+  let bestFit = -1;
   for (const val of Object.values(v)) {
     let list = null;
     if (Array.isArray(val)) {
@@ -121,8 +132,14 @@ function wrappedList(v, item, depth = 0) {
     } else if (depth < 1) {
       list = wrappedList(val, item, depth + 1);
     }
-    if (list && (!best || list.length > best.length)) best = list;
+    if (!list) continue;
+    const f = fit(list);
+    if (f > bestFit || (f === bestFit && list.length > best.length)) {
+      best = list;
+      bestFit = f;
+    }
   }
+  if (best && wantObjects && depth === 0 && coverage(v, item) >= bestFit) return null;
   return best;
 }
 

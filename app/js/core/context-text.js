@@ -90,15 +90,32 @@ export function joinContinuation(soFar, next) {
   return ' ';
 }
 
-// A sentence end: terminal punctuation, then any closing quotes, brackets or emphasis marks.
-const SENTENCE_END = /[.!?…—–~]["'”’»」』)\]*_]*/gu;
+// Where text may be cut: a full stop, question mark, exclamation mark or ellipsis, then any closing
+// quotes, brackets or emphasis marks. A dash is never a place to cut (it sits mid-sentence).
+const CUT_POINT = /[.!?…]["'”’»」』)\]*_]*/gu;
+// Text that ends like this is finished: the above, or a deliberate trailing dash or tilde.
 const ENDS_COMPLETE = /[.!?…—–~]["'”’»」』)\]*_]*\s*$/u;
+// A full stop after one of these does not end a sentence (titles, initials, common abbreviations).
+const ABBREVIATION = /(?:^|[\s("'“‘—–-])(?:Dr|Mr|Mrs|Ms|Mx|St|Prof|Sr|Jr|Lt|Col|Gen|Capt|Sgt|Rev|Hon|Mt|No|vs|etc|e\.g|i\.e|\p{Lu})$/u;
+
+/** Offsets just after each sentence that ends inside `t` (followed by white space). */
+function cutPoints(t) {
+  const out = [];
+  for (const m of t.matchAll(CUT_POINT)) {
+    const end = m.index + m[0].length;
+    if (end >= t.length || !/\s/.test(t[end])) continue;
+    if (t[m.index] === '.' && ABBREVIATION.test(t.slice(Math.max(0, m.index - 6), m.index))) continue;
+    out.push(end);
+  }
+  return out;
+}
 
 /**
  * True when text reads as punctuated prose that stops in the middle of a sentence: every earlier
- * line ends a sentence and the last one does not. Verse, lists and headings (lines that never
- * end in a full stop) are not prose in this sense and are left alone. Used when a provider does
- * not say that it hit the length limit.
+ * line ends a sentence and the last one breaks off in running text. Left alone: verse, lists and
+ * headings (lines that never end in a full stop), a last line that ends on a closing quote or
+ * bracket, a scene break or an all-capitals marker (`* * *`, `THE END`), and a short closing
+ * line. Used when a provider does not say that it hit the length limit.
  * @param {string} text
  * @returns {boolean}
  */
@@ -107,9 +124,11 @@ export function looksCutOff(text) {
   if (!lines.length) return false;
   const last = lines.pop();
   if (ENDS_COMPLETE.test(last)) return false;
+  if (!/[\p{L}\p{N},;:]$/u.test(last) || !/\p{Ll}/u.test(last)) return false;
   if (!lines.every((l) => ENDS_COMPLETE.test(l))) return false;
-  const inLast = [...last.matchAll(SENTENCE_END)].filter((m) => /\s/.test(last[m.index + m[0].length] || '')).length;
-  return lines.length > 0 ? lines.length + inLast >= 2 : inLast >= 2;
+  const inLast = cutPoints(last).length;
+  if (!inLast && last.split(/\s+/).length < 6) return false;
+  return lines.length + inLast >= 2;
 }
 
 /**
@@ -124,11 +143,8 @@ export function looksCutOff(text) {
 export function completeProse(text, { maxLoss = 0.4 } = {}) {
   const t = String(text || '').trimEnd();
   if (!t || ENDS_COMPLETE.test(t)) return t;
-  let cut = -1;
-  for (const m of t.matchAll(SENTENCE_END)) {
-    const end = m.index + m[0].length;
-    if (end < t.length && /\s/.test(t[end])) cut = end;
-  }
+  const points = cutPoints(t);
+  const cut = points.length ? points[points.length - 1] : -1;
   if (cut < 0 || cut < t.length * (1 - maxLoss)) return t;
   return t.slice(0, cut);
 }

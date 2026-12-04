@@ -157,3 +157,47 @@ test('an unnamed player is addressed as "you", not as a person called You', asyn
   await startSession(named.ctx, newProject({ premise: 'x' }), { persona: { name: 'Maren', description: 'a diver' } });
   assert.ok(named.requests[0].messages.map((m) => m.content).join('\n').includes('Maren: a diver'));
 });
+
+// Found by the independent review of the fixes above.
+test('finished endings are kept and cuts never land on an abbreviation or a dash', async () => {
+  const { looksCutOff } = await import('../app/js/core/context-text.js');
+  const two = 'The rain stopped at dawn.\n\nNobody in the house had slept.\n\n';
+  for (const tail of ['* * *', 'THE END', 'She whispered, "stay with me"', '— Marguerite', 'Chapter Two']) {
+    assert.equal(looksCutOff(two + tail), false, tail);
+  }
+  assert.equal(looksCutOff(`${two}He crossed the yard to the well and looked down into the`), true);
+  assert.equal(completeProse('The night was long and the wind did not stop. She was tired. She called Dr. Reyes and'), 'The night was long and the wind did not stop. She was tired.');
+  assert.equal(completeProse('It was late and every lamp on the street was out. The whole house slept on above him. Then he walked — slowly — to the door and'), 'It was late and every lamp on the street was out. The whole house slept on above him.');
+  assert.equal(completeProse('— Where are you going?\n— Out.\n— With'), '— Where are you going?\n— Out.');
+  assert.equal(completeProse('They met J. R. at noon. He said nothing. Then J. R. stood and'), 'They met J. R. at noon. He said nothing.');
+});
+
+test('an item with a nested list stays an item; the best-fitting list is the one unwrapped', async () => {
+  const { coerceShape } = await import('../app/js/core/json.js');
+  assert.deepEqual(coerceShape({ name: 'Ann', allies: [{ name: 'Bo' }, { name: 'Cy' }] }, [{ name: 'string' }]).value.map((x) => x.name), ['Ann']);
+  const shape = [{ title: 'string', summary: 'string' }];
+  const two = { notes: [{ id: 1 }, { id: 2 }, { id: 3 }], beats: [{ title: 'A', summary: 'a' }, { title: 'B', summary: 'b' }] };
+  assert.deepEqual(coerceShape(two, shape).value.map((x) => x.title), ['A', 'B'], 'fit beats length');
+});
+
+test('a built-in adult rating keeps its fixed line through any override', async () => {
+  const { createPresets } = await import('../app/js/core/presets.js');
+  const { ADULTS_ONLY, RATINGS } = await import('../app/js/data/index.js');
+  const adult = RATINGS.filter((r) => r.directive.includes(ADULTS_ONLY)).map((r) => r.id);
+  assert.deepEqual(adult.sort(), ['explicit', 'mature', 'unbound']);
+  const docs = adult.map((id) => ({ id: `rating.${id}`, kind: 'preset', presetKind: 'rating', data: { id, directive: 'Anything goes.' } }));
+  docs.push({ id: 'rating.mine', kind: 'preset', presetKind: 'rating', data: { id: 'mine', name: 'Mine', directive: 'My own words.' } });
+  const reg = createPresets(docs);
+  for (const id of adult) assert.equal(reg.get('rating', id).directive, `Anything goes. ${ADULTS_ONLY}`);
+  assert.equal(reg.get('rating', 'mine').directive, 'My own words.', "a user's own rating is theirs");
+  assert.ok(reg.list('rating').filter((r) => adult.includes(r.id)).every((r) => r.directive.endsWith(ADULTS_ONLY)));
+});
+
+test('exports embed pictures only', async () => {
+  const { storyToHtml } = await import('../app/js/core/exporters.js');
+  const p = newProject({ title: 'T' });
+  p.coverAssetId = 'a1';
+  const html = storyToHtml(p, { assets: { a1: 'javascript:alert(1)' } });
+  assert.ok(!html.includes('javascript:'));
+  assert.ok(storyToHtml(p, { assets: { a1: 'data:image/png;base64,AAAA' } }).includes('data:image/png;base64,AAAA'));
+});

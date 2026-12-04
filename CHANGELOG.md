@@ -24,8 +24,8 @@ First release.
   with an event feed, character inspector, god tools, possession, novelisation, a rules-only mode
   and a cap on model calls.
 - **Codex**: characters, places, factions, items and lore; create by hand, from one line or from
-  a picture; portraits and expression sheets; SillyTavern character card (V1/V2/V3, PNG) and
-  world info import and export.
+  a picture; portraits and expression sheets; SillyTavern character cards (import V1, V2, V3
+  and PNG; export V2, V3 and PNG) and world info import and export.
 - **Presets**: ratings, prose styles, genres, prompt stacks with a block editor and a live
   preview of what is sent, samplers, art styles, motion presets, task prompts, custom tools;
   SillyTavern preset import.

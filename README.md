@@ -43,7 +43,7 @@ static site (stories are then kept in the browser, and local model servers are o
 | **Visual novel** | A stage with living backgrounds, character busts with expressions, a typewriter text box and branching choices. Build one from a chapter or a play session, paint the backgrounds and sprites, export a standalone player as one HTML file. |
 | **Manga** | Pages with real panel layouts, lettered balloons you can drag, panel art, right-to-left reading, PNG and CBZ export. |
 | **World** | The cast lives: they keep schedules, move across a map, talk, remember, change their minds. Watch the feed, play god, whisper to someone, step into anyone, or have a day written up as prose. Works with a model or on rules alone, with a hard cap on model calls. |
-| **Codex** | Characters, places, factions, items and lore. Make them by hand, from one line, or from a picture. Portraits and expression sheets. Imports and exports SillyTavern character cards (V1, V2, V3, PNG) and world info. |
+| **Codex** | Characters, places, factions, items and lore. Make them by hand, from one line, or from a picture. Portraits and expression sheets. Imports SillyTavern character cards (V1, V2, V3, PNG) and world info; exports cards as V2, V3 or PNG, and world info. |
 | **Presets** | The control room: ratings, prose styles, genres, prompt stacks (reorder, toggle, edit every block and see exactly what will be sent), samplers, art styles, motion presets, every task prompt, your own tools. Imports SillyTavern presets. |
 | **Gallery** | Every picture of a story, alive. |
 

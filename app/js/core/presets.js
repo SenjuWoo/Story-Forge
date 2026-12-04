@@ -3,7 +3,7 @@
 // built-in. Documents live in the store collection 'presets'.
 
 import {
-  RATINGS, DEFAULT_RATING_ID, STYLES, DEFAULT_STYLE_ID, SAMPLERS, DEFAULT_SAMPLER_ID, GENRES, STACKS,
+  RATINGS, DEFAULT_RATING_ID, ADULTS_ONLY, STYLES, DEFAULT_STYLE_ID, SAMPLERS, DEFAULT_SAMPLER_ID, GENRES, STACKS,
   DEFAULT_STACK_ID, TASKS, ART_STYLES, DEFAULT_ART_STYLE_ID, LIVING_PRESETS
 } from '../data/index.js';
 import { deepClone, uid, nowIso } from './util.js';
@@ -76,7 +76,14 @@ export function createPresets(userDocs = []) {
     const b = builtin(kind, id);
     const doc = user[kind].get(id);
     if (!doc) return b ? deepClone(b) : null;
-    return { ...(b ? deepClone(b) : {}), ...deepClone(doc.data), id };
+    const out = { ...(b ? deepClone(b) : {}), ...deepClone(doc.data), id };
+    // A built-in adult rating keeps its fixed line however the override reached the library
+    // (the Presets editor, a preset file, a library import). A user's own duplicate is free.
+    if (kind === 'rating' && b && String(b.directive || '').includes(ADULTS_ONLY) && !String(out.directive || '').includes(ADULTS_ONLY)) {
+      const text = String(out.directive || '').trimEnd();
+      out.directive = `${text}${text ? ' ' : ''}${ADULTS_ONLY}`;
+    }
+    return out;
   };
 
   const registry = {

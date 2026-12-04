@@ -47,7 +47,8 @@
   OpenRouter sign-in, soundscape by ear.
 - Demo-only screenshot states (`?demo=1&...&shot=<state>`, files `*-shot.js`, `manga-demo.js`)
   ship with the app on purpose: they are how a maintainer captures every view without a model.
-- `lessons/` holds four findings from the 0.1.0 build; read them before the next change.
+- `lessons/` is a local inbox (not committed). On this machine it holds four findings from the
+  0.1.0 build; read them before the next change.
 
 ## Research already done (do not redo)
 - 2026-12-04 probes: OpenRouter `/api/v1/models` unauthenticated (468 models, 12 `:free`,
