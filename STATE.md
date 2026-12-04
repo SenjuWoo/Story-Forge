@@ -5,10 +5,10 @@
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: local Git, branch `main`, no remote (publication is the owner's decision).
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
-- **Tests**: `node --test tests/` (426), `python -I -m unittest discover -s tests/server -p "test_*.py"` (24),
+- **Tests**: `node --test tests/` (427), `python -I -m unittest discover -s tests/server -p "test_*.py"` (24),
   `python tests/e2e/smoke.py` (76 interface steps in headless Edge or Chrome, offline demo)
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: tag `v0.1.0` (code at `8ed43ed`: all ten views, every gate green, real-model browser run recorded, verifier findings fixed).
+- **Last known good**: tag `v0.1.0` (code at `23d4930`: all ten views, every gate exit 0, real-model browser run recorded, verifier PASS).
 
 ## NEXT ACTION
 - 0.1.0 is tagged locally. Publication to GitHub (public, MIT) waits for the owner's yes.
@@ -41,6 +41,8 @@
 - See PLAN.md rows that are not `complete`.
 - Headless Edge under `--virtual-time-budget` freezes CSS animations and animation frames: the
   self-test must run on timers.
+- Known trade-off: when a provider does not report `length`, a final line of six or more words
+  with no closing punctuation is treated as cut off and trimmed (at most 40% of the reply).
 - Not run for real yet (listed in `docs/EVIDENCE.md`): image providers inside the views,
   OpenRouter sign-in, soundscape by ear.
 - Demo-only screenshot states (`?demo=1&...&shot=<state>`, files `*-shot.js`, `manga-demo.js`)
