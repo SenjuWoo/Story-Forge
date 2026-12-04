@@ -189,8 +189,15 @@ export function splitSpeakers(text) {
 const LOCK_TOKEN = /\*[^*]*(?:\*|$)|\([^()\n]*\)|^[ \t]*>.*$/gm;
 const QUOTE_OPEN = new RegExp(`^[${Object.keys(QUOTES).join('')}]`);
 
+// A quoted span of four or more words: classic dialogue (the chat format quotes single words only).
+const QUOTE_WORD = `[^\\s${Object.values(QUOTES).join('')}]+`;
+const QUOTED_SENTENCE = new RegExp(`[${Object.keys(QUOTES).join('')}]\\s*${QUOTE_WORD}(?:[ \\t]+${QUOTE_WORD}){3}`);
+
 function isLockFormat(s) {
-  if (!/\*[^*\n]+\*/.test(s)) return false;
+  // The chat format keeps narration in its own line: a whole line in *asterisks*. An *italic* word
+  // inside classic prose is not that.
+  if (!/^[ \t]*\*[^*\n]+\*[ \t]*$/m.test(s)) return false;
+  if (QUOTED_SENTENCE.test(s)) return false;
   const rest = s.replace(LOCK_TOKEN, '\n').split('\n').map((x) => x.replace(/^VC:\s*/i, '').trim());
   return rest.some((x) => /[\p{L}\p{N}]/u.test(x) && !QUOTE_OPEN.test(x));
 }

@@ -73,6 +73,13 @@ test('splitSpeakers: the WooJuice chat format reads bare speech as dialogue', ()
     { kind: 'narration', text: 'Her hand falls.' }
   ]);
   assert.deepEqual(splitSpeakers('*leans in* "Quoted speech stays classic." *grins*').map((p) => p.kind), ['narration', 'dialogue', 'narration']);
+  // classic prose with an italic word, a leading action or an italic thought stays classic
+  assert.deepEqual(splitSpeakers('She was *really* angry. "Go," she said. The door slammed.'), [
+    { kind: 'narration', text: 'She was really angry.' }, { kind: 'dialogue', text: 'Go,' }, { kind: 'narration', text: 'she said. The door slammed.' }
+  ]);
+  assert.deepEqual(splitSpeakers('*She smiled.* He said, "Hello there."').map((p) => p.kind), ['narration', 'dialogue']);
+  assert.deepEqual(splitSpeakers('He walked in. "Hi," he said. *Not again,* he thought.').map((p) => p.kind), ['narration', 'dialogue', 'narration']);
+  assert.deepEqual(splitSpeakers('*She smiled.*\n"I told you this would happen, didn\'t I?"').map((p) => p.kind), ['narration', 'dialogue'], 'a quoted sentence keeps it classic');
 });
 
 test('sentenceQueue: the first sentence alone so playback starts quickly, the rest joined', () => {
