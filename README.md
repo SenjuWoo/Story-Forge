@@ -77,6 +77,8 @@ library from the app at any time.
 
 ## For developers
 
+[![CI](https://github.com/SenjuWoo/Story-Forge/actions/workflows/ci.yml/badge.svg)](https://github.com/SenjuWoo/Story-Forge/actions/workflows/ci.yml)
+
 No runtime dependencies. `app/js/core/` is DOM-free and runs in Node.
 
 ```

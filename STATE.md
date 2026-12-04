@@ -3,7 +3,8 @@
 - **Version**: 0.1.0 (source of truth `app/js/version.js`), tag `v0.1.0`
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
-- **Repository**: local Git, branch `main`, no remote (publication is the owner's decision).
+- **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI: `.github/workflows/ci.yml`
+  runs the three gates on every push.
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
 - **Tests**: `node --test tests/` (427), `python -I -m unittest discover -s tests/server -p "test_*.py"` (24),
   `python tests/e2e/smoke.py` (76 interface steps in headless Edge or Chrome, offline demo)
@@ -11,7 +12,8 @@
 - **Last known good**: tag `v0.1.0` (code at `23d4930`: all ten views, every gate exit 0, real-model browser run recorded, verifier PASS).
 
 ## NEXT ACTION
-- 0.1.0 is tagged locally. Publication to GitHub (public, MIT) waits for the owner's yes.
+- 0.1.0 is published: tag and release `v0.1.0` on GitHub. After a push, check CI and the open
+  Dependabot, code-scanning and secret-scanning alerts in the same turn.
 - Next work, in order of value: run the image providers from inside the views against real
   services; OpenRouter sign-in round trip with a real account; a second real-model pass on a
   long story (20+ chapters) to exercise memory and summaries.
