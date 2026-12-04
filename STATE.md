@@ -8,7 +8,7 @@
   `.github/workflows/release-verify.yml` (rebuilds a release from its tag).
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
 - **Tests**: `python server/storyforge.py verify` runs the three gates as one table:
-  `node --test tests/` (462), `python -I -m unittest discover -s tests/server -p "test_*.py"` (71),
+  `node --test tests/` (466), `python -I -m unittest discover -s tests/server -p "test_*.py"` (71),
   `python tests/e2e/smoke.py` (77 interface steps in headless Edge or Chrome, offline demo).
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
