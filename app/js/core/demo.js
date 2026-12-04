@@ -107,7 +107,21 @@ function proseFor(env) {
   if (env.task === 'sim.novelise' && str(env.vars.events)) {
     lines.unshift(splitSentences(env.vars.events).slice(0, 2).join(' '));
   }
-  return paragraphs(lines.filter(Boolean));
+  if ((env.task === 'rpg.turn' || env.task === 'rpg.story') && str(env.vars.actions)) {
+    lines.unshift(`${first(str(env.vars.actors).split(/,| and /)[0] || names[0])} acts, and the world answers.`);
+  }
+  const text = paragraphs(lines.filter(Boolean));
+  return env.task === 'rpg.turn' ? `${text}\n\n${demoStateLine(env)}` : text;
+}
+
+/** RPG mode: the state line a game master ends a turn with (a failed check hurts, else XP and loot). */
+function demoStateLine(env) {
+  const who = first(str(env.vars.actors).split(/,| and /)[0]) || 'You';
+  const failed = /failure/i.test(str(env.vars.outcome));
+  const loot = env.rng.pick(['Rusty key', 'Strange coin', 'Bandage', 'Map scrap', 'Flask of oil']);
+  return failed
+    ? `[[hp:${who} -3; xp:+10; cond:+Bruised]]`
+    : `[[xp:+${20 + env.rng.int(3) * 5}; gold:${who} +${5 + env.rng.int(10)}; item:${who} +${loot}]]`;
 }
 
 function textFor(env) {

@@ -2159,6 +2159,12 @@ ROUTES: tuple[dict[str, Any], ...] = (
     {'id': 'play', 'summary': 'roleplay: adventure or chat with the cast', 'view': 'play',
      'keywords': ('roleplay', 'role play', 'rp', 'adventure', 'chat with', 'play', 'interactive'),
      'doc': 'README.md', 'first_step': 'Open the story, then Play; pick adventure or chat and act, speak or steer.'},
+    {'id': 'rpg', 'summary': 'RPG mode: a game master with sheets, dice, a party and co-op, or free-form story play',
+     'view': 'play', 'query': 'new=rpg',
+     'keywords': ('rpg', 'dice', 'd20', 'game master', 'gm', 'character sheet', 'co-op', 'coop', 'hot seat',
+                  'party', 'dungeon', 'ai dungeon', 'fables', 'tabletop', 'campaign'),
+     'doc': 'docs/RPG.md', 'first_step': 'Open the story, then Play; New RPG adventure picks a scenario, the rules, '
+                                         'the players and co-op.'},
     {'id': 'vn', 'summary': 'build or play a visual novel', 'view': 'vn',
      'keywords': ('visual novel', 'vn', 'sprite', 'branching', 'choices'),
      'doc': 'README.md', 'first_step': 'Open the story, then Visual novel; build scenes from a chapter or a play session.'},

@@ -30,6 +30,8 @@ export const VISION_SYSTEM = [
   'If the image shows a child, describe only clothing, setting and mood.'
 ].join('\n');
 
+import { RPG_GM } from './rpg.js';
+
 const S = 'string';
 
 // Stand-in names sent to the model when it must invent an entry nobody named.
@@ -245,6 +247,28 @@ export const TASKS = {
     kind: 'text', role: 'utility', context: 'none', rated: true, params: { max_tokens: 12, temperature: 0 },
     vars: ['speaker', 'expressions', 'text'],
     instruction: 'Which facial expression shows on {{speaker}} at the end of this message? Choose one of: {{expressions}}.\n\nMESSAGE:\n{{text}}\n\nAnswer with that one word only.'
+  },
+
+  // RPG mode (core/rpg.js, SPEC 6.23, docs/RPG.md): the game master's text is composed from
+  // RPG_GM in data/rpg.js; what is stored here is what Presets -> Tasks edits.
+  'rpg.open': {
+    kind: 'prose', role: 'writer', vars: ['scenario', 'party', 'sheet', 'words'],
+    instruction: `${RPG_GM.role}\n\nTHE PARTY:\n{{party}}\n{{if sheet}}\nSHEETS:\n{{sheet}}\n{{/if}}\nSITUATION: {{scenario}}\n\nOpen the adventure in about {{words}} words. ${RPG_GM.narration} ${RPG_GM.coop}`
+  },
+  'rpg.turn': {
+    kind: 'prose', role: 'writer', vars: ['actions', 'outcome', 'actors', 'others', 'sheet', 'words'],
+    instruction: `${RPG_GM.role}\n\nPARTY AND QUESTS (the current sheets; trust them over memory):\n{{sheet}}\n\nTHIS TURN:\n{{actions}}\n{{if outcome}}\nDICE:\n{{outcome}}\n{{/if}}\nWrite what happens next in about {{words}} words. The acting players: {{actors}}.{{if others}} Also present: {{others}}.{{/if}} ${RPG_GM.narration} ${RPG_GM.checks} ${RPG_GM.coop}\n\n${RPG_GM.stateBlock}`
+  },
+  'rpg.story': {
+    kind: 'prose', role: 'writer', vars: ['actions', 'actors', 'others', 'words'],
+    instruction: `${RPG_GM.role}\n\nTHIS TURN:\n{{actions}}\n\nWrite what happens next in about {{words}} words. The acting players: {{actors}}.{{if others}} Also present: {{others}}.{{/if}} ${RPG_GM.storyNumbers} ${RPG_GM.narration} ${RPG_GM.coop}`
+  },
+  'rpg.adjudicate': {
+    kind: 'json', role: 'utility', context: 'none', rated: false, params: { max_tokens: 120, temperature: 0.2 },
+    vars: ['actor', 'action', 'stats', 'recent'],
+    instruction: 'You referee a tabletop roleplaying game. {{actor}} tries this:\n{{action}}\n\nRECENT SCENE:\n{{recent}}\n\nDoes it need a dice check? Only when failure is possible and interesting: danger, opposition, a hard skill, a lie to someone wary, an attack. Talking, looking around, simple or safe actions need no roll. If it needs one, pick the stat that fits best ({{stats}}) and a difficulty from 5 (easy) through 10 (moderate), 15 (hard) and 20 (very hard) to 25 (nearly impossible). Use advantage when circumstances clearly help, disadvantage when they clearly hinder.',
+    format: '{"roll": true, "stat": "one stat name", "dc": 12, "advantage": "none | advantage | disadvantage", "why": "a few words"}',
+    shape: { roll: 'any', stat: S, dc: 'any', advantage: S, why: S }
   },
 
   // ---------- visual novel ----------

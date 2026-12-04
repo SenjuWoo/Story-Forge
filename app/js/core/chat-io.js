@@ -28,7 +28,7 @@ export class ChatFileError extends Error {
 }
 
 function nameOf(project, session, m) {
-  if (m.role === 'player') return playerName(project, session);
+  if (m.role === 'player') return str(m.name).trim() || playerName(project, session);
   if (m.role === 'character') return (m.charId && (getEntry(project, m.charId) || {}).name) || str(m.name).trim() || 'Character';
   return 'Narrator';
 }

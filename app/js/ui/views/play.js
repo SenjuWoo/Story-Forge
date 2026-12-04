@@ -31,6 +31,8 @@ import { quietAll, readAloud, setSpeakingFor } from '../play-portrait.js';
 import {
   INPUT_MODES, nextMode, placeholderFor, modeForSuggestion, playerTurns, sceneBannerAsset, ambienceFor
 } from '../play-logic.js';
+import { isRpg, rpgOf, activePlayer, startRpg, rpgTurn, resolveRound, rpgContinue, newRpgProject } from '../../core/rpg.js';
+import { partyPanel, turnBanner, roundsPanel, newAdventureDialog, stashStart, takeStart } from '../play-rpg.js';
 
 const SUMMARY_EVERY = 6;
 const status = (task) => (q) => task.setStatus(q && q.queuePosition ? `Queue position ${q.queuePosition}` : '');
@@ -43,6 +45,7 @@ const status = (task) => (q) => task.setStatus(q && q.queuePosition ? `Queue pos
  */
 export async function mount(el, app, params = {}) {
   await app.css('view-play');
+  await app.css('rpg');
   const project = app.project.get();
   const disposers = [];
   const busy = signal(false);
@@ -54,6 +57,8 @@ export async function mount(el, app, params = {}) {
   const failed = signal([]);    // group members that could not answer this turn: [{ id, name, message }]
   const moved = signal(null);   // { from, to } after the scene followed a place
   const autoNext = signal(0);   // seconds until the next member speaks on their own (0 = off)
+  const sideOpen = signal(true); // RPG mode: the party panel beside the conversation (wide screens)
+  const roundsOn = signal(false); // RPG rounds: the per-player inputs replace the input row
   const amb = ambience(app);
   const soundOn = signal(amb.on);
   let temp = null;              // a temporary chat: not in project.play.sessions until kept
@@ -91,7 +96,8 @@ export async function mount(el, app, params = {}) {
   const slash = slashAutocomplete(input);
   const syncPlaceholder = () => {
     const s = session();
-    input.placeholder = placeholderFor(mode.get(), s ? playerName(project, s) : 'You');
+    const pc = s && isRpg(s) ? activePlayer(s) : null;
+    input.placeholder = placeholderFor(mode.get(), pc ? pc.name : (s ? playerName(project, s) : 'You'));
   };
   disposers.push(effect(() => { mode.get(); listRev.get(); syncPlaceholder(); }));
   input.addEventListener('input', () => { slash.update(); stopAuto(); });
@@ -148,6 +154,7 @@ export async function mount(el, app, params = {}) {
     const inputMode = (over && over.mode) || mode.peek();
     if (!over) input.setValue('');
     moved.set(null);
+    if (isRpg(s)) { await rpgSend(text, inputMode, !over); return; }
     const r = await writeReplies('Playing your turn', (sess, o) => playTurn(app.ctx, project, sess, { input: text, inputMode, ...o }));
     if (!r || !r.out) {
       // Stopped or failed: the engine removed the player's message; give the words back.
@@ -164,8 +171,44 @@ export async function mount(el, app, params = {}) {
     input.focus();
   }
 
+  // RPG mode: the game master answers the player whose turn it is (core/rpg.js).
+  async function rpgSend(text, inputMode, fromBox) {
+    const r = await writeReplies('The game master answers', (sess, o) => {
+      o.onSpeaker(null);
+      return rpgTurn(app.ctx, project, sess, { input: text, inputMode, signal: o.signal, onDelta: o.onDelta, onStatus: o.onStatus });
+    });
+    if (!r || !r.out) {
+      if (fromBox && !input.getValue()) input.setValue(text);
+      render();
+      bump();
+      return;
+    }
+    afterReplies(r.session, [r.out.reply], {});
+    r.out.summary.then((x) => { if (x && x.updated) app.saveProject(); }).catch(() => {});
+    input.focus();
+  }
+
+  async function resolveRpgRound() {
+    const r = await writeReplies('The game master resolves the round', (sess, o) => {
+      o.onSpeaker(null);
+      return resolveRound(app.ctx, project, sess, { signal: o.signal, onDelta: o.onDelta, onStatus: o.onStatus });
+    });
+    if (!r || !r.out) {
+      if (r && r.failure && r.failure.code === 'empty_input') toast(r.failure.message, { tone: 'warn' });
+      render();
+      bump();
+      return;
+    }
+    afterReplies(r.session, [r.out.reply], {});
+    r.out.summary.then((x) => { if (x && x.updated) app.saveProject(); }).catch(() => {});
+  }
+
   async function goOn() {
-    const r = await writeReplies('The scene goes on', (sess, o) => continueScene(app.ctx, project, sess, o));
+    const cur = session();
+    const r = await writeReplies('The scene goes on', (sess, o) => {
+      if (cur && isRpg(cur)) { o.onSpeaker(null); return rpgContinue(app.ctx, project, sess, { signal: o.signal, onDelta: o.onDelta, onStatus: o.onStatus }); }
+      return continueScene(app.ctx, project, sess, o);
+    });
     if (r && r.out) afterReplies(r.session, [r.out], {});
     else render();
   }
@@ -359,13 +402,13 @@ export async function mount(el, app, params = {}) {
     if (msgId) setTimeout(() => { list.el.querySelector(`[data-msg-id="${msgId}"]`)?.scrollIntoView({ block: 'center' }); }, 30);
   }
 
-  async function begin(opts) {
+  async function begin(opts, starter = startSession) {
     busy.set(true);
     stopAuto();
     let st = null;
     let failure = null;
     const before = project.play.activeSessionId;
-    const run = app.task('Opening the scene', (signal, task) => startSession(app.ctx, project, {
+    const run = app.task('Opening the scene', (signal, task) => starter(app.ctx, project, {
       ...opts, signal, onDelta: (d) => st && st.push(d), onStatus: status(task)
     }), { retry: false });
     // startSession adds the session (and makes it active) before its first await; a temporary
@@ -417,6 +460,24 @@ export async function mount(el, app, params = {}) {
     if (r && r.failure) newSession(opts);
   }
 
+  // RPG mode: "New adventure". A built-in scenario becomes a story of its own: it is added, its
+  // Play view opens and the adventure starts there (takeStart below); "this world" starts here.
+  async function newAdventure(initial = {}) {
+    if (busy.peek()) return;
+    const opts = await newAdventureDialog(app, project, initial);
+    if (!opts) return;
+    if (opts.scenarioId !== 'this') {
+      const p = newRpgProject(opts.scenarioId);
+      const saved = await app.addProject(p).catch((err) => { app.showError(err); return null; });
+      if (!saved) return;
+      stashStart(saved.id, { ...opts, scenarioId: 'this' });
+      app.navigate(formatRoute('play', saved.id));
+      return;
+    }
+    const r = await begin(opts, startRpg);
+    if (r && r.failure) newAdventure(opts);
+  }
+
   // "New chat with ...": straight in, no dialog (a locked persona is used).
   async function chatWith(charId) {
     const e = getEntry(project, charId);
@@ -460,6 +521,7 @@ export async function mount(el, app, params = {}) {
     h('div.play-sessions-acts', null,
       IconButton({ icon: 'user', title: 'Personas: who you are', size: 'sm', class: 'play-personas-btn', onClick: () => { close?.(); personasDialog(app, project, session(), { onChange: () => { bump(); reset(); render(); } }); } }),
       IconButton({ icon: 'upload', title: 'Import a SillyTavern chat (.jsonl)', size: 'sm', class: 'play-import-btn', onClick: () => { close?.(); doImport(); } }),
+      IconButton({ icon: 'dice', title: 'New adventure: a game master, dice, a party (RPG mode)', size: 'sm', class: 'play-rpg-new', onClick: () => { close?.(); newAdventure(); } }),
       Button({ label: 'New', icon: 'plus', size: 'sm', class: 'play-new-btn', onClick: () => { close?.(); newSession(); } })));
 
   const sessionsPanel = h('aside.play-sessions', null, panelHead(), chatsBody());
@@ -538,7 +600,8 @@ export async function mount(el, app, params = {}) {
         h('button', { type: 'button', class: 'play-place', 'aria-label': `Where: ${loc ? loc.name : 'nowhere yet'}. Change`, onClick: locationMenu },
           h('span.play-place-label', null, loc ? 'at' : ''), h('span.play-place-name', null, loc ? loc.name : 'Set a place')),
         who,
-        h('button', { type: 'button', class: 'play-you', title: 'Who you are: change or pick a persona', onClick: () => whoDialog(app, project, s, () => { bump(); reset(); render(); }) },
+        // An RPG session's players are its party (the panel and the turn banner name them).
+        isRpg(s) ? null : h('button', { type: 'button', class: 'play-you', title: 'Who you are: change or pick a persona', onClick: () => whoDialog(app, project, s, () => { bump(); reset(); render(); }) },
           player ? `You are ${player.name}` : `You are ${(s.persona && s.persona.name) || 'You'}`)
       ];
     },
@@ -552,6 +615,12 @@ export async function mount(el, app, params = {}) {
         icon: stageOn ? 'list' : 'theater', title: stageOn ? 'Show as messages' : 'Show as a stage (visual novel style)', class: 'play-layout-btn', active: stageOn,
         onClick: () => { setLive(s, { layout: stageOn ? 'messages' : 'stage' }); app.saveProject(); syncLayout(); render(); bump(); }
       });
+    },
+    () => {
+      listRev.get();
+      activeId.get();
+      const s = session();
+      return s && isRpg(s) ? IconButton({ icon: 'users', title: 'Party: sheets, dice and quests', class: 'play-party-btn', active: sideOpen.get(), onClick: toggleParty }) : null;
     },
     IconButton({ icon: 'feather', title: 'Notes: the note for this chat and each character\'s own (author\'s note)', class: 'play-note-btn', disabled: () => !activeId.get(), onClick: openNotes }),
     IconButton({ icon: 'sliders', title: 'Chat settings: who speaks, auto-play, how it feels', class: 'play-settings-btn', disabled: () => !activeId.get(), onClick: openSettings }),
@@ -597,6 +666,13 @@ export async function mount(el, app, params = {}) {
     ], { align: 'end' });
   };
 
+  // The party: beside the conversation on wide screens, in a drawer on narrow ones.
+  function toggleParty() {
+    if (globalThis.innerWidth >= 1200) { sideOpen.set(!sideOpen.peek()); return; }
+    const panel = partyPanel(app, { project: () => project, session, busy, rev: listRev, onChange: () => { app.saveProject(); bump(); render(); } });
+    Drawer({ side: 'right', title: 'Party', size: '340px', body: panel.el });
+  }
+
   const openContinuity = () => {
     const s = session();
     if (s) continuityDrawer(app, project, s, { onChange: bump });
@@ -604,6 +680,12 @@ export async function mount(el, app, params = {}) {
 
   // ---- lines between the conversation and the composer ----------------------------------------
   const notices = h('div.play-notices', { 'aria-live': 'polite' },
+    () => {
+      listRev.get();
+      activeId.get();
+      const s = session();
+      return s && isRpg(s) ? turnBanner(s, { onChange: () => { app.saveProject(); bump(); } }) : null;
+    },
     () => {
       listRev.get();
       activeId.get();
@@ -667,9 +749,26 @@ export async function mount(el, app, params = {}) {
   mic.el.addEventListener('pointerdown', () => { spokenBase = input.value.trim(); });
   disposers.push(() => mic.destroy());
 
+  // RPG rounds: one input per player and Resolve round instead of the single input row.
+  let typed = null;
+  const roundsWrap = h('div.rpg-round-wrap', null, () => {
+    listRev.get();
+    activeId.get();
+    const s = session();
+    const r = s && isRpg(s) ? rpgOf(s) : null;
+    const on = !!(r && r.coop === 'rounds' && r.party.length > 1);
+    roundsOn.set(on);
+    if (!on) return null;
+    return roundsPanel(app, s, {
+      busy, onResolve: resolveRpgRound,
+      onType: () => { clearTimeout(typed); typed = setTimeout(() => { app.saveProject(); }, 400); }
+    });
+  });
+
   const composer = h('footer.play-composer', null,
     chips,
     quick,
+    roundsWrap,
     h('div.play-inputrow', null,
       modeSwitch,
       h('div.play-inputwrap', null, slash.el, input,
@@ -682,12 +781,14 @@ export async function mount(el, app, params = {}) {
             ? Button({ label: 'Stop', icon: 'stop', variant: 'ghost', class: 'play-stop', onClick: () => { app.stopTask(); hush(); } })
             : Button({ label: 'Send', icon: 'send', variant: 'primary', class: 'play-send', title: 'Send (Enter)', onClick: () => send() }))))),
     h('div.play-hints', null, 'Enter sends · Shift+Enter new line · Tab switches Do / Say / Story · / for commands'));
+  disposers.push(effect(() => { composer.classList.toggle('is-rounds', roundsOn.get()); }));
 
   // ---- layout ------------------------------------------------------------------------------
   const empty = EmptyState({
     icon: 'theater', title: 'Step into the story',
     body: 'Start a chat with one character or a whole group, or an adventure run by a narrator. Act, speak or narrate, and steer it any way you like.',
-    action: { label: 'New session', icon: 'plus', onClick: () => newSession() }
+    action: { label: 'New session', icon: 'plus', onClick: () => newSession() },
+    secondary: { label: 'New RPG adventure', icon: 'dice', class: 'play-rpg-empty', onClick: () => newAdventure() }
   });
   // Persistent nodes stay put (a reactive region would dispose them on every re-render); only
   // their visibility follows the state.
@@ -713,7 +814,14 @@ export async function mount(el, app, params = {}) {
     syncLayout();
   }));
 
-  const root = h('section.play', null, sessionsPanel, h('div.play-main', null, sceneBar, stageWrap));
+  const party = partyPanel(app, { project: () => project, session, busy, rev: listRev, onChange: () => { app.saveProject(); bump(); render(); } });
+  disposers.push(effect(() => {
+    listRev.get();
+    activeId.get();
+    const s = session();
+    party.el.hidden = !(s && isRpg(s)) || !sideOpen.get();
+  }));
+  const root = h('section.play', null, sessionsPanel, h('div.play-main', null, sceneBar, h('div.rpg-row', null, stageWrap, party.el)));
   el.appendChild(root);
   syncLayout();
   render();
@@ -725,6 +833,7 @@ export async function mount(el, app, params = {}) {
   const when = () => !!session();
   disposers.push(
     app.commands.register({ id: 'play.new', title: 'New play session', hint: 'Play', icon: 'plus', run: () => newSession() }),
+    app.commands.register({ id: 'play.rpg', title: 'New RPG adventure (game master, dice, party)', hint: 'Play', icon: 'dice', run: () => newAdventure() }),
     app.commands.register({ id: 'play.continue', title: 'Continue the scene', hint: 'Play', icon: 'skip', when, run: goOn }),
     app.commands.register({ id: 'play.suggest', title: 'Suggest moves', hint: 'Play', icon: 'sparkles', when, run: suggest }),
     app.commands.register({ id: 'play.writeForMe', title: 'Write for me (draft my next line)', hint: 'Play', icon: 'wand', when, run: draftForMe }),
@@ -742,6 +851,16 @@ export async function mount(el, app, params = {}) {
   if (withId) {
     if (getEntry(project, withId)) setTimeout(() => chatWith(withId), 0);
     else toast('That character is not in this story.', { tone: 'warn' });
+  }
+
+  // RPG: an adventure waiting for this story (a built-in scenario picked elsewhere) starts now;
+  // ?new=rpg opens the New adventure dialog (prefill: scenario=<id|this>, rules=story|rpg), once.
+  const waiting = takeStart(project.id);
+  if (waiting) setTimeout(() => { begin(waiting, startRpg).then((r) => { if (r && r.failure) newAdventure(waiting); }); }, 0);
+  else if (params.query && params.query.new === 'rpg') {
+    const q = params.query;
+    try { globalThis.history.replaceState(globalThis.history.state, '', formatRoute('play', project.id)); } catch { /* no history */ }
+    setTimeout(() => newAdventure({ scenarioId: q.scenario || undefined, rules: q.rules || undefined }), 0);
   }
 
   // Screenshot states (demo only): ?shot=play-new | play-chat

@@ -64,7 +64,7 @@ export function modeForSuggestion(suggestion) {
  */
 export function speakerName(project, session, msg) {
   if (!msg) return '';
-  if (msg.role === 'player') return playerName(project, session);
+  if (msg.role === 'player') return String(msg.name || '').trim() || playerName(project, session);
   if (msg.role === 'character' && msg.charId) return (getEntry(project, msg.charId) || {}).name || '';
   return '';
 }

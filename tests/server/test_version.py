@@ -29,7 +29,8 @@ MIRRORS = ('app/js/version.js', 'VERSION', 'package.json', 'CHANGELOG.md')
 
 def versions(root: Path) -> dict[str, str | None]:
     js = re.search(r"VERSION\s*=\s*['\"]([^'\"]+)['\"]", (root / 'app/js/version.js').read_text(encoding='utf-8'))
-    log = re.search(r'^## (\S+)', (root / 'CHANGELOG.md').read_text(encoding='utf-8'), re.M)
+    # "## Unreleased" gathers notes for the next version; the first other heading is the version.
+    log = bump.TOP_VERSION_RE.search((root / 'CHANGELOG.md').read_text(encoding='utf-8'))
     return {
         'app/js/version.js': js.group(1) if js else None,
         'VERSION': (root / 'VERSION').read_text(encoding='utf-8').strip(),
@@ -77,7 +78,10 @@ class BumpTests(unittest.TestCase):
 
     def test_moves_every_mirror_and_opens_a_heading(self):
         pkg_before = (self.root / 'package.json').read_text(encoding='utf-8')
-        log_before = (self.root / 'CHANGELOG.md').read_text(encoding='utf-8')
+        # Without an "## Unreleased" section (covered by the next test), a new heading is opened.
+        log_before = re.sub(r'^## Unreleased[ \t]*\n.*?(?=^## )', '', (self.root / 'CHANGELOG.md').read_text(encoding='utf-8'),
+                            count=1, flags=re.M | re.S)
+        (self.root / 'CHANGELOG.md').write_text(log_before, encoding='utf-8', newline='\n')
         code, report = self.bump('99.0.0')
         self.assertEqual(code, 0, report)
         self.assertEqual(set(versions(self.root).values()), {'99.0.0'})
@@ -92,6 +96,17 @@ class BumpTests(unittest.TestCase):
         code, again = self.bump('99.0.0')
         self.assertEqual((code, again['changed']), (0, []))
         self.assertEqual(log_after, (self.root / 'CHANGELOG.md').read_text(encoding='utf-8'))
+
+    def test_unreleased_heading_becomes_the_version(self):
+        log = f'# Changelog\n\n## Unreleased\n\n- New thing\n\n## {self.current}\n\n- Old thing\n'
+        (self.root / 'CHANGELOG.md').write_text(log, encoding='utf-8', newline='\n')
+        self.assertEqual(versions(self.root)['CHANGELOG.md (top heading)'], self.current)
+        code, report = self.bump('99.0.0')
+        self.assertEqual(code, 0, report)
+        self.assertEqual((self.root / 'CHANGELOG.md').read_text(encoding='utf-8'), log.replace('## Unreleased', '## 99.0.0', 1))
+        self.assertEqual(set(versions(self.root).values()), {'99.0.0'})
+        code, again = self.bump('99.0.0')
+        self.assertEqual((code, again['changed']), (0, []))
 
     def test_dry_run_and_refusals(self):
         before = {rel: (self.root / rel).read_bytes() for rel in MIRRORS}

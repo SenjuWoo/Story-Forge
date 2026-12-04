@@ -80,6 +80,7 @@ const RP_FORMAT = [
   '- Words written down and read (notes, signs, screens, texts): one > per line, with a blank line before and after the block.',
   '- A voice over a phone, radio or spell: the line starts with VC:',
   '- Do not label blocks, do not add headers, no bold or emphasis, do not address the reader out of character.',
+  '- One exception: when this turn asks for a state line ([[...]]), write it exactly as asked, on its own last line after the story.',
   'Write in {{language}}. End where {{player}} must decide or respond.'
 ].join('\n');
 
