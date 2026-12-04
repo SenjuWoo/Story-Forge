@@ -1,20 +1,18 @@
 # STATE - Story Forge
 
-- **Version**: 0.1.0 (source of truth `app/js/version.js`; tag `v0.1.0` once the verifier pass is clean)
+- **Version**: 0.1.0 (source of truth `app/js/version.js`), tag `v0.1.0`
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: local Git, branch `main`, no remote (publication is the owner's decision).
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
-- **Tests**: `node --test tests/` (422), `python -I -m unittest discover -s tests/server -p "test_*.py"` (24),
+- **Tests**: `node --test tests/` (426), `python -I -m unittest discover -s tests/server -p "test_*.py"` (24),
   `python tests/e2e/smoke.py` (76 interface steps in headless Edge or Chrome, offline demo)
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: commit `4c83686` (all ten views; every gate green; real-model browser run recorded).
+- **Last known good**: tag `v0.1.0` (code at `8ed43ed`: all ten views, every gate green, real-model browser run recorded, verifier findings fixed).
 
 ## NEXT ACTION
-- Release 0.1.0: independent verifier pass over the three gates and the release constraints
-  (keys never in exports, no machine paths in public docs, adults-only line intact), fix what it
-  finds, tag `v0.1.0`. Publication to GitHub waits for the owner's yes.
-- After 0.1.0, in order of value: run the image providers from inside the views against real
+- 0.1.0 is tagged locally. Publication to GitHub (public, MIT) waits for the owner's yes.
+- Next work, in order of value: run the image providers from inside the views against real
   services; OpenRouter sign-in round trip with a real account; a second real-model pass on a
   long story (20+ chapters) to exercise memory and summaries.
 

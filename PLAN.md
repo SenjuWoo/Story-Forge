@@ -20,7 +20,7 @@ images and an OLED-first interface. Contract: `docs/SPEC.md`.
 | T09 | Play, Visual Novel, Manga, Gallery, Living World, Codex, Presets views | complete | T07 | cmd:python tests/e2e/smoke.py | cmd:python tests/e2e/smoke.py @ 4c83686 exit=0 (76 steps); cmd:node --test tests/ @ 4c83686 exit=0 (422 pass) |
 | T10 | Real-model run in the browser through the launcher | complete | T08 | file:docs/EVIDENCE.md | file:docs/EVIDENCE.md (forge, draft resume, write, continue, outline, play on AI Horde; four defects fixed @ 4c83686); cmd:node --test tests/field.test.js @ 4c83686 exit=0 |
 | T11 | Docs (README, CHANGELOG, guides), version, licence | complete | T09, T10 | file:README.md | file:README.md, file:CHANGELOG.md, file:docs/EVIDENCE.md, file:LICENSE; version 0.1.0 in app/js/version.js and package.json |
-| T12 | Independent verification, fixes, commit, tag v0.1.0 | in progress | T11 | cmd:node --test tests/ && python -I -m unittest discover -s tests/server -p "test_*.py" && python tests/e2e/smoke.py | - |
+| T12 | Independent verification, fixes, commit, tag v0.1.0 | complete | T11 | cmd:node --test tests/ && python -I -m unittest discover -s tests/server -p "test_*.py" && python tests/e2e/smoke.py | cmd:node --test tests/ @ 8ed43ed exit=0 (426 pass); cmd:python -I -m unittest discover -s tests/server -p "test_*.py" @ 8ed43ed exit=0 (24); cmd:python tests/e2e/smoke.py @ 8ed43ed exit=0 (76 steps); verifier pass @ fdfe030: gates and constraints a-h clean, 3 defects and 4 nits fixed @ 8ed43ed (tests/field.test.js) |
 
 ## Decisions
 
