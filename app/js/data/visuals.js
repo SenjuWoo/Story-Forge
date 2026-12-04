@@ -21,6 +21,7 @@ export const DEFAULT_ART_STYLE_ID = 'anime';
 // Framing added per image purpose.
 export const IMAGE_FRAMES = {
   portrait: { width: 768, height: 1024, prompt: 'character portrait, upper body, facing viewer, plain dark background, centred, soft rim light' },
+  bust: { width: 768, height: 1024, prompt: 'character bust from the waist up, facing viewer, centred, simple flat dark background, even lighting, no other people' },
   sprite: { width: 768, height: 1152, prompt: 'full body character standing, centred, simple flat dark background, even lighting, no other people' },
   background: { width: 1280, height: 720, prompt: 'scenery, wide establishing shot, no people, detailed environment, atmospheric perspective' },
   scene: { width: 1216, height: 832, prompt: 'cinematic wide shot, strong composition' },

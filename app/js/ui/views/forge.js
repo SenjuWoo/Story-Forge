@@ -103,9 +103,20 @@ export async function mount(el, app) {
   // ------------------------------------------------------------------------------------------
   // Forge
   // ------------------------------------------------------------------------------------------
+  // A forge on a free route can take minutes: the story is written to the library after every
+  // finished stage, so a closed tab or a crash keeps what was made. Discard removes the draft.
+  let draft = Promise.resolve();
+  let draftId = null;
+  const saveDraft = (p) => {
+    draftId = p.id;
+    const copy = JSON.parse(JSON.stringify(p));
+    draft = draft.then(() => app.addProject(copy)).catch(() => {});
+  };
+
   const finish = async (project) => {
     phase.set('saving');
     try {
+      await draft;
       linkRelations(project);
       linkLocations(project);
       if (!project.title || project.title === 'Untitled story') project.title = titleFromPremise(project.premise || premise.peek());
@@ -116,6 +127,7 @@ export async function mount(el, app) {
       if (!project.coverAssetId && pictures.peek()[0]) project.coverAssetId = pictures.peek()[0].id;
       touch(project);
       const saved = await app.addProject(project);
+      draftId = null;
       app.navigate(`#/p/${saved.id}/bible?forged=1`);
     } catch (err) {
       phase.set('failed');
@@ -154,6 +166,7 @@ export async function mount(el, app) {
     let streamBuf = '';
     let first = true;
     skips = {};
+    draftId = null;
     started = Date.now();
     stages.set(stagesFor({ ...opts, images: opts.images.length }));
     building.set(null);
@@ -189,6 +202,7 @@ export async function mount(el, app) {
             const b = ch && ch.blocks.find((x) => x.kind === 'prose');
             if (b) openingText.set(b.versions[b.active]?.text || '');
           }
+          if (p && ev.status === 'done' && (p.logline || p.world.summary || p.codex.length)) saveDraft(p);
           stages.update((list) => applyStageEvent(list, e));
           building.set(p || null);
           rev.update((n) => n + 1);
@@ -222,6 +236,9 @@ export async function mount(el, app) {
   };
 
   const discard = () => {
+    const id = draftId;
+    draftId = null;
+    if (id) draft = draft.then(() => app.deleteProject(id, { confirm: false })).catch(() => {});
     building.set(null);
     phase.set('compose');
     showCompose();
