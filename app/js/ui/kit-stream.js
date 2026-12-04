@@ -195,7 +195,7 @@ export function StreamText({ typewriter = true, cps = 60, catchUp = 0.35, classN
   const updatePara = (rec, src, optimistic) => {
     const delta = src.startsWith(rec.src) ? src.slice(rec.src.length) : null;
     if (rec.tail && delta !== null && !src.includes('*') && !delta.includes('\n') && rec.opt === optimistic) {
-      if (delta) rec.tail.data += delta;
+      if (delta) rec.tail.appendData(delta);
       return;
     }
     while (rec.el.firstChild) rec.el.removeChild(rec.el.firstChild);

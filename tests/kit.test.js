@@ -61,10 +61,12 @@ class FakeNode {
   }
 }
 class FakeText extends FakeNode {
-  constructor(data) { super(3); this.data = data; }
-  get nodeValue() { return this.data; }
-  get textContent() { return this.data; }
-  set textContent(v) { this.data = String(v); }
+  constructor(data) { super(3); this.chars = data; }
+  get data() { return this.chars; }
+  get nodeValue() { return this.chars; }
+  get textContent() { return this.chars; }
+  set textContent(v) { this.chars = String(v); }
+  appendData(s) { this.chars += String(s); }
 }
 class FakeFragment extends FakeNode { constructor() { super(11); } }
 class FakeClassList {

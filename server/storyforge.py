@@ -623,7 +623,7 @@ class StoryForgeHandler(BaseHTTPRequestHandler):
         chunked = 'chunked' in (resp.getheader('Transfer-Encoding') or '').lower()
         length = resp.getheader('Content-Length')
         if not chunked and length is not None and length.strip().isdigit():
-            self.send_header('Content-Length', length.strip())
+            self.send_header('Content-Length', str(int(length.strip())))
         self.end_headers()
         if self.command == 'HEAD' or resp.status in (204, 304) or resp.status < 200:
             return
