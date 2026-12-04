@@ -23,7 +23,7 @@ order** (Chat settings, or the chip next to the faces):
 
 | Order | Who answers |
 | --- | --- |
-| Natural | Whoever you address or name; otherwise each member by their talkativeness. Never the same one twice in a row unless "Same one twice in a row" is on. |
+| Natural | Whoever you address or name; otherwise each member by their talkativeness. When the scene goes on without you, never the same one twice in a row unless "Same one twice in a row" is on. |
 | In turn | Everyone, one after another, in the order of the list. Drag faces to change it. |
 | Random | One member at random. |
 | I choose | Nobody until you tap a face. |

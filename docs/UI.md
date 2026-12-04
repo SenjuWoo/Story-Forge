@@ -152,7 +152,8 @@ const stop = effect(() => { counter.textContent = `${words.get()} words`; });
 - `props` may be omitted (`h('p', 'text')`). Recognised keys:
   - `class`: a string, an array (falsy entries skipped) or an object map `{ active: isOn }`.
   - `style`: an object with camelCase or `--custom` keys, or a string.
-  - `dataset`: `{ projectId: 'p1' }` becomes `data-project-id`.
+  - `dataset`: `{ projectId: 'p1' }` becomes `data-project-id`. Values are set once: for a value
+    that changes, pass the attribute itself with a function (`'data-state': () => state.get()`).
   - `on<Event>`: a listener (`onClick`, `onKeydown`, `onPointerDown`).
   - `ref`: `(el) => ...`, called after the element is built.
   - `value`, `checked`, `selected`, `indeterminate`, `muted`, `volume`, `currentTime`,

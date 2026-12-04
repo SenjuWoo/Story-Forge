@@ -154,7 +154,7 @@ export function launcherSource({ fetchImpl, path, user, base = 'api' }) {
     }
     if (!res.ok) {
       let msg = `the launcher answered ${res.status}`;
-      try { const j = await res.json(); if (j && j.message) msg = j.message; } catch { /* not JSON */ }
+      try { const j = await res.json(); const m = j && ((j.error && j.error.message) || j.message); if (m) msg = String(m); } catch { /* not JSON */ }
       throw new StImportError(res.status === 404 ? 'not_found' : 'bad_source', msg);
     }
     return res;

@@ -88,7 +88,7 @@ export const steps = [
       await ensureProject(app, go);
       await click('.play-suggest-btn');
       const n = await waitFor(() => document.querySelectorAll('.play-chip').length);
-      expect(n === 3, `three suggestions (got ${n})`);
+      expect(n === 4, `four suggestions (got ${n})`);
       const chip = document.querySelector('.play-chip');
       const t = chip.textContent;
       await click('.play-chip');

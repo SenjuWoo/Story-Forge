@@ -309,6 +309,7 @@ export const LOOK_NONE_OUTFIT = { id: 'none', name: 'Nothing on', tags: 'nude, c
 // brown at once); `tag` is what goes into the negative. Small and correct over large.
 export const LOOK_OPPOSITES = {
   hairWords: ['hair', 'haircut', 'hairstyle', 'bob', 'undercut', 'ponytail', 'braid', 'braids', 'bun', 'twintails', 'bangs', 'pixie'],
+  hairAccentWords: ['highlights', 'highlight', 'streaks', 'streak', 'tips', 'roots', 'ends', 'ombre', 'gradient', 'underlayer', 'undercolor', 'inner color', 'two-tone', 'forelock'],
   eyeWords: ['eyes', 'eye', 'pupils'],
   skinWords: ['skin', 'complexion'],
   hair: [

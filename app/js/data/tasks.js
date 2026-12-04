@@ -192,7 +192,7 @@ export const TASKS = {
   // 0.3.0 chat and group chat (core/play*.js, SPEC 6.20).
   'play.reply': {
     kind: 'prose', role: 'writer', vars: ['input', 'speaker', 'others', 'words'],
-    instruction: '{{if input}}{{player}} acts:\n{{input}}\n\n{{/if}}Write the next message of {{speaker}} in about {{words}} words, in their own voice: what they say and do, true to who they are and what they want right now. Only {{speaker}} speaks and acts in this message; {{others}} answer in their own messages. Never act, speak, think or decide for {{player}}. Do not start with a name label.'
+    instruction: '{{if input}}{{player}} acts:\n{{input}}\n\n{{/if}}Write the next message of {{speaker}} in about {{words}} words, in their own voice: what they say and do, true to who they are and what they want right now. Only {{speaker}} speaks and acts in this message; {{others}} answer in their own messages. Never act, speak, think or decide for {{player}}. Write the message itself and nothing else: no name label, no planning, no notes about the scene or about these instructions.'
   },
   'play.impersonate': {
     kind: 'prose', role: 'writer', vars: ['words'],

@@ -159,6 +159,23 @@ class StFolderTests(unittest.TestCase):
         folders = [g['name'] for g in sf.st_scan(root)['users'][0]['kinds']['chats']['folders']]
         self.assertEqual(folders, ['Mira Vale'])
 
+    @unittest.skipUnless(os.name == 'nt', 'junctions are a Windows thing')
+    def test_a_kind_folder_that_is_a_junction_is_not_followed(self):
+        import shutil
+        import subprocess
+        (self.base / 'outside').mkdir()
+        (self.base / 'outside' / 'leak.json').write_text('{"entries": {}}', encoding='utf-8')
+        worlds = self.user / 'worlds'
+        if worlds.exists():
+            shutil.rmtree(worlds)
+        made = subprocess.run(['cmd', '/c', 'mklink', '/J', str(worlds), str(self.base / 'outside')],
+                              capture_output=True, text=True)
+        if made.returncode != 0:
+            self.skipTest(f'mklink /J failed: {made.stderr.strip()}')
+        root = sf.st_root(str(self.root))
+        self.assertEqual(self.error(sf.st_read, root, 'default-user/worlds/leak.json'), (404, 'not_found'))
+        self.assertEqual(sf.st_scan(root)['users'][0]['kinds']['worlds'], {'count': 0, 'files': []})
+
     def test_suggestions_in_the_usual_places(self):
         home = self.base / 'home'
         (home / 'Documents').mkdir(parents=True)

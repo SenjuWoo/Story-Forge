@@ -5,6 +5,7 @@
 // The choices themselves (who gets which voice, splitting a reply) are core/voice.js. docs/VOICE.md.
 
 import { h, toast } from './kit.js';
+import { icon } from './icons.js';
 import {
   speechPlan, speechSettings, speechServer, synthesize, listServerVoices, findVoiceServers, voiceGender, voiceFor, narratorVoice,
   languageTag, SPEECH_KEY_ID
@@ -280,7 +281,7 @@ export function micButton(app, { onText, onPartial, lang = '', label = 'Speak', 
   const el = h('button.voice-mic', {
     type: 'button', class: cls, 'aria-label': label, title: R ? `${label} (tap to start and stop, or hold while you talk)` : speechInputNote(),
     'aria-pressed': 'false', hidden: !R, dataset: { state: 'idle' }
-  }, h('span.voice-mic-dot', { 'aria-hidden': 'true' }), h('span.voice-mic-label', null, label));
+  }, h('span.voice-mic-dot', { 'aria-hidden': 'true' }), icon('mic', { size: 16, class: 'voice-mic-icon' }), h('span.voice-mic-label', null, label));
   let rec = null;
   let listening = false;
   let downAt = 0;

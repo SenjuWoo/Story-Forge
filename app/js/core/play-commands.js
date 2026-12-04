@@ -138,6 +138,7 @@ export function runCommand(project, session, text, { rng, now } = {}) {
       return ok(args ? 'The note for this chat is set.' : 'The note for this chat is cleared.');
     }
     case 'hide': {
+      if (args && !(Number(args) >= 1)) return fail('Use /hide or /hide 3 (the last three messages).');
       const n = Math.max(1, Math.floor(Number(args) || 1));
       const changed = setHidden(session, lastIds(session, n), true);
       return changed ? ok(`${changed === 1 ? 'The last message is' : `The last ${changed} messages are`} hidden from the model.`) : { ok: true, changed: false, message: 'Already hidden.' };

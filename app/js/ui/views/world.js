@@ -48,7 +48,7 @@ export async function mount(el, app, params = {}) {
   const demo = !!(app.flags && app.flags.demo);
 
   // Demo-only: open another starter world for layout screenshots (?demo=1&starter=2).
-  const starterIdx = demo ? Number(search.get('starter')) : NaN;
+  const starterIdx = demo && search.has('starter') && search.get('starter') !== '' ? Number(search.get('starter')) : NaN;
   if (Number.isInteger(starterIdx) && STARTERS[starterIdx] && project.starterId !== STARTERS[starterIdx].id) {
     const list = await app.listProjects();
     const found = list.find((x) => x.index && x.index.starterId === STARTERS[starterIdx].id);

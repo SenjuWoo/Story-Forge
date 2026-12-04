@@ -90,6 +90,24 @@ In short:
   bytes, the payload rule and the archive check. Its real-tree test is skipped until `VERSION` is
   tracked.
 
+## What the suites cannot see
+
+- The offline demo provider proves the engines agree with each other. It cannot show truncation,
+  thin JSON, planning text in a reply or missing usage: run one real community-model pass per
+  release, record it in `EVIDENCE.md`, and turn each field defect into a case in
+  `tests/field.test.js`.
+- A text, picture or voice route is done when one real answer came back through it. Until then it
+  is listed under "Not run for real" in `EVIDENCE.md`.
+- Browser checks by hand: a hash-only navigation never re-fetches modules, so change a query value
+  (`/?r=2#/forge`). A phone layout needs device metrics over CDP (`smoke.py --mode cdp`), not a
+  window size. A virtual time budget freezes animation frames, so self-test steps wait on timers.
+- DOM `replaceChildren` and `append` print the word "null" for a null node: use the kit's `h()` and
+  `clear()`, which skip it.
+- README pictures are screenshots of real views with real art, taken through the `CDP` class of
+  `tests/e2e/smoke.py` at 1440x900.
+- Code that holds backslashes is written with an editor, not through a shell heredoc, which
+  unescapes it once.
+
 ## Release checks
 
 ```

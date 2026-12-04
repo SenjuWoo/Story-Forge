@@ -1351,6 +1351,17 @@ def _st_linked(entry: os.DirEntry) -> bool:
         return True
 
 
+def _st_plain_dir(parent: Path, name: str) -> bool:
+    """`parent/name` is a real folder inside `parent`: not a symlink, not a junction."""
+    sub = parent / name
+    try:
+        if sub.is_symlink() or not sub.is_dir():
+            return False
+        return os.path.normcase(os.path.realpath(sub)) == os.path.normcase(os.path.join(os.path.realpath(parent), name))
+    except OSError:
+        return False
+
+
 def _st_files(folder: Path) -> list[dict[str, Any]]:
     files: list[dict[str, Any]] = []
     try:
@@ -1377,7 +1388,7 @@ def st_scan(root: Path) -> dict[str, Any]:
         kinds: dict[str, Any] = {}
         for kind in ST_FOLDERS:
             sub = folder / kind
-            if not sub.is_dir() or sub.is_symlink():
+            if not _st_plain_dir(folder, kind):
                 kinds[kind] = {'count': 0, 'files': []}
                 continue
             if kind in ST_NESTED:
@@ -1466,6 +1477,8 @@ def st_read(root: Path, rel: str, max_size: int = ST_MAX_FILE) -> tuple[bytes, s
     ext = os.path.splitext(parts[-1])[1].lower()
     if ext not in ST_EXTENSIONS:
         raise StError(415, 'bad_type', f'files of type {ext or "(none)"} are not read')
+    if not _st_plain_dir(folder, parts[1]):  # a linked kind folder is never followed out
+        raise StError(404, 'not_found', 'file not found')
     try:
         base = Path(os.path.realpath(folder / parts[1]))
         target = Path(os.path.realpath(base.joinpath(*parts[2:])))
@@ -2158,6 +2171,31 @@ ROUTES: tuple[dict[str, Any], ...] = (
     {'id': 'codex', 'summary': 'characters, places, factions, items and lore', 'view': 'codex',
      'keywords': ('codex', 'character', 'place', 'faction', 'item', 'lore', 'portrait', 'expression sheet'),
      'doc': 'README.md', 'first_step': 'Open the story, then Codex; create an entry by hand, from one line or from a picture.'},
+    {'id': 'group-chat', 'summary': 'chat with several characters at once; notes, personas, quick replies, slash commands',
+     'view': 'play',
+     'keywords': ('group chat', 'group', 'several characters', 'author note', "author's note", 'persona', 'quick reply',
+                  'slash command', 'swipe', 'impersonate', 'chat file', 'jsonl'),
+     'doc': 'docs/CHAT.md', 'first_step': 'Open the story, then Play; start a chat and add members in the bar above it.'},
+    {'id': 'world-scale', 'summary': 'simulate a house, town, city, country or world; watch, live in it or play god',
+     'view': 'world',
+     'keywords': ('house', 'town', 'city', 'country', 'play god', 'god', 'live in it', 'faction', 'war', 'rewind',
+                  'checkpoint', 'time skip'),
+     'doc': 'docs/API-WORLD.md', 'first_step': 'Open the story, then World; pick a scale and Watch, Live in it or Play god.'},
+    {'id': 'living', 'summary': 'make a picture blink, breathe, talk or move', 'view': 'gallery',
+     'keywords': ('bring to life', 'to life', 'come alive', 'alive', 'blink', 'talking portrait', 'lip sync', 'animate',
+                  'living image', 'living picture', 'video', 'mark the face'),
+     'doc': 'docs/LIVING.md', 'first_step': 'Open the story, then Gallery; open a picture and press "Bring this picture to life".'},
+    {'id': 'look', 'summary': 'keep a character looking the same in every picture (identity, outfits, reference sheet, look check)',
+     'view': 'codex',
+     'keywords': ('consistent', 'consistency', 'same character', 'same face', 'look lock', 'outfit', 'reference sheet',
+                  'look check', 'lora', 'identity'),
+     'doc': 'docs/IMAGES.md', 'first_step': 'Open the story, then Codex; open a character and press Look.'},
+    {'id': 'voice', 'summary': 'give characters voices, read replies aloud, talk with the microphone', 'view': 'settings',
+     'keywords': ('voice', 'tts', 'text to speech', 'speech', 'microphone', 'kokoro', 'alltalk', 'xtts'),
+     'doc': 'docs/VOICE.md', 'first_step': 'Open Settings > Models > Voice; a character gets its own voice in the Codex.'},
+    {'id': 'lore-rules', 'summary': 'lore that wakes on keywords, macros, recall of old messages and documents', 'view': 'codex',
+     'keywords': ('lore rule', 'keyword', 'trigger', 'macro', 'recall', 'data bank', 'memory', 'vector', 'embedding'),
+     'doc': 'docs/MACROS.md', 'first_step': 'Open the story, then Codex; open a lore entry and its rules, or the lore inspector in Play.'},
     {'id': 'setup', 'summary': 'set everything up in one minute and see what works (words, pictures, voice)',
      'view': 'settings', 'query': 'tab=models',
      'keywords': ('set up', 'setup', 'first run', 'get started', 'getting started', 'set up pictures',

@@ -239,7 +239,7 @@ export function openGalleryViewer(app, { project, items, startId, onChange }) {
         h('div.gv-prompt-head', null,
           h('span.gv-label', null, 'Prompt'),
           (it.prompt || meta.prompt) ? IconButton({ icon: 'copy', title: 'Copy the prompt', size: 'sm', tipPos: 'left', onClick: async () => { if (await copyText(it.prompt || meta.prompt)) toast('Prompt copied', { tone: 'ok', ms: 1800 }); } }) : null),
-        h('p.gv-prompt-text', null, it.prompt || meta.prompt || 'No prompt: this picture was uploaded.')),
+        h('p.gv-prompt-text', null, it.prompt || meta.prompt || (meta.provider === 'starter' ? 'No prompt: this picture came with the starter world.' : 'No prompt: this picture was uploaded.'))),
       h('dl.gv-meta', null,
         sizeLine(meta) ? [h('dt', null, 'Size'), h('dd', null, sizeLine(meta))] : null,
         meta.provider ? [h('dt', null, 'Source'), h('dd', null, providerName(meta.provider))] : null,

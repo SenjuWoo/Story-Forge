@@ -1,6 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.2.0 (source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
+- **Version**: 0.3.0 (source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
@@ -8,8 +8,8 @@
   `.github/workflows/release-verify.yml` (rebuilds a release from its tag).
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
 - **Tests**: `python server/storyforge.py verify` runs the three gates as one table:
-  `node --test tests/` (466), `python -I -m unittest discover -s tests/server -p "test_*.py"` (71),
-  `python tests/e2e/smoke.py` (77 interface steps in headless Edge or Chrome, offline demo).
+  `node --test tests/` (641), `python -I -m unittest discover -s tests/server -p "test_*.py"` (94),
+  `python tests/e2e/smoke.py` (102 interface steps in headless Edge or Chrome, offline demo).
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
@@ -17,13 +17,11 @@
   release assets match `SHA256SUMS`).
 
 ## NEXT ACTION
-- 0.2.0 is released. 0.3.0 is being built: PLAN.md rows T30-T36 (wave 1: T30 lore, T31 worlds, T32
-  look lock; wave 2: T33 chat, T34 living people, T35 setup; then T36 real runs and release).
-- 0.3.0 (owner's request): everything SillyTavern does, easier and more immersive: chat and group
-  chat, world simulation at house / city / country / world scale with the player inside or
-  outside and god tools on or off, still pictures brought to life, one-click setup, and more
-  systems that keep a character looking the same on Anima and other local picture models. The
-  breakdown goes into PLAN.md before the first package starts.
+- 0.3.0: PLAN.md row T36 (independent verification, commit, CI and alerts on the commit,
+  reproducible release, tag `v0.3.0`).
+- After that, in order of value: run what 0.3.0 only tested against stand-in servers (list in
+  `docs/EVIDENCE.md`, "Not run for real"): a voice server, a video model, the face pass, recall by
+  embeddings, a local text server on first run.
 
 ## Done
 - 0.1.0: spec, built-in content, core and engines, launcher, design system, living images, shell,
@@ -44,6 +42,20 @@
     expression sprites, a visual novel scene, a manga page; the defects it found are fixed.
   - README to the forge standard with real screenshots (`docs/presentation/`).
 
+- 0.3.0 (owner's request: what SillyTavern does, easier and more immersive; worlds at every
+  scale; living pictures; one-click setup; look consistency):
+  - Lore engine, SillyTavern macros, recall and data bank, card prompt fields (`docs/MACROS.md`).
+  - Chat and group chat with every message action, notes, personas, quick replies, slash
+    commands, chat files, Stage layout (`docs/CHAT.md`).
+  - Worlds: house to world, nested places, factions and crowds, Watch / Live in it / Play god,
+    several worlds per story, checkpoints and rewind, two new starters (`docs/API-WORLD.md`).
+  - Look lock: identity and outfits, LoRA and negative per character, reference sheet, look
+    check with repaint, place variants, living frames, video route (`docs/IMAGES.md`).
+  - Living people: talking portraits in three tiers, face marks, voices per character, voice
+    servers, speech input (`docs/LIVING.md`, `docs/VOICE.md`).
+  - One-screen first run, Setup status, "Bring my SillyTavern" (`docs/SETUP.md`).
+  - Real runs recorded in `docs/EVIDENCE.md` ("Chat, worlds and living people on real services").
+
 ## Open items
 - See PLAN.md rows that are not `complete`.
 - Headless Edge under `--virtual-time-budget` freezes CSS animations and animation frames: the
@@ -52,9 +64,12 @@
   with no closing punctuation is treated as cut off and trimmed (at most 40% of the reply).
 - Not run for real yet (listed in `docs/EVIDENCE.md`): the built-in ComfyUI graph on a real
   checkpoint, A1111, OpenRouter pictures and sign-in, a 20+ chapter story, soundscape by ear,
-  Python 3.10 on Windows.
-- The launcher has no endpoint that probes local servers; the app probes known ports through the
-  proxy.
+  Python 3.10 on Windows; from 0.3.0: face pass, picture to video, vision look check, embeddings
+  recall, voice servers, sharper depth, microphone, first-run detection of a local text server.
+- Free community models sometimes write their planning into a reply; the group reply instruction
+  asks for the message alone, which reduces it and cannot rule it out.
+- VN scene outfits are stored but sprites are shared per character, so a scene does not yet
+  repaint sprites per outfit.
 - `v0.1.0` predates the reproducible build and cannot be release-verified.
 - Demo-only screenshot states (`?demo=1&...&shot=<state>`, files `*-shot.js`, `manga-demo.js`)
   ship with the app on purpose: they are how a maintainer captures every view without a model.

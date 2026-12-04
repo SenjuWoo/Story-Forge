@@ -1,5 +1,84 @@
 # Changelog
 
+## 0.3.0
+
+Chat and group chat, worlds at every scale, faces that blink and talk, setup in one screen, and
+a set of systems that keep a character looking the same. Everything SillyTavern does for
+roleplay is here under plain names; `docs/CHAT.md` has the "Coming from SillyTavern" table.
+
+### Chat and group chat
+- **A group is a real group**: every member answers as itself in its own message. Who speaks
+  next: Natural (whoever was addressed, else by talkativeness), In turn, Random, I choose, or
+  Director (a small model call picks). Mute, talkativeness, "let them keep talking", self-reply.
+- **Every message, every action**: edit with history, delete one or everything after, swipe and
+  regenerate anywhere, continue, Write for me (impersonate), branch, checkpoints, hide from the
+  model, copy, read aloud, illustrate, "why this reply".
+- **Greetings as swipes**, a note for this chat (author's note) with place, depth and interval,
+  a note that follows a character, several personas with locks per character.
+- **Quick replies** you edit, and slash commands (`/as`, `/sys`, `/note`, `/branch`, `/go`,
+  `/time`, `/roll`, `/imagine`, `/outfit`, `/setvar` and more; `/help` lists them).
+- **Chat files**: SillyTavern JSONL in and out (single and group chats, swipes and hidden
+  messages kept), readable text and Markdown out. Chats are grouped by who is in them.
+- **The chat feels alive**: a Stage layout (background, large sprite, text panel), the speaker's
+  expression chosen from the reply, the background follows the place named in the scene,
+  pictures on their own every few replies or on a scene change, automatic read aloud, a
+  microphone button.
+
+### Lore, cards and memory
+- **Lore rules**: secondary words with any / all / none, patterns, chance, how far back to
+  look, entries that wake other entries, stays / rests / waits for N messages, groups with one
+  winner, where the entry goes (with the cast, with the note, at a depth), and a budget. The
+  inspector says why each entry fired or did not.
+- **SillyTavern world info and character books round-trip** with every field; a card's own
+  system prompt, post-history instruction and depth prompt are now used (switchable).
+- **Macros**: the SillyTavern set (names, time, dice, picks, variables, last message and more);
+  `docs/MACROS.md` lists them.
+- **Recall**: old messages and attached documents (the data bank) come back when they matter,
+  by keywords, or by meaning when your text server can embed.
+
+### Worlds at every scale
+- **House, town, city, country, world**: each with its own clock (minutes to seasons), places
+  inside places (rooms, districts, regions) with travel time, and a map you zoom.
+- **Factions and crowds** act at city scale and up: resources, stances, treaties, wars,
+  elections, festivals, shortages, plagues. People belong to factions and feel what they do.
+- **Three ways to be there**: Watch, Live in it (a body in the world and a turn each tick), or
+  Play god (weather, blessings and curses, disasters, wars, festivals, make two people meet,
+  love or hate, kill, revive, newcomers, time skip, checkpoints and rewind, fork the world).
+- **Several worlds per story**, and two new starters: a shared house and a country.
+
+### Living people and voices
+- **Any portrait blinks, breathes and talks**: painted frames blended only where they differ,
+  or the face found (or marked by you with three points) and moved, or a soft pulse. In Play,
+  the visual novel and the gallery. The mouth follows the voice.
+- **"Bring this picture to life"** on any picture: breathe and move, blink and talk, a short
+  film where your picture server has a video model, sharper depth where ComfyUI has a depth node.
+- **Voices**: one per character (picked automatically, or yours), a narrator voice for the rest
+  of a message, any OpenAI-compatible speech server beside the browser voice, speech input.
+
+### The same character in every picture
+- **Identity and outfits**: what never changes is kept apart from named outfits; change the
+  outfit per chat or scene and only the clothes change.
+- **Identity pressure**: identity tags weighted where the model reads weights, their opposites
+  in the negative, a per-character negative and LoRA with weight on every local route.
+- **Reference sheet**: front, three-quarter, profile, full body and back painted once; later
+  pictures start from the closest one.
+- **Look check**: each picture is compared with the portrait (colours, and a vision model when
+  your writer can see) and painted again when it misses; the best one is kept.
+- **Places stay the same place** at dawn, dusk, night, in rain and snow. A face pass where the
+  server has one.
+
+### Setup
+- **First run is one screen**: the launcher finds your local text, picture and voice servers,
+  picks the best with a model, proves it with a test line and a test picture, and you press
+  Start. Settings > Models has "Check everything again" with a fix for each problem.
+- **Bring my SillyTavern**: point at your SillyTavern folder (or drop files) and characters,
+  lorebooks, personas, chats, groups and presets come over, read-only, as one world or one
+  story per character. Importing twice adds nothing twice.
+- Plainer words across setup and settings, with the technical term in the hint.
+
+### Fixed
+- Play: four suggestions were asked for and three shown; all four show now.
+
 ## 0.2.0
 
 Pictures that work on your own GPU, characters that keep their face, and starter worlds that open

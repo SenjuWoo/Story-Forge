@@ -158,3 +158,5 @@
 .set-mic-out { margin: 0; font-style: italic; }
 .set-mic-out.is-partial { opacity: .7; }
 .set-voice-status { margin: 0; font-size: 12.5px; }
+.voice-mic-icon { flex: none; }
+.voice-mic:not(.play-mic) .voice-mic-icon { display: none; }

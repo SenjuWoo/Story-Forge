@@ -314,7 +314,8 @@ export function oppositesFor(identity) {
   const O = LOOK_OPPOSITES;
   const tags = splitTags(identity).map(lc);
   const out = [];
-  const hairTags = tags.filter((t) => hasAny(t, O.hairWords));
+  // "red highlights", "black roots": a second hair colour named without the word hair.
+  const hairTags = tags.filter((t) => hasAny(t, O.hairWords) || hasAny(t, O.hairAccentWords || []));
   const hair = [...new Set(hairTags.flatMap((t) => colourIds(t, O.hair)))];
   if (hair.length) out.push(...pushAway(hair, O.hair));
   const eyeTags = tags.filter((t) => hasAny(t, O.eyeWords));

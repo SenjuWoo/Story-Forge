@@ -20,7 +20,8 @@ import {
   mouthOpening, syllablesIn, hashString
 } from '../core/face.js';
 import { livingFramesFor } from '../core/images-sets.js';
-import { FACE_MOTION } from '../data/visuals.js';
+import { FACE_MOTION, STARTER_FACE_MARKS } from '../data/visuals.js';
+import { artSlug } from '../data/starter-art.js';
 import { breathWave, smoothNoise } from './living.js';
 
 const ANALYSIS_EDGE = 640;
@@ -292,7 +293,14 @@ export function talkingPortrait(app, entry, opts = {}) {
     if (destroyed || !L.alive) return;
     if (!info) { L.tier = 'none'; L.failed = true; finishPrepare(L); return; }
     L.info = info;
-    const marks = opts.marks || (L.assetId ? assetMarksFor(project(), L.assetId) : null);
+    let marks = opts.marks || (L.assetId ? assetMarksFor(project(), L.assetId) : null);
+    if (!marks && L.assetId && entry) {
+      // A starter world opened before marks were stored: its shipped pictures still have known faces.
+      const known = STARTER_FACE_MARKS[artSlug(entry.name || '')];
+      const doc = known ? await Promise.resolve(app.store && typeof app.store.get === 'function' ? app.store.get('assets', L.assetId) : null).catch(() => null) : null;
+      if (destroyed || !L.alive) return;
+      if (doc && doc.provider === 'starter') marks = known;
+    }
     L.face = chooseFace(marks, info.face, info.width / info.height);
     L.method = L.face ? L.face.method : '';
     L.colours = faceColours(info.small, L.face);

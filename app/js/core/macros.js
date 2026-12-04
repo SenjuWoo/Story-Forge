@@ -142,6 +142,11 @@ function numberish(v) {
   return s !== '' && Number.isFinite(Number(s));
 }
 
+// Variable names come from prompt text: read and write own properties only, so a name like
+// "toString" or "__proto__" is an ordinary variable.
+const own = (o, k) => (o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
+const put = (o, k, v) => { Object.defineProperty(o, k, { value: v, writable: true, enumerable: true, configurable: true }); return v; };
+
 function store(env, scope) {
   if (!env.vars || typeof env.vars !== 'object') env.vars = {};
   if (!env.vars[scope] || typeof env.vars[scope] !== 'object') env.vars[scope] = {};
@@ -194,8 +199,8 @@ function truthy(env, cond) {
   let value = c;
   const local = /^\.([\w-]+)$/.exec(c);
   const global = /^\$([\w-]+)$/.exec(c);
-  if (local) value = asText(store(env, 'local')[local[1]]);
-  else if (global) value = asText(store(env, 'global')[global[1]]);
+  if (local) value = asText(own(store(env, 'local'), local[1]));
+  else if (global) value = asText(own(store(env, 'global'), global[1]));
   else if (/^[\w-]+$/.test(c)) {
     const v = valueText(env, c, c);
     if (v !== undefined) value = v;
@@ -233,11 +238,11 @@ function nowOf(env) {
 }
 
 const VAR_OPS = {
-  set: (st, n, v) => { st[n] = numberish(v) ? Number(v) : v; return ''; },
-  get: (st, n) => asText(st[n]),
-  add: (st, n, v) => { st[n] = addTo(st[n], v); return ''; },
-  inc: (st, n) => { st[n] = (Number(st[n]) || 0) + 1; return String(st[n]); },
-  dec: (st, n) => { st[n] = (Number(st[n]) || 0) - 1; return String(st[n]); },
+  set: (st, n, v) => { put(st, n, numberish(v) ? Number(v) : v); return ''; },
+  get: (st, n) => asText(own(st, n)),
+  add: (st, n, v) => { put(st, n, addTo(own(st, n), v)); return ''; },
+  inc: (st, n) => String(put(st, n, (Number(own(st, n)) || 0) + 1)),
+  dec: (st, n) => String(put(st, n, (Number(own(st, n)) || 0) - 1)),
   has: (st, n) => (Object.prototype.hasOwnProperty.call(st, n) ? 'true' : 'false'),
   delete: (st, n) => { delete st[n]; return ''; }
 };
@@ -248,17 +253,17 @@ const VAR_OPS = {
 function varKey(st, name, rawKey, value) {
   const key = String(rawKey ?? '').trim();
   const idx = numberish(key) ? Number(key) : null;
-  let cur = st[name];
+  let cur = own(st, name);
   if (typeof cur === 'string') {
     try { cur = JSON.parse(cur); } catch { cur = undefined; }
   }
   if (value === undefined) {
     if (!cur || typeof cur !== 'object') return '';
-    return asText(cur[idx === null ? key : idx]);
+    return asText(own(cur, idx === null ? key : idx));
   }
   if (!cur || typeof cur !== 'object') cur = idx === null ? {} : [];
-  cur[idx === null || !Array.isArray(cur) ? key : idx] = numberish(value) ? Number(value) : value;
-  st[name] = JSON.stringify(cur);
+  put(cur, idx === null || !Array.isArray(cur) ? key : idx, numberish(value) ? Number(value) : value);
+  put(st, name, JSON.stringify(cur));
   return '';
 }
 

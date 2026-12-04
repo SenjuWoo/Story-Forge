@@ -154,6 +154,8 @@
 .play-avatar--sm .play-avatar-initial { font-size: 11px; }
 .play-avatar--lg .play-avatar-initial { font-size: 20px; }
 .play-avatar .media-frame { position: absolute; inset: 0; height: 100%; }
+/* A talking face fills the round avatar the same way (the stage sprite sizes itself). */
+.play-avatar:not(.play-sprite) > .talking { position: absolute; inset: 0; width: 100%; height: 100%; }
 
 /* Composer ------------------------------------------------------------------------------------- */
 .play-composer { padding: var(--s-2) var(--s-4) var(--s-3); border-top: 1px solid var(--line); }
@@ -450,3 +452,16 @@ button.play-you:hover { color: var(--accent-text); }
   .play-persona { grid-template-columns: auto minmax(0, 1fr); }
   .play-persona-actions { grid-column: 1 / -1; flex-direction: row; justify-content: flex-end; }
 }
+
+/* The microphone in the input box is a round icon; its name is in the tooltip. */
+.play-mic { padding: 0; width: 30px; height: 30px; justify-content: center; border-color: transparent; }
+.play-mic .voice-mic-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.play-mic:hover { background: var(--hover, rgba(255, 255, 255, 0.06)); }
+/* On a phone the buttons sit under the text, so the box keeps its full width. */
+@media (max-width: 640px) {
+  .play-inputwrap { flex-wrap: wrap; }
+  .play-inputwrap .play-input-box { flex: 1 1 100%; }
+  .play-input-actions { margin-left: auto; }
+}
+.play-mic .voice-mic-dot { display: none; }
+.play-mic.is-listening { color: #e5484d; }

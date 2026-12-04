@@ -16,6 +16,8 @@
   <a href="#a-short-tour">Tour</a> ·
   <a href="#where-the-words-and-pictures-come-from">Models</a> ·
   <a href="#the-same-character-in-every-picture">Consistent characters</a> ·
+  <a href="docs/CHAT.md">Chat</a> ·
+  <a href="docs/SETUP.md">Setup</a> ·
   <a href="#commands">Commands</a> ·
   <a href="#verified-and-not">Verified, and not</a> ·
   <a href="#troubleshooting">Troubleshooting</a>
@@ -24,9 +26,10 @@
 # Story Forge
 
 Story Forge turns one line, or one picture, into a world: people, places, lore, an outline and a
-first chapter. Then you write it, play it, watch it as a visual novel, read it as a manga, or let
-its characters live on their own while you watch. It runs on your machine, it is free, and it does
-not tell you what your story may contain.
+first chapter. Then you write it, chat with its people one to one or as a group, watch it as a
+visual novel, read it as a manga, or let a house, a city, a country or a whole world live on its
+own while you watch, walk around in it, or play god. It runs on your machine, it is free, and it
+does not tell you what your story may contain.
 
 ## What you get
 
@@ -38,10 +41,19 @@ not tell you what your story may contain.
   The one fixed line in the built-in adult presets: sexual content involves adults.
 - **Pictures from your own GPU.** ComfyUI (built-in graph or your own workflow), SwarmUI and
   Automatic1111 / Forge, with the model list read from the server. Free cloud routes too.
-- **Characters that keep their face.** Sprites and busts are painted from the character's portrait,
-  with the same seed and tags, and cut out of their background for the stage.
-- **Pictures that move.** Any still gets depth parallax, breathing, sway, rain, embers, firelight,
-  computed in the browser from the picture itself. No video model.
+- **Chat and group chat.** Everything a roleplay front end does, under plain names: swipes,
+  branches, checkpoints, greetings, notes, personas, lore rules, macros, quick replies, slash
+  commands, chat files. A group is a real group: each member answers as itself.
+- **Bring your SillyTavern.** Point at the folder: characters, lorebooks, personas, chats and
+  presets come over. Nothing in that folder is changed.
+- **Worlds at every scale.** A shared house, a town, a city, a country, a world. Watch, live in
+  it as one of them, or play god: weather, wars, festivals, miracles, rewind.
+- **Characters that keep their face.** Identity kept apart from outfits, a reference sheet, a
+  per-character LoRA and negative, and a look check that repaints a picture that drifted.
+- **Pictures that live.** Any still gets depth, breathing, sway, rain, embers and firelight, and
+  any face blinks and talks, with the mouth following the voice. Computed in the browser; a
+  picture server adds painted blink and talk frames, and a short film where it has a video model.
+- **Voices.** One per character, a narrator for the rest, speech input for your turn.
 - **OLED-first.** True black, one warm accent, serif page.
 - **Yours.** Stories are plain JSON in a folder on your disk. No telemetry, no sign-up, no server of
   ours. Keys stay in your browser.
@@ -68,9 +80,17 @@ at `http://localhost:7707/`.
 python server/storyforge.py serve
 ```
 
-First run asks three things: where the words come from, how far a story may go, and how it should
-look. Then type a line and press **Forge**, or open a starter world: all three come with their art,
-so every screen has something to show before a model has written a word.
+First run is one screen: the launcher looks for local text, picture and voice servers, picks the
+best one with a model, proves it with a test line and a test picture, and you press **Start**.
+With nothing installed it uses the free route. The same check lives in Settings:
+
+<p align="center">
+  <img src="docs/presentation/setup.jpg" alt="Settings, Models tab, Setup box: three lines, Words, Pictures and Voice, each saying in plain words what is in use and whether it works, a Change button on each, and the buttons Check everything again and Bring my SillyTavern." width="100%">
+</p>
+
+Then type a line and press **Forge**, bring your
+SillyTavern library over, or open a starter world: five ship with the app, three of them fully
+illustrated. Step by step: [`docs/SETUP.md`](docs/SETUP.md).
 
 `python server/storyforge.py doctor` checks the setup and names the fix for anything it finds. The
 `app/` folder also works as a plain static site (stories are then kept in the browser, and local
@@ -87,16 +107,20 @@ servers are out of reach).
 | **Forge** | One box: type an idea, drop a picture, or press *Surprise me*. Pick genres, rating, style, cast size. The world assembles stage by stage; skip a stage or stop and keep what was made. |
 | **Write** | Chapters and an outline. Continue with an optional steer, write a beat, regenerate with versions you can flip through. Select text to rewrite, describe with the five senses, expand, shorten or run your own tools; nothing is replaced until you say so. Brainstorm, twists, feedback, illustrations. Export to Markdown, text, HTML or EPUB. |
 | **Reader** | Immersive mode: the illustration behind the text moves, a voice reads to you, rain or fire plays underneath. |
-| **Play** | Step inside. Adventure with a narrator or chat with the cast; act, speak or steer the story; suggested moves; swipe between replies; a continuity ledger keeps long sessions straight. |
+| **Play** | Step inside. An adventure with a narrator, a chat with one character, or a group where everyone answers as themselves and you choose who speaks next (or let them keep talking). Edit, swipe, regenerate, branch, checkpoint, hide, *Write for me*. Messages or a visual-novel Stage; faces blink and talk; the background follows the scene; pictures arrive on their own if you like. Guide and the "Coming from SillyTavern" table: [`docs/CHAT.md`](docs/CHAT.md). |
 | **Visual novel** | A stage with living backgrounds, cut-out character sprites with expressions, a typewriter text box and branching choices. Build one from a chapter or a play session, paint what is missing, export a standalone player as one HTML file. |
 | **Manga** | Pages with real panel layouts, lettered balloons you can drag, panel art, right-to-left reading, PNG and CBZ export. |
-| **World** | The cast lives: they keep schedules, move across a map, talk, remember, change their minds. Watch the feed, play god, whisper to someone, step into anyone, or have a day written up as prose. Works with a model or on rules alone, with a hard cap on model calls. |
-| **Codex** | Characters, places, factions, items and lore. Make them by hand, from one line, or from a picture. Portraits and expression sheets. Imports SillyTavern character cards (V1, V2, V3, PNG) and world info; exports cards as V2, V3 or PNG. |
+| **World** | The cast lives: schedules, a map of places inside places, talk, memory, changes of heart. At city scale and up, factions and crowds act too: treaties, wars, elections, shortages. Pick the scale (house to world) and your part: *Watch*, *Live in it*, or *Play god* with weather, disasters, miracles, time skips, checkpoints and rewind. Works with a model or on rules alone, with a hard cap on model calls. |
+| **Codex** | Characters, places, factions, items and lore. Make them by hand, from one line, or from a picture. Portraits, outfits, reference and expression sheets. Lore rules in plain words (when these words appear, and also, chance, stays for N messages, where it goes). A data bank of documents the model can recall. SillyTavern character cards (V1, V2, V3, PNG) and world info in and out with every field. |
 | **Presets** | The control room: ratings, prose styles, genres, prompt stacks (reorder, toggle, edit every block and see exactly what will be sent), samplers, art styles, motion presets, every task prompt, your own tools. Imports SillyTavern presets. |
-| **Gallery** | Every picture of a story, alive, with how it was made, *Same again* and *Variation*. |
+| **Gallery** | Every picture of a story, alive, with how it was made, *Same again*, *Variation* and *Bring this picture to life*. |
 
 <p align="center">
   <img src="docs/presentation/vn.jpg" alt="The visual novel stage: a painted pub interior as the background, a cut-out character sprite standing in front of it and a text box with the line being spoken." width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/presentation/play-stage.jpg" alt="A group chat in the Stage layout: the painted pub fills the view, three cut-out characters stand in it with the one who is speaking in front and the other two dimmed, her reply sits in a panel below, and under it are quick replies, the Do, Say and Story switch and the input box with the microphone, Write for me, suggest, continue and Send buttons." width="100%">
 </p>
 
 <p align="center">
@@ -109,7 +133,25 @@ servers are out of reach).
   <img src="docs/presentation/manga.jpg" alt="The Manga view: a page with panels and lettered speech balloons." width="49%">
 </p>
 
+<p align="center">
+  <img src="docs/presentation/world-scales.jpg" alt="Starting a world: the cast and places that will live in it, and the five sizes to choose from, House, Town, City, Country and World, each with a line on what its clock and events are like; Country is selected." width="49%">
+  <img src="docs/presentation/world-country.jpg" alt="A country running on rules alone in Play god mode: a zoomable map of regions with the capital and its five named people, the god tools beside it, and the Society panel listing each faction with bars for treasury, food, force and influence, its last move and its stance toward the others, one pair marked at war." width="49%">
+</p>
+
 ## The same character in every picture
+
+Local picture models drift: the same tags give a different face. Story Forge stacks several
+systems against that, each one on by default where the server can do it:
+
+| System | What it does |
+|---|---|
+| Portrait as source | Every later picture of a character is painted from their portrait or the closest view of their reference sheet (front, three-quarter, profile, full body, back), same seed. |
+| Identity and outfits | Hair, eyes, skin and build are kept apart from named outfits; changing the outfit changes only the clothes. |
+| Identity pressure | Identity tags are weighted where the model reads weights, and their opposites go into the negative. |
+| Per-character LoRA and negative | With weight, on ComfyUI, SwarmUI and Automatic1111. |
+| Look check | Each new picture is compared with the portrait; a miss is painted again (twice by default) and the best one is kept. |
+| Model profiles | Anima, Illustrious and Flux each get the prompt style and sampler they want, picked from the model's name. |
+| Places | A place painted once is the source for its dawn, dusk, night, rain and snow. |
 
 A character's portrait is their look reference. Every expression sprite is painted from it (image to
 image, same seed, same visual tags), so the face, hair and clothes hold while the expression
@@ -190,6 +232,14 @@ Run for real, with the evidence in [`docs/EVIDENCE.md`](docs/EVIDENCE.md) and
   into a visual novel scene.
 - Pictures on a local SwarmUI and ComfyUI: portraits, sprites painted from a portrait, a full-size
   picture, the same request twice giving a byte-identical file, Stop ending the job on the server.
+- A group chat of three on AI Horde: each member answering in their own message, *Write for me*,
+  continue, and making a chosen member speak.
+- A house and a country simulated for 300 ticks on rules alone, a house with the model directing,
+  god tools, checkpoint and rewind.
+- Blink and talk frames, an outfit change and reference views painted on SwarmUI with an Anima
+  model, each scored against the portrait by the look check.
+- A real SillyTavern library imported read-only (24 cards, a lorebook, chats, presets), twice,
+  with nothing duplicated.
 - The interface, driven in a headless browser against the offline demo on every push.
 
 Not run for real:
@@ -199,6 +249,9 @@ Not run for real:
 - Automatic1111 / Forge and the OpenRouter picture route against a real server.
 - OpenRouter sign-in with a real account; a story longer than a few chapters; the soundscape by ear.
 - Python 3.10 on Windows (CI runs 3.10 on Linux and 3.14 on both).
+- New in 0.3.0 and tested only against stand-in servers: the face pass, picture to video, the look
+  check by a vision model, recall by embeddings, voice servers, sharper depth, the microphone, and
+  first-run detection of a local text server (none was running; picture servers were found live).
 
 ## Troubleshooting
 

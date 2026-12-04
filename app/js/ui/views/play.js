@@ -246,7 +246,7 @@ export async function mount(el, app, params = {}) {
     busy.set(false);
     if (!Array.isArray(out)) return;
     if (!out.length) { toast('No suggestions came back. Try again, or just write your move.', { tone: 'warn' }); return; }
-    suggestions.set(out.slice(0, 3));
+    suggestions.set(out.slice(0, 4));
   }
 
   const useSuggestion = (text) => {
@@ -509,8 +509,8 @@ export async function mount(el, app, params = {}) {
           outfitsButton(s));
       return [
         h('button', { type: 'button', class: 'play-scene-title', title: 'Rename', onClick: () => renameActive(s) }, s.title || 'Untitled session'),
-        h('button', { type: 'button', class: 'play-place', 'aria-label': `Where: ${loc ? loc.name : 'no set place'}. Change`, onClick: locationMenu },
-          h('span.play-place-label', null, 'at'), h('span.play-place-name', null, loc ? loc.name : 'no set place')),
+        h('button', { type: 'button', class: 'play-place', 'aria-label': `Where: ${loc ? loc.name : 'nowhere yet'}. Change`, onClick: locationMenu },
+          h('span.play-place-label', null, loc ? 'at' : ''), h('span.play-place-name', null, loc ? loc.name : 'Set a place')),
         who,
         h('button', { type: 'button', class: 'play-you', title: 'Who you are: change or pick a persona', onClick: () => whoDialog(app, project, s, () => { bump(); reset(); render(); }) },
           player ? `You are ${player.name}` : `You are ${(s.persona && s.persona.name) || 'You'}`)
@@ -650,7 +650,7 @@ export async function mount(el, app, params = {}) {
         h('div.play-input-actions', null,
           mic.el,
           IconButton({ icon: 'wand', title: 'Write for me: the model drafts your next line (impersonate)', class: 'play-impersonate', disabled: busy, onClick: draftForMe }),
-          IconButton({ icon: 'sparkles', title: 'Suggest three moves', class: 'play-suggest-btn', disabled: busy, onClick: suggest }),
+          IconButton({ icon: 'sparkles', title: 'Suggest what you could do next', class: 'play-suggest-btn', disabled: busy, onClick: suggest }),
           IconButton({ icon: 'skip', title: 'Continue: the scene goes on without you', class: 'play-continue', disabled: busy, onClick: goOn }),
           () => (busy.get()
             ? Button({ label: 'Stop', icon: 'stop', variant: 'ghost', class: 'play-stop', onClick: () => { app.stopTask(); hush(); } })

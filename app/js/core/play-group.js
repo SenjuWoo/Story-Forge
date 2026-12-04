@@ -292,10 +292,10 @@ const labelRe = (name) => new RegExp(`^[ \\t]*(?:\\*{1,2}${esc(name)}\\s*:\\*{1,
  */
 export function trimToSpeaker(text, speaker, others = []) {
   let t = String(text || '');
-  if (str(speaker)) {
-    const own = new RegExp(`^\\s*(?:\\*{1,2}${esc(str(speaker))}\\s*:\\*{1,2}|\\**${esc(str(speaker))}\\**\\s*:)\\s*`, 'i');
-    t = t.replace(own, '');
-  }
+  const ownLabel = str(speaker)
+    ? new RegExp(`^\\s*(?:\\*{1,2}${esc(str(speaker))}\\s*:\\*{1,2}|\\**${esc(str(speaker))}\\**\\s*:)\\s*`, 'i')
+    : null;
+  if (ownLabel) t = t.replace(ownLabel, '');
   const names = others.map(str).filter((n) => n && n.toLowerCase() !== str(speaker).toLowerCase());
   const cutAt = (s) => {
     let at = -1;
@@ -317,7 +317,9 @@ export function trimToSpeaker(text, speaker, others = []) {
     const m = names.map((n) => labelRe(n).exec(t)).filter((x) => x && x.index === 0)[0];
     const rest = t.slice(m[0].length);
     const nl = rest.indexOf('\n');
-    const after = nl >= 0 ? rest.slice(nl + 1) : '';
+    let after = nl >= 0 ? rest.slice(nl + 1) : '';
+    // The speaker's own label on the next line is not a cut point: it opens their real line.
+    if (ownLabel) after = after.replace(ownLabel, '');
     const next = cutAt(after);
     const own = (next >= 0 ? after.slice(0, next) : after).trim();
     if (own) return own;

@@ -113,7 +113,43 @@ Defects this run found and fixed:
 | A manga panel scripted as "six reactions" was painted as a grid of unrelated faces, and the pub changed between panels | Panel requests carry the place the page names, go through the provider's prompt dialect, drop the "comic panel" tag and rule out grids and lettering |
 | Home cards showed the cover letter on top of a cover picture | The letter is hidden when a picture is there |
 
+## Chat, worlds and living people on real services (0.3.0)
+
+Run in a browser through the launcher, engine functions called on the page's own context. Words:
+AI Horde, no key. Pictures: SwarmUI with an Anima model on an RTX 4080 SUPER.
+
+| What | Result |
+|---|---|
+| Group chat, three members of a starter world, "Natural" order | The chat opened with the first member's greeting without a model call. A line addressed to one member was answered by that member in their own message (12 s); "continue" gave the next member's message (26 s); "make this one speak" gave the third member's (12 s); *Write for me* drafted the player's next line in the first person (17 s). |
+| A house on rules alone, 300 ticks | 0.2 s. 551 feed lines: acts, moves, conversations. |
+| A country on rules alone, 300 ticks | 0.5 s. Four factions spent, raided, bribed, spread rumours and sued for peace while named people talked and travelled; the feed stayed at its cap of 2000 lines. |
+| A house with the model directing, 2 ticks | 62 s for both ticks through the free queue. Each housemate got a specific, in-character moment and a line of dialogue. |
+| Live in it, a house | Walked from the house to the café, where "Talk to" offered the housemate who was there. One spoken line was answered by him in character, and the same tick gave the rest of the house their own moments (31 s through the free queue). |
+| Play god | Weather changed with a feed line; a checkpoint, one more tick, then rewind returned the world to the checkpoint. |
+| Blink and talk frames from a portrait | Painted in the same seed from the portrait; the look check scored both 0.97 against it. A hair-colour change on the same seed scored 0.73 and was reported as a miss. |
+| Outfit change | At strength 0.75 half the old outfit stayed; 0.85 gave the new outfit with the same face and hair, so 0.85 is the shipped value. |
+| Reference sheet | Three-quarter and profile views painted from the portrait came out right; full body and back are painted fresh from the seed and identity tags, because painting from a face portrait could not turn the figure. |
+| Talking portraits | The 12 illustrated starter characters blink with both eyes and move their mouths on portrait and cut-out sprite, checked on zoomed captures in headless Edge. |
+| First run | The launcher found SwarmUI and its ComfyUI backend, chose SwarmUI with its loaded model, and a test picture came back in 11.6 s. |
+| SillyTavern import, a real library, read-only | 24 character cards, 1 lorebook, 4 chats, presets and personas: 61 items brought over as one world, 0 failed; a second run added nothing. |
+
+Defects these runs found, all fixed:
+
+| Seen | Fix |
+|---|---|
+| One group reply began with the model's planning ("let me treat it as...") | The reply instruction now asks for the message itself and nothing else: no label, no planning, no notes |
+| Play asked for four suggestions and showed three | All four are shown |
+| Starter face marks were off on six characters (one eye blinking, a mouth off the face) | Re-measured on zoomed overlays |
+| The built-in face finder was wrong on five of seven painted faces | Its confidence bar was raised; the starters ship with marks, and "Mark the face" takes three clicks |
+
 ## Not run for real
+
+- 0.3.0: the face pass (SwarmUI fetches its face finder on first use, and nothing was downloaded
+  for this run; Automatic1111 with ADetailer was not installed), picture to video (no video model
+  installed), the look check by a vision model, recall by embeddings, any voice server (Kokoro,
+  AllTalk, XTTS), sharper depth through a ComfyUI depth node, the microphone, the browser's own
+  face detector, and the first-run search against a running local text server. All are covered
+  by tests against stand-in servers.
 
 - OpenRouter sign-in round trip and paid models (the model list, the free router and the request
   shape are covered by tests and by the unauthenticated probes in `DECISIONS.md`).

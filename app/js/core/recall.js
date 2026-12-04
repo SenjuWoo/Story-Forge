@@ -16,6 +16,8 @@ import { RECALL_SOURCE_LABELS } from '../data/index.js';
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
 const CHUNK_TOKENS = 160;
 const MAX_CACHE = 4000;
+// The cache is saved inside the project: keep it far below what one save may carry.
+const MAX_CACHE_CHARS = 8 * 1024 * 1024;
 
 /**
  * Tokens for recall scoring: memory.tokenize (lower case, stop words out), with runs of CJK and
@@ -307,7 +309,12 @@ export async function recallFor(ctx, project, session, opts = {}) {
       cache.vectors[c.id] = encodeVector(out[i + 1]);
     });
     const keys = Object.keys(cache.vectors);
-    if (keys.length > MAX_CACHE) for (const k of keys.slice(0, keys.length - MAX_CACHE)) delete cache.vectors[k];
+    let drop = Math.max(0, keys.length - MAX_CACHE);
+    let chars = keys.reduce((n, k) => n + String(cache.vectors[k]).length, 0);
+    for (let i = 0; i < keys.length && (i < drop || chars > MAX_CACHE_CHARS); i++) {
+      chars -= String(cache.vectors[keys[i]]).length;
+      delete cache.vectors[keys[i]];
+    }
     mem.embeddings = cache;
     const scores = all.map((c) => cosine(qv, vectors.get(c.id)));
     const chunks = selectRecall(all, scores, { budgetTokens: recallBudget(project, opts.contextTokens), maxChunks: cfg.maxChunks, minScore: 0.2 });
