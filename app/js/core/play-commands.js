@@ -122,6 +122,23 @@ export function runCommand(project, session, text, { rng, now } = {}) {
       swipeMessage(session, r.id, dir);
       return ok(`Version ${r.active + 1} of ${r.versions.length}.`);
     }
+    case 'fix':
+    case 'rewrite': {
+      const r = lastReply(session);
+      return r ? { ok: true, changed: false, message: '', action: { type: cmd.name, msgId: r.id } } : fail(`There is no reply to ${cmd.name} yet.`);
+    }
+    case 'check': return { ok: true, changed: false, message: '', action: { type: 'check' } };
+    case 'ooc': {
+      if (!args) return fail('Write /ooc and your question.');
+      return { ok: true, changed: false, message: '', action: { type: 'ooc', text: args } };
+    }
+    case 'call': {
+      if (session.mode !== 'chat') return fail('A voice call is for chats.');
+      const on = /^off\b/i.test(args) ? false : /^on\b/i.test(args) ? true : !session.call;
+      session.call = on;
+      touch();
+      return ok(on ? 'Voice call on: replies are spoken words only. Turn on Read aloud to hear them.' : 'Voice call off.');
+    }
     case 'as': {
       const pool = [...groupMembers(project, session).filter((m) => m.entry).map((m) => m.entry), ...characters(project)];
       const hit = splitName(pool, args);

@@ -138,12 +138,15 @@ const QUOTES = { '"': '"', '“': '”', '«': '»', '„': '“', '「': '」',
  * guillemets and corner brackets open dialogue; only the matching closer ends it, so quotes
  * nested inside (‘single’ or another kind) stay in the dialogue. *Asterisk actions* outside quotes
  * are narration (asterisks removed). An unclosed quote runs to the end. Adjacent pieces of the
- * same kind are joined; empty and punctuation-only pieces are dropped.
+ * same kind are joined; empty and punctuation-only pieces are dropped. A reply in the WooJuice chat
+ * format (*narration*, bare speech, (thoughts), "> " written lines, "VC:" lines) is split by that
+ * format instead: bare text is dialogue, the rest narration.
  * @param {string} text
  * @returns {Array<{ kind: 'narration'|'dialogue', text: string }>}
  */
 export function splitSpeakers(text) {
   const s = String(text || '');
+  if (isLockFormat(s)) return splitLockFormat(s);
   const out = [];
   let buf = '';
   let kind = 'narration';
@@ -177,6 +180,37 @@ export function splitSpeakers(text) {
     }
   }
   flush();
+  return out;
+}
+
+// The WooJuice chat format (data/stacks.js, CHAT_LOCK): *narration*, bare speech, (thoughts),
+// "> " written lines, "VC:" voice lines. Recognised when some text outside asterisks, thoughts and
+// written lines is neither empty nor opened by a quote mark.
+const LOCK_TOKEN = /\*[^*]*(?:\*|$)|\([^()\n]*\)|^[ \t]*>.*$/gm;
+const QUOTE_OPEN = new RegExp(`^[${Object.keys(QUOTES).join('')}]`);
+
+function isLockFormat(s) {
+  if (!/\*[^*\n]+\*/.test(s)) return false;
+  const rest = s.replace(LOCK_TOKEN, '\n').split('\n').map((x) => x.replace(/^VC:\s*/i, '').trim());
+  return rest.some((x) => /[\p{L}\p{N}]/u.test(x) && !QUOTE_OPEN.test(x));
+}
+
+function splitLockFormat(s) {
+  const out = [];
+  const push = (kind, raw) => {
+    const t = String(raw).replace(/^[ \t]*>[ \t]?/gm, '').replace(/^\s*VC:\s*/gim, '').replace(/\*+/g, '').replace(/\s+/g, ' ').trim();
+    if (!t || !/[\p{L}\p{N}]/u.test(t)) return;
+    const last = out[out.length - 1];
+    if (last && last.kind === kind) last.text = `${last.text} ${t}`;
+    else out.push({ kind, text: t });
+  };
+  let at = 0;
+  for (const m of s.matchAll(LOCK_TOKEN)) {
+    push('dialogue', s.slice(at, m.index));
+    push('narration', m[0]);
+    at = m.index + m[0].length;
+  }
+  push('dialogue', s.slice(at));
   return out;
 }
 

@@ -87,6 +87,11 @@ Type `/` for the list. An unknown command says so and sends nothing.
 | `/continue` | The scene goes on without you. |
 | `/regenerate` | Write the last reply again. |
 | `/swipe next \| prev` | Another version of the last reply. |
+| `/fix` | Fix the last reply's format, words unchanged (a new version). |
+| `/rewrite` | Rewrite the last reply: same facts, positions and clothes, the format fixed, richer senses (a new version). |
+| `/check` | Check the chat against the sheets: contradictions, forgotten objects, clothes, fluids and injuries, secrets said too freely, player actions the model invented. Changes nothing. |
+| `/ooc <question>` | Ask out of character; one short OOC answer, then the scene resumes. |
+| `/call [on \| off]` | Voice call: replies are spoken words only (WooJuice SPEECH). |
 | `/as <name> <text>` | Say something as a member. |
 | `/sys <text>` | Add narration as written. |
 | `/note <text>` | Set the note for this chat (empty clears it). |
@@ -115,6 +120,26 @@ Type `/` for the list. An unknown command says so and sends nothing.
   chat; a failure stays quiet.
 - **Read aloud**: each character in their own voice (Settings > Voices).
 - Typing indicator, streaming, and the soundscape for the place.
+
+## Presets
+
+Chats run on the WooJuice V12.1 preset (Presets > Stacks > WooJuice chat): the main prompt writes
+one character's next reply from their perspective only, never the player's, and the Format Lock
+after the history keeps every reply in one format:
+
+- `*narration and actions*` in single asterisks, shown in italics;
+- bare spoken words, no quotation marks; em dashes for pauses, a single `~` for moans;
+- `(inner thoughts)` in parentheses, which no one in the scene hears;
+- `VC:` at the start of a line spoken over a phone, radio or call;
+- `> written words` (texts, notes, signs), one `>` per line, shown as a note card.
+
+Read aloud follows the format: bare speech is read in the character's voice, narration, thoughts
+and notes in the narrator's. A voice call (`/call`) switches the chat to WooJuice SPEECH: spoken
+words only, nothing a voice could not carry. The NSFW craft comes from the content rating
+(Unbound by default), so the rating picker still decides. "Enhance definitions" is in the stack,
+off by default. Each message's menu has Fix the format and Rewrite; `/check` and `/ooc` are the
+other WooJuice tools. Adventures run on the game master stack (WooJuice adapted to a narrator and a
+game table), writing on the Story preset. Every block is editable in Presets.
 
 ## Coming from SillyTavern
 

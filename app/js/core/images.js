@@ -3,7 +3,7 @@
 // images-sets.js) and the model-assisted scene prompt. Everything public is exported here.
 
 import { isAbortError } from './util.js';
-import { IMAGE_FRAMES } from '../data/visuals.js';
+import { IMAGE_FRAMES, TAG_BANK_RATINGS, tagBankText } from '../data/visuals.js';
 import { namedIn, clip } from './sim-names.js';
 import { artStyleFor, characterVisual, ruleSceneRequest, pickLivingPreset, seedFor } from './images-prompts.js';
 import { looksOf } from './images-look.js';
@@ -75,7 +75,8 @@ export async function sceneImageRequest(ctx, project, { text = '', castIds = [],
       vars: {
         subject: clip(text, 1500),
         style: `${style.name}: ${style.prompt}`,
-        castVisuals: cast.map((c) => `${c.name}: ${characterVisual(c, { outfitId: outfitOf(c) })}`).join('\n') || '(no named characters)'
+        castVisuals: cast.map((c) => `${c.name}: ${characterVisual(c, { outfitId: outfitOf(c) })}`).join('\n') || '(no named characters)',
+        tagBank: TAG_BANK_RATINGS.includes(String((project && project.settings && project.settings.ratingId) || 'unbound')) ? tagBankText() : ''
       }
     });
     const v = (res && res.value) || {};

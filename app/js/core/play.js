@@ -7,8 +7,8 @@
 
 import { newSession, newMsg, msgText, getEntry, touch } from './schema.js';
 import { nowIso, renderMacros } from './util.js';
-import { sessionHistory, castInPlay, greetingsFor } from './prompt.js';
-import { playerName, formatInput, characterTerms, findTerms } from './prompt-render.js';
+import { sessionHistory, castInPlay, greetingsFor, resolveStack } from './prompt.js';
+import { playerName, formatInput, characterTerms, findTerms, renderEntry } from './prompt-render.js';
 import { updateSessionSummary, transcript } from './memory.js';
 import { joinContinuation } from './context-text.js';
 import {
@@ -576,6 +576,111 @@ export async function writeForMe(ctx, project, session, { signal, onDelta, onSta
     taskId: 'play.impersonate', castIds: session.castIds, signal, onDelta, onStatus, words, persist: false, generationType: 'impersonate', vars: {}
   });
   return stripSpeakerLabel(String(r.text || '').trim(), playerName(project, session)).trim();
+}
+
+// ---------- chat tools (from the WooJuice tool set: format fix, rewrite, continuity check, OOC) ----------
+
+/**
+ * The format rules a chat answers in: the text of its stack's post-history format block (WooJuice
+ * Format Lock, the game master's lock or a user block whose id ends in "lock" or "format").
+ * @returns {string}
+ */
+export function formatRules(ctx, project, session) {
+  const reg = ctx.presets && typeof ctx.presets.get === 'function' ? ctx.presets : null;
+  if (!reg) return '';
+  const stack = resolveStack(reg, project, null, session) || {};
+  const block = (stack.blocks || []).find((b) => b && b.enabled !== false && b.kind === 'text' && /(?:lock|format)$/i.test(String(b.id || '')));
+  return block ? renderMacros(String(block.content || ''), { player: playerName(project, session), user: playerName(project, session), char: 'the character', language: (project.settings && project.settings.language) || 'English' }) : '';
+}
+
+function findMsg(session, msgId) {
+  const msgs = session.messages || [];
+  const idx = msgId ? msgs.findIndex((m) => m.id === msgId) : msgs.length - 1;
+  if (idx < 0) throw new PlayError('not_found', 'That message no longer exists');
+  return { msgs, idx, msg: msgs[idx] };
+}
+
+function addVersion(project, session, { msgs, idx, msg }, r, text) {
+  msg.versions.push(version(r, text));
+  msg.active = msg.versions.length - 1;
+  if (msg.charId) msg.expression = scoreExpression(text).id;
+  keepReport(msg.id, r.report);
+  if (idx < msgs.length - 1) markStaleAfter(session, msg.id);
+  session.updatedAt = nowIso();
+  touch(project);
+  return msg;
+}
+
+/**
+ * Fix a reply's format and nothing else (play.fix): the same words in the chat's format, added as
+ * a new version of the message. A failed call changes nothing.
+ * @returns {Promise<object>} the Msg
+ */
+export async function fixMessage(ctx, project, session, { msgId, signal, onStatus } = {}) {
+  const at = findMsg(session, msgId);
+  const text = msgText(at.msg);
+  if (!str(text)) throw new PlayError('empty', 'That message has no text to fix');
+  const r = await ctx.run('play.fix', { project, session, signal, onStatus, vars: { text, format: formatRules(ctx, project, session) || 'Keep the format the rest of the chat uses.' } });
+  const fixed = String(r.text || '').trim();
+  return fixed ? addVersion(project, session, at, r, fixed) : at.msg;
+}
+
+/**
+ * Rewrite a reply (play.rewrite): same facts, positions, clothes and secrets, the format fixed,
+ * richer sense detail where the beat supports it; a new version of the message.
+ * @returns {Promise<object>} the Msg
+ */
+export async function rewriteMessage(ctx, project, session, { msgId, signal, onDelta, onStatus } = {}) {
+  const at = findMsg(session, msgId);
+  const text = msgText(at.msg);
+  if (!str(text)) throw new PlayError('empty', 'That message has no text to rewrite');
+  const speaker = at.msg.charId ? getEntry(project, at.msg.charId) : null;
+  const history = sessionHistory(project, session, { uptoMsgId: at.msg.id });
+  const r = await runReply(ctx, project, session, {
+    taskId: 'play.rewrite', history, speakerId: speaker ? speaker.id : null, castIds: session.castIds, signal, onDelta, onStatus,
+    generationType: 'regenerate', vars: { text, speaker: speaker ? speaker.name : 'the narrator' }
+  });
+  const out = cleanReply(project, session, r.text, speaker, isGroupChat(project, session));
+  return str(out) ? addVersion(project, session, at, r, out) : at.msg;
+}
+
+/**
+ * Check the chat against the sheets (play.check): contradictions, forgotten objects, clothes,
+ * fluids and injuries, secrets said too freely, and player actions the model invented. Nothing is
+ * changed; the answer is for the player.
+ * @returns {Promise<string>}
+ */
+export async function checkContinuity(ctx, project, session, { signal, onStatus } = {}) {
+  const sheets = sceneCast(project, session).map((e) => renderEntry(e, { detail: 'full', project })).join('\n\n') || '(no sheets)';
+  const recent = transcript(project, session, Math.max(0, (session.messages || []).length - 20));
+  const r = await ctx.run('play.check', { project, session, signal, onStatus, vars: { sheets, recent } });
+  return String(r.text || '').trim();
+}
+
+/**
+ * Ask out of character (play.ooc): the question goes into the chat as the player's "OOC:" line,
+ * the answer is one short OOC block and then the scene resumes in character.
+ * @returns {Promise<object>} the reply Msg
+ */
+export async function askOoc(ctx, project, session, { question, signal, onDelta, onStatus } = {}) {
+  const q = str(question);
+  if (!q) throw new PlayError('empty', 'Write the question after /ooc');
+  const asked = newMsg('player', `OOC: ${q}`);
+  session.messages.push(asked);
+  const speakerId = session.mode === 'chat' ? ((session.castIds || [])[0] || null) : null;
+  const speaker = speakerId ? getEntry(project, speakerId) : null;
+  let r;
+  try {
+    r = await runReply(ctx, project, session, { taskId: 'play.ooc', speakerId, castIds: session.castIds, signal, onDelta, onStatus, vars: { question: q } });
+  } catch (err) {
+    session.messages = session.messages.filter((m) => m !== asked);
+    throw err;
+  }
+  const msg = newReply(project, session, { r, speaker, group: false });
+  session.messages.push(msg);
+  session.updatedAt = nowIso();
+  touch(project);
+  return msg;
 }
 
 /**

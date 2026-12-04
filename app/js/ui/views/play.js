@@ -13,7 +13,8 @@ import {
 import { entriesOfType, getEntry, msgText } from '../../core/schema.js';
 import {
   startSession, playTurn, continueScene, suggestActions, playerName, speakNow, autoReply, writeForMe, runCommand,
-  groupOf, isGroupChat, liveOf, setLive, illustrateDue, chooseExpression, keepTemporary, removeSession, NARRATOR_ID
+  groupOf, isGroupChat, liveOf, setLive, illustrateDue, chooseExpression, keepTemporary, removeSession, NARRATOR_ID,
+  fixMessage, rewriteMessage, checkContinuity, askOoc
 } from '../../core/play.js';
 import { sceneImageRequest } from '../../core/images.js';
 import { LivingFrame, ambience, outfitMenu, makeImage } from '../media.js';
@@ -286,10 +287,35 @@ export async function mount(el, app, params = {}) {
     if (a && a.type === 'continue') goOn();
     else if (a && a.type === 'regenerate') { const m = s.messages.find((x) => x.id === a.msgId); if (m) surfaceRegenerate(m); }
     else if (a && a.type === 'imagine') imagine(s, a.text);
+    else if (a && (a.type === 'fix' || a.type === 'rewrite' || a.type === 'ooc' || a.type === 'check')) chatTool(s, a);
     else if (a && a.type === 'open') { app.saveProject(); select(a.sessionId); }
     if (/^\/help\b/i.test(text.trim())) {
       Modal({ title: 'Commands', icon: 'zap', size: 'md', body: h('pre.play-help', null, r.message), actions: [{ label: 'Done', variant: 'primary' }] });
     } else if (r.message) toast(r.message, { tone: 'ok', ms: 2600 });
+  }
+
+  // /fix, /rewrite, /ooc and /check (core/play.js chat tools).
+  async function chatTool(s, a) {
+    if (busy.peek()) return;
+    busy.set(true);
+    stopAuto();
+    const labels = { fix: 'Fixing the format', rewrite: 'Rewriting the reply', ooc: 'Asking out of character', check: 'Checking the chat against the sheets' };
+    const out = await app.task(labels[a.type], (signal, task) => {
+      const o = { signal, onStatus: status(task) };
+      if (a.type === 'fix') return fixMessage(app.ctx, project, s, { ...o, msgId: a.msgId });
+      if (a.type === 'rewrite') return rewriteMessage(app.ctx, project, s, { ...o, msgId: a.msgId });
+      if (a.type === 'ooc') return askOoc(app.ctx, project, s, { ...o, question: a.text });
+      return checkContinuity(app.ctx, project, s, o);
+    }).catch(() => null);
+    busy.set(false);
+    if (out === null) return;
+    if (a.type === 'check') {
+      Modal({ title: 'Continuity check', icon: 'search', size: 'md', body: h('pre.play-help', null, String(out || 'Nothing found.')), actions: [{ label: 'Done', variant: 'primary' }] });
+      return;
+    }
+    app.saveProject();
+    render();
+    bump();
   }
 
   const surfaceRegenerate = (m) => {

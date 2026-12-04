@@ -9,7 +9,7 @@ test('built-ins listed per kind; get falls back to the default', () => {
   assert.deepEqual(r.list('rating').map((x) => x.id), RATINGS.map((x) => x.id));
   assert.equal(r.get('rating', 'nope').id, DEFAULT_RATING_ID);
   assert.equal(r.get('stack', undefined).id, 'forge');
-  assert.equal(r.get('sampler', 'x').id, 'balanced');
+  assert.equal(r.get('sampler', 'x').id, 'woojuice');
   assert.equal(r.get('artStyle', 'x').id, 'anime');
   assert.equal(r.get('livingPreset', 'x').id, 'gentle');
   assert.ok(r.get('genre', 'x').directive);

@@ -187,6 +187,18 @@ code, kbd, samp, pre {
 
 .read h1:first-child, .read h2:first-child, .read h3:first-child { margin-top: 0; }
 
+/* WooJuice chat format (kit-stream.js paraKind): written words, inner thoughts, voice lines. */
+p.sf-written {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: .92em;
+  padding: .55em .8em;
+  border-left: 2px solid var(--accent);
+  background: var(--surface-2, rgba(255, 255, 255, .04));
+  border-radius: 0 6px 6px 0;
+}
+p.sf-thought { color: var(--text-dim); }
+p.sf-call { padding-left: .8em; border-left: 2px dashed var(--line-strong); }
+
 .read blockquote {
   margin: 1.2em 0;
   padding-left: 1.1em;

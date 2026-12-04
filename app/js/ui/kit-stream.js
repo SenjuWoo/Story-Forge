@@ -23,6 +23,27 @@ function isBreak(src) {
   return BREAK_RE.test(src);
 }
 
+// Paragraph kinds of the WooJuice chat format (data/stacks.js): "> " written words, a whole
+// paragraph in parentheses (an inner thought), a "VC:" voice line. Others are plain.
+function paraKind(src) {
+  const lines = src.split('\n');
+  if (/^[ \t]*>/.test(src) && lines.every((l) => /^[ \t]*>/.test(l) || !l.trim())) return 'written';
+  if (src.length > 2 && /^\([^()]*\)?$/.test(src)) return 'thought';
+  if (/^VC:/i.test(src)) return 'call';
+  return '';
+}
+
+// What a paragraph shows: written lines lose their "> " marker.
+function paraText(src, kind) {
+  return kind === 'written' ? src.split('\n').map((l) => l.replace(/^[ \t]*>[ \t]?/, '')).join('\n') : src;
+}
+
+function setParaClass(el, kind) {
+  const cls = kind ? `sf-${kind}` : '';
+  if ((el.getAttribute('class') || '') === cls) return;
+  if (cls) el.setAttribute('class', cls); else el.removeAttribute('class');
+}
+
 function isSpace(ch) {
   return ch === undefined || /\s/.test(ch);
 }
@@ -121,7 +142,9 @@ export function prose(text) {
       continue;
     }
     const p = d.createElement('p');
-    renderInline(d, p, src);
+    const kind = paraKind(src);
+    setParaClass(p, kind);
+    renderInline(d, p, paraText(src, kind));
     f.appendChild(p);
   }
   return f;
@@ -193,13 +216,16 @@ export function StreamText({ typewriter = true, cps = 60, catchUp = 0.35, classN
   };
 
   const updatePara = (rec, src, optimistic) => {
+    const kind = paraKind(src);
+    const same = kind === paraKind(rec.src) && kind !== 'written';
+    setParaClass(rec.el, kind);
     const delta = src.startsWith(rec.src) ? src.slice(rec.src.length) : null;
-    if (rec.tail && delta !== null && !src.includes('*') && !delta.includes('\n') && rec.opt === optimistic) {
+    if (rec.tail && same && delta !== null && !src.includes('*') && !delta.includes('\n') && rec.opt === optimistic) {
       if (delta) rec.tail.appendData(delta);
       return;
     }
     while (rec.el.firstChild) rec.el.removeChild(rec.el.firstChild);
-    renderInline(d, rec.el, src, optimistic);
+    renderInline(d, rec.el, paraText(src, kind), optimistic);
     const last = rec.el.lastChild;
     rec.tail = !src.includes('*') && last && last.nodeType === 3 ? last : null;
     if (!rec.tail && !src.includes('*') && src === '') {

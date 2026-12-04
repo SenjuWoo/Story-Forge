@@ -23,7 +23,7 @@ test('newProject has every array and object of the data model', () => {
   assert.match(p.id, /^prj_[a-z0-9]{12}$/);
   assert.equal(p.title, 'Ash');
   assert.deepEqual(p.settings, {
-    genreIds: [], ratingId: 'unbound', styleId: 'cinematic', stackId: 'forge', samplerId: 'balanced', pov: 'third-limited',
+    genreIds: [], ratingId: 'unbound', styleId: 'cinematic', stackId: 'forge', samplerId: 'woojuice', pov: 'third-limited',
     tense: 'past', language: 'English', responseLength: 'medium', customDirective: '', themeId: null,
     artStyleId: 'anime', livingPresetId: null
   });

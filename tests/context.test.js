@@ -53,7 +53,7 @@ test('prose: auto-continue on finishReason length, streaming through the same on
   const second = chats[1].body.messages;
   assert.deepEqual(second[second.length - 1], { role: 'assistant', content: 'The door opened and the wind came in' });
   assert.equal(chats[0].body.max_tokens, Math.round(100 * 1.5 + 64));
-  assert.equal(chats[0].body.temperature, 0.95, 'project sampler for prose');
+  assert.equal(chats[0].body.temperature, 1, 'project sampler (WooJuice) for prose');
   assert.equal(project.stats.llmCalls, 2);
   assert.equal(project.stats.promptTokens, 20);
   assert.equal(project.stats.completionTokens, 10);

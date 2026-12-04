@@ -501,3 +501,32 @@ export const STARTER_FACE_MARKS = {
   'queen-maelis-vohr': { eyes: [[0.4348, 0.254], [0.549, 0.244]], mouth: [0.487, 0.3226], size: 0.037 },
   'ser-ysolde-karrow': { eyes: [[0.442, 0.2087], [0.5447, 0.209]], mouth: [0.4998, 0.279], size: 0.034 }
 };
+
+// Adult tag vocabulary (the Tags preset), offered to image.prompt when the story's rating is
+// explicit or unbound, so a revealing or sexual moment gets the precise booru tag rather than a
+// vague phrase. Every tag here is for adults only. Editable like every other built-in.
+export const TAG_BANK = {
+  sex: 'vaginal_sex anal_sex oral_sex blowjob cunnilingus deepthroat facesitting paizuri titfuck handjob fingering grinding nipple_play spanking hair_pulling biting scratching creampie cum_on_body cum_on_face after_sex_leak',
+  physique: 'large_breasts small_breasts hanging_breasts thick_thighs wide_hips soft_belly muscular_woman tall_woman pregnant visible_pubic_hair shaved breast_bounce jiggle_physics thigh_squish belly_bulge back_arch',
+  restraints: 'bound_to_furniture chained_to_radiator tied_to_bedframe spreader_bar fixed_ankles locked_wrists metal_shackles spread_eagle suspension_bondage cage_confinement stockades pillory display_frame',
+  degradation: 'human_furniture human_footstool human_ashtray floor_mat face_stepping spit_upon written_on_body collar_and_leash property_tag used_like_object human_urinal human_toilet multiple_users',
+  public: 'public_exposure street_exposure crowd_watching window_exposure balcony_exhibition public_transport glory_hole public_restroom public_bench public_park caught_naked public_use public_urination',
+  clothed: 'clothed_sex dry_humping clothed_orgasm cum_on_clothes concealed_vibrator vibrating_panties remote_control_orgasm through_fabric panty_rub',
+  fluids: 'grool_flow soaked_through_clothes dripping_on_floor sticky_thighs stringing_juice excessive_sweat sweat_dripping drool_dribble spit_strings tear_streaks squirt wet_spot',
+  caught: 'stealth_masturbation quiet_orgasm suppressed_moans under_desk_masturbation bathroom_masturbation closet_masturbation caught_masturbating walked_in_on covering_up trying_not_to_moan trying_not_to_squirt secret_from_partner',
+  aftermath: 'post_orgasm_limpness oversensitive_clit trembling_legs weak_knees post_coital_drip leaking_fluids used_expression blank_stare disheveled_hair smeared_makeup clothing_in_disarray sore_pussy tender_nipples crying_afterwards',
+  body: 'anal_gaping loose_hole stretched_pussy puffy_lips swollen_clit engorged_labia stretch_marks',
+  clothesFail: 'visible_camel_toe sheer_fabric_nipple see-through_wet_clothes bra_through_shirt visible_panty_line bra_strap_slip downblouse upskirt panty_peek wedgie_visible visible_areola nipple_show_through_cloth',
+  force: 'forced_sex forced_orgasm blackmailed power_imbalance used_as_object crying_during_sex resigned_expression drugged_state sleep_sex taken_by_surprise',
+  bodyFunctions: 'public_peeing wetting_clothes soiled_clothes menstruation_stain period_spot visible_sanitary_pad tampon_string body_odor_public',
+  oblivious: 'oblivious_nudity accidental_exposure wardrobe_malfunction casual_nudity topless_casual bottomless_casual naked_apron home_nudity see_through_fabric stealth_bottomless voyeur_unaware realization_moment',
+  weird: 'nude_in_workplace time_stop_nudity cursed_nudity magical_undress'
+};
+
+/** The tag bank as prompt text: one "CATEGORY: tags" line each. */
+export function tagBankText(bank = TAG_BANK) {
+  return Object.entries(bank).map(([k, v]) => `${k.replace(/([A-Z])/g, ' $1').toUpperCase()}: ${String(v).trim().split(/\s+/).join(', ')}`).join('\n');
+}
+
+// Ratings whose image prompts get the tag bank.
+export const TAG_BANK_RATINGS = ['explicit', 'unbound'];

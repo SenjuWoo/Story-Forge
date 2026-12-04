@@ -74,3 +74,15 @@ Moved here from `PLAN.md`.
 - **Publication**: the public repository (MIT) was published on the owner's request after 0.1.0
   was verified; new work stays local until a push or a release is asked for. (The 0.1.0 plan said
   "local Git only"; that was the state before publication.)
+- **Presets**: the WooJuice preset family is built in, one directive set per job. Chat and group
+  chat run on WooJuice V12.1 (main prompt, Format Lock after the history: *narration*, bare speech,
+  (thoughts), VC: and > lines); a chat on a voice call (`/call`) runs on WooJuice V12.1 SPEECH;
+  writing runs on the Story preset (form, continuity, senses, act, narrative) inside the Story
+  Forge and Novelist authors; adventures run on WooJuice adapted to a narrator with a game table
+  (Friends & Fables style). The explicit craft of both presets sits in the Explicit and Unbound
+  ratings, so every mode and every JSON task gets it and the rating picker still decides. The chat
+  lock is never stacked on the prose author. Character sheets follow the Character Maker priority
+  rules, picture reads the Vision preset, manga pages the colour manga director, image prompts get
+  the adult tag bank in explicit and unbound stories, and the sampler default is WooJuice's
+  (temperature 1, top-p 0.95). Logit bias lists are not carried over: they need the provider's
+  token ids, which a browser app cannot compute for every model.

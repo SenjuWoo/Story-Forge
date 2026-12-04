@@ -1,6 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.3.0 (source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
+- **Version**: 0.4.0 in progress, not released (source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
@@ -8,7 +8,7 @@
   `.github/workflows/release-verify.yml` (rebuilds a release from its tag).
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
 - **Tests**: `python server/storyforge.py verify` runs the three gates as one table:
-  `node --test tests/` (645), `python -I -m unittest discover -s tests/server -p "test_*.py"` (95),
+  `node --test tests/` (654), `python -I -m unittest discover -s tests/server -p "test_*.py"` (95),
   `python tests/e2e/smoke.py` (102 interface steps in headless Edge or Chrome, offline demo).
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
@@ -17,6 +17,11 @@
   release assets match `SHA256SUMS`).
 
 ## NEXT ACTION
+- 0.4.0 in progress (local commits on `main`, nothing pushed): Home modes, picture fidelity and the
+  WooJuice presets are committed. Three worktree branches still to review and merge: RPG mode with
+  hot-seat co-op, company scale with a CEO/leader role, generated sound (ACE-Step music, AssetForge
+  SFX) with animated scenes. Then SPEC 6.6/6.25 and README tour, verifier pass, browser check,
+  real runs (picture reader needs a vision model; sound on the local ComfyUI and AssetForge).
 - In order of value: run what 0.3.0 only tested against stand-in servers (list in
   `docs/EVIDENCE.md`, "Not run for real"): a voice server, a video model, the face pass, recall by
   embeddings, a local text server on first run.

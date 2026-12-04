@@ -289,6 +289,11 @@ test('sceneImageRequest uses image.prompt and falls back to rules', async () => 
   assert.match(vars.castVisuals, /Tobias Renn: adult man/);
   assert.match(vars.castVisuals, /Maren Holt: adult woman/, 'named in the text');
   assert.match(vars.style, /^Noir: /);
+  assert.match(vars.tagBank, /^SEX: vaginal_sex, /m, 'an unbound story gets the adult tag bank');
+  assert.match(vars.tagBank, /^CLOTHES FAIL: visible_camel_toe/m);
+  const tame = fakeCtx({ 'image.prompt': { prompt: 'a pub', negative: '' } });
+  await sceneImageRequest(tame, { ...p, settings: { ...p.settings, ratingId: 'all-ages' } }, { text, artStyleId: 'noir' });
+  assert.equal(tame.calls[0].opts.vars.tagBank, '', 'an all-ages story does not');
   const failing = fakeCtx({ 'image.prompt': new Error('model down') });
   const f = await sceneImageRequest(failing, p, { text, artStyleId: 'noir' });
   assert.equal(f.source, 'rules');

@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.4.0
+
+### Home: every mode on one screen
+- Home opens on "What do you want to do tonight?": Chat, Group chat, Adventure, Write and Simulate.
+  Chat and group chat pick characters from any world or starter (mixed picks become one new world),
+  or make one from a line, a picture or a card. A world card offers every mode too, and a world
+  reopens on the view it was left on.
+
+### Story from a picture
+- The picture is read into facts first (each person left to right, place, objects, writing, mood,
+  art style, the situation, anchors a reader would recognise) by a model that can actually see.
+  With no such model the forge says so and offers to set one up instead of inventing a story.
+- The concept is checked against the anchors and asked again once when it lost the picture; the
+  pictured people become the cast with their looks, and the pictured place the first place.
+
+### Presets: WooJuice everywhere
+- Chats and group chats run on WooJuice V12.1 (main prompt and Format Lock); `/call` turns a chat
+  into a voice call on WooJuice SPEECH. Adventures run on WooJuice adapted to a narrator with a game
+  table; writing on the Story preset. The NSFW craft of both lives in the Explicit and Unbound
+  ratings, so every mode and every generator gets it.
+- Character sheets follow the Character Maker rules, picture reads the Vision preset, manga pages
+  the colour manga director, and image prompts in explicit and unbound stories get the adult tag
+  bank. New default sampler: WooJuice (temperature 1, top-p 0.95).
+- WooJuice tools in chats: Fix the format and Rewrite on every reply, `/fix`, `/rewrite`, `/check`
+  (continuity against the sheets) and `/ooc`.
+- Replies in the chat format show written notes, thoughts and voice lines distinctly, and Read
+  aloud speaks bare speech in the character's voice.
+
 ## 0.3.0
 
 Chat and group chat, worlds at every scale, faces that blink and talk, setup in one screen, and

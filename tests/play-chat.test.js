@@ -11,7 +11,8 @@ import {
   noteOf, setNote, setCharNote, noteDue, notePlacement, spliceDepth,
   savePersona, lockPersona, lockedPersona, applyPersona, syncPersona, removePersona,
   parseCommand, commandSuggestions, runCommand, parseTime, quickRepliesFor, setQuickReplies, resolveQuickReply,
-  scoreExpression, readExpression, chooseExpression, expressionAsset, followPlace, placeNamedIn, illustrateDue, setLive
+  scoreExpression, readExpression, chooseExpression, expressionAsset, followPlace, placeNamedIn, illustrateDue, setLive,
+  fixMessage, rewriteMessage, checkContinuity, askOoc
 } from '../app/js/core/play.js';
 import { newProject, newEntry, newSession, newMsg, msgText, migrateProject } from '../app/js/core/schema.js';
 import { sessionHistory, buildProse } from '../app/js/core/prompt.js';
@@ -360,7 +361,7 @@ test('slash commands: parse, autocomplete, every handler, unknown sends nothing'
   s.messages.push(newMsg('character', 'Evening.', { charId: 'ent_maren', versions: [{ text: 'Evening.' }, { text: 'Hi.' }], active: 0 }));
   assert.deepEqual(parseCommand('/as Tom Reyes hello'), { name: 'as', args: 'Tom Reyes hello' });
   assert.equal(parseCommand('hello'), null);
-  assert.deepEqual(commandSuggestions('/ch').map((c) => c.name), ['checkpoint']);
+  assert.deepEqual(commandSuggestions('/ch').map((c) => c.name), ['check', 'checkpoint']);
   assert.equal(commandSuggestions('/as x').length, 0);
   const bad = runCommand(p, s, '/dance');
   assert.equal(bad.ok, false);
@@ -547,4 +548,72 @@ test('a 0.2.0 session opens and plays unchanged', async () => {
   assert.equal(requests[0].meta.task, 'play.reply');
   assert.ok(stopStrings(proj, s, 'ent_tom').includes('\nWren:'));
   assert.equal(trimToSpeaker('Tom Reyes: Aye.\nWren: no', 'Tom Reyes', ['Wren']), 'Aye.');
+});
+
+test('WooJuice presets: chats on the chat stack and its format lock, voice calls on speech, adventures on the game master', async () => {
+  const { p } = harbour();
+  const chat = newSession({ mode: 'chat', castIds: ['ent_maren'], persona: { name: 'Kit' } });
+  p.play.sessions.push(chat);
+  chat.messages.push(newMsg('player', 'Evening.', { inputMode: 'say' }));
+  const a = buildProse({ project: p, taskId: 'play.reply', session: chat, castIds: ['ent_maren'], vars: { speaker: 'Maren Holt', others: '' } });
+  assert.equal(a.report.stackId, 'chat');
+  assert.ok(a.messages[0].content.includes("Write Maren Holt's next reply from Maren Holt's perspective only"), 'WooJuice main with {{char}} = the speaker');
+  assert.ok(a.messages[0].content.includes('Content: unbound adult fiction'), 'the rating carries the NSFW craft');
+  assert.ok(a.messages[0].content.includes('Kit'), 'the persona reaches the prompt');
+  const tail = a.messages[a.messages.length - 1].content;
+  assert.ok(tail.includes('FORMAT LOCK: apply to this reply only.') && tail.includes('Maren Holt ONLY perceives'), 'the format lock is post-history');
+  assert.ok(!a.messages[0].content.includes('You are the author of an ongoing work'), 'one job: no prose author in a chat');
+  // voice call
+  assert.equal(runCommand(p, chat, '/call').ok, true);
+  assert.equal(chat.call, true);
+  const b = buildProse({ project: p, taskId: 'play.reply', session: chat, castIds: ['ent_maren'], vars: { speaker: 'Maren Holt', others: '' } });
+  assert.equal(b.report.stackId, 'speech');
+  assert.ok(b.messages[b.messages.length - 1].content.includes('spoken dialogue only'));
+  runCommand(p, chat, '/call off');
+  assert.equal(chat.call, false);
+  // adventure, and a writing-only project stack does not leak into play
+  p.settings.stackId = 'novelist';
+  const adv = newSession({ mode: 'adventure', castIds: ['ent_tom'], persona: { name: 'Kit' } });
+  const c = buildProse({ project: p, taskId: 'play.turn', session: adv, vars: { input: 'I look around', speakers: '' } });
+  assert.equal(c.report.stackId, 'roleplay');
+  assert.ok(c.messages[0].content.includes('wait until the reader explicitly does it'));
+  const w = buildProse({ project: p, taskId: 'write.continue', vars: { direction: '', words: 200 } });
+  assert.equal(w.report.stackId, 'novelist');
+  assert.ok(w.messages[0].content.includes('Senses (every scene, when present)'), 'the Story preset in the writing author');
+  const run = runCommand(p, adv, '/call');
+  assert.equal(run.ok, false, 'a voice call is for chats');
+});
+
+test('chat tools: /fix and /rewrite add versions, /check answers without changing the chat, /ooc asks and resumes', async () => {
+  const { p } = harbour();
+  const s = newSession({ mode: 'chat', castIds: ['ent_maren'], persona: { name: 'Kit' } });
+  p.play.sessions.push(s);
+  const q = newMsg('player', 'Ledger?', { inputMode: 'say' });
+  const r = newMsg('character', '"No ledger," she says.', { charId: 'ent_maren' });
+  s.messages.push(q, r);
+  assert.deepEqual(runCommand(p, s, '/fix').action, { type: 'fix', msgId: r.id });
+  assert.deepEqual(runCommand(p, s, '/rewrite').action, { type: 'rewrite', msgId: r.id });
+  assert.deepEqual(runCommand(p, s, '/check').action, { type: 'check' });
+  assert.deepEqual(runCommand(p, s, '/ooc are you ok?').action, { type: 'ooc', text: 'are you ok?' });
+  assert.equal(runCommand(p, s, '/ooc').ok, false);
+  const { ctx, requests } = scriptedContext(byTask({
+    'play.fix': 'No ledger. *She shrugs.*',
+    'play.rewrite': '*She leans on the bar, damp cloth over one shoulder.* No ledger, Kit.',
+    'play.check': 'contradictions: none',
+    'play.ooc': 'OOC: All good.\n\n*Maren wipes the bar.* Where were we?'
+  }));
+  await fixMessage(ctx, p, s, { msgId: r.id });
+  assert.equal(msgText(r), 'No ledger. *She shrugs.*');
+  assert.equal(r.versions.length, 2);
+  assert.ok(allText(requests[0]).includes('FORMAT LOCK: apply to this reply only.'), 'the fix gets the chat\'s format lock');
+  await rewriteMessage(ctx, p, s, { msgId: r.id });
+  assert.equal(r.versions.length, 3);
+  assert.ok(!allText(requests[1]).includes('damp cloth over one shoulder'));
+  const report = await checkContinuity(ctx, p, s);
+  assert.equal(report, 'contradictions: none');
+  assert.equal(s.messages.length, 2, 'the check changes nothing');
+  const reply = await askOoc(ctx, p, s, { question: 'are you ok?' });
+  assert.equal(s.messages.length, 4);
+  assert.equal(msgText(s.messages[2]), 'OOC: are you ok?');
+  assert.match(msgText(reply), /^OOC: All good\./);
 });

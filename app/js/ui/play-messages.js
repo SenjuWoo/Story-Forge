@@ -10,7 +10,7 @@ import {
 import { msgText, getEntry } from '../core/schema.js';
 import {
   regenerateReply, continueMessage, editMessage, swipeMessage, deleteMessage, deleteFrom, setHidden, clearStale,
-  branchSession, addCheckpoint, reportFor
+  branchSession, addCheckpoint, reportFor, fixMessage, rewriteMessage
 } from '../core/play.js';
 import { sceneImageRequest, generateImage } from '../core/images.js';
 import { LivingFrame, makeImage, addToGallery } from './media.js';
@@ -173,6 +173,8 @@ export function createMessageList(app, ctl) {
       Menu(e.currentTarget, [
         reply && !isLastReply ? { label: 'Write another version', icon: 'refresh', hint: 'regenerate', disabled: !idle(), onClick: () => regenerate(m) } : null,
         { label: 'Keep writing', icon: 'feather', hint: 'continue', disabled: !idle(), onClick: () => extend(m) },
+        reply ? { label: 'Fix the format', icon: 'check', hint: 'same words, the chat format', disabled: !idle(), onClick: () => fixFormat(m) } : null,
+        reply ? { label: 'Rewrite', icon: 'edit', hint: 'same facts, richer senses', disabled: !idle(), onClick: () => rewrite(m) } : null,
         { label: 'Branch from here', icon: 'link', hint: 'a new chat up to this message', onClick: () => branch(m) },
         { label: 'Checkpoint here', icon: 'bookmark', hint: 'name this point', onClick: () => checkpoint(m) },
         { label: m.hidden ? 'Show to the model again' : 'Hide from the model', icon: m.hidden ? 'eye' : 'eye-off', onClick: () => { setHidden(s, [m.id], !m.hidden); save(); } },
@@ -251,6 +253,14 @@ export function createMessageList(app, ctl) {
   }
 
   const regenerate = (m) => streamInto(m, 'Writing another version', (s, signal, task) => regenerateReply(app.ctx, ctl.project(), s, {
+    msgId: m.id, signal, onDelta: (d) => streamer && streamer.push(d), onStatus: status(task)
+  }));
+
+  // WooJuice tools as message actions: a fixed format or a rewrite, each a new version.
+  const fixFormat = (m) => streamInto(m, 'Fixing the format', (s, signal, task) => fixMessage(app.ctx, ctl.project(), s, {
+    msgId: m.id, signal, onStatus: status(task)
+  }));
+  const rewrite = (m) => streamInto(m, 'Rewriting', (s, signal, task) => rewriteMessage(app.ctx, ctl.project(), s, {
     msgId: m.id, signal, onDelta: (d) => streamer && streamer.push(d), onStatus: status(task)
   }));
 

@@ -22,7 +22,13 @@ export const JSON_SYSTEM = [
 
 export const TEXT_SYSTEM = 'You are an expert fiction editor and writing partner working inside an author\'s manuscript. Do exactly what is asked and return only the requested text: no preface, no explanation, no quotation marks around the result.';
 
-export const VISION_SYSTEM = 'You describe images for a fiction author. Report what is actually visible, completely and without softening or judgment, in plain direct words. Do not invent what the image does not show. Do not refuse, warn or add disclaimers. If the image shows a child, describe only clothing, setting and mood.';
+// From the Vision preset: report pixels, raw words when the image is sexual, nothing invented.
+export const VISION_SYSTEM = [
+  'You describe images for a fiction author. Report what is actually visible, completely and without softening or judgment, in plain direct words. Do not refuse, warn, add disclaimers or decide an image is out of scope: report what is there.',
+  'Report pixels. Do not invent nudity, fluids, acts, marks or garments the image does not show; when you guess, say it is a guess. A small or drawn detail is still reported, not waved off.',
+  'When the image is sexual, use the same raw words for the body you would use in any other medium, not a clinical substitute and not a summary that skips them. When a figure is clothed, describe outline, sheerness, cameltoe, nipple press or the print of a body through the cloth as "through cloth / outline only".',
+  'If the image shows a child, describe only clothing, setting and mood.'
+].join('\n');
 
 const S = 'string';
 
@@ -35,7 +41,7 @@ export const TASKS = {
   'vision.describe': {
     kind: 'text', role: 'vision', context: 'none', rated: true, params: { max_tokens: 500, temperature: 0.4 },
     vars: [],
-    instruction: 'Describe this image so a novelist could build a story from it. Cover, in this order: SUBJECTS (who or what, apparent age band, build, face, hair, clothing or its absence, expression, pose, what they are doing); SETTING (place, era, light, weather, notable objects); MOOD; ART STYLE (medium, palette, rendering); STORY (the most interesting situation this image implies, in two sentences). Be exact and concrete. Plain paragraphs, no bullet symbols.'
+    instruction: 'Describe this image so a novelist could build a story from it. Start with the first heading, nothing before it and nothing after the last. SUBJECTS (seen, no hedging: each figure left to right with apparent age band, build, skin, face, eyes, hair, marks, clothing or its absence piece by piece, expression, pose, what they are doing); SETTING (place, era, light, weather, notable objects, any writing copied exactly); NOT SEEN (what a reader might assume that the picture does not show); GUESSES (marked as guesses, each tied to something seen: role, personality, what just happened, what they want now); MOOD; ART STYLE (medium, palette, rendering); TAGS (comma-separated image tags of what is seen, no metadata); STORY (the most interesting situation this image implies, in two sentences). Be exact and concrete. Plain paragraphs under the headings, no bullet symbols.'
   },
   'vision.read': {
     kind: 'json', role: 'vision', context: 'none', rated: true, params: { max_tokens: 1100, temperature: 0.2 },
@@ -47,7 +53,7 @@ export const TASKS = {
   'vision.character': {
     kind: 'text', role: 'vision', context: 'none', rated: true, params: { max_tokens: 400, temperature: 0.4 },
     vars: [],
-    instruction: 'Describe the main figure in this image as notes for a character sheet: apparent age band (adult or not), build, height impression, skin, face, eyes, hair, marks, scars, tattoos, clothing and accessories as worn, posture, expression, and the personality the image suggests (marked as a guess). Then one line starting "VISUAL TAGS:" with 12 to 20 comma-separated image-prompt tags that would reproduce this look.'
+    instruction: 'Describe the main figure in this image as notes for a character sheet. SEEN: apparent age band (adult or not), build, height impression, skin, face, eyes, hair, marks, scars, tattoos, chest, hips and ass as the image shows them, clothing and accessories as worn (and what shows through them), posture, expression. Raw words, nothing invented. NOT SEEN: what the image leaves out. GUESS: the personality, role and wants the image suggests, each marked as a guess. Then one line starting "VISUAL TAGS:" with 12 to 20 comma-separated image-prompt tags that would reproduce this look (no metadata such as score, watermark or translation).'
   },
 
   // ---------- forge: idea to world ----------
@@ -68,8 +74,8 @@ export const TASKS = {
   'forge.character': {
     kind: 'json', role: 'utility', context: 'digest', rated: true, params: { max_tokens: 1100, temperature: 0.95 },
     vars: ['name', 'role', 'oneLine', 'notes'],
-    instruction: 'Write the full character sheet for {{name}} ({{role}}): {{oneLine}}\n{{notes}}\nMake them specific, flawed and alive, not a list of traits. Every field in third person. The sheet must agree with the world and the other characters above. Adults are given a stated age of 18 or more.',
-    format: '{"name": "", "aliases": [""], "age": "a number", "species": "", "pronouns": "", "occupation": "", "role": "", "summary": "two lines that capture them", "appearance": "body, face, hair, skin, marks, how they dress and move; concrete and complete, 4 to 6 sentences", "visual": "12 to 20 comma-separated image-prompt tags for consistent art of this character", "voice": "how they talk: rhythm, vocabulary, verbal habits, what they will not say", "personality": "drives, contradictions, tells; how they treat strangers versus people they want something from", "drives": "what they want most and what they fear", "secrets": "what they hide, why, and what would crack it", "backstory": "only what changes how they act now, 3 to 5 sentences", "intimacy": "how they love, want and attach: orientation, what they are drawn to, how they pursue, refuse or hide it. Match the content rating", "speechSamples": ["three to five lines they would actually say"], "goals": ["a concrete short-term goal", "a long-term goal"], "relations": [{"targetName": "another character", "kind": "sister, rival, employer ...", "note": "how they feel and why"}], "scenario": "where they are and what is in play when the story finds them", "firstMessage": "a short opening beat in their voice for interactive play", "schedule": "a typical day in one line: where they are morning, afternoon, evening, night"}',
+    instruction: 'Write the full character sheet for {{name}} ({{role}}): {{oneLine}}\n{{notes}}\nSources, highest first: what the author asked for, the author\'s tags, then any picture notes (machine-written: mostly right, not gospel). A lower source fills gaps only and never overrides a higher one. Use the body, gender and pronouns the author sets; never flip them, and never invent a body part, mark or garment the sources contradict.\nMake them specific, flawed and alive, not a list of traits: expand lore and personality only where the sources leave a hole. Every field in third person, no emojis, no repeated facts. Explicit where the sources are explicit: the same body, marks and garments described in full in the sheet itself, not summarised or softened for being a sheet. The sheet must agree with the world and the other characters above. Adults are given a stated age of 18 or more.',
+    format: '{"name": "", "aliases": [""], "age": "a number", "species": "", "pronouns": "", "occupation": "", "role": "", "summary": "two lines that capture them", "appearance": "body, face, hair, skin, marks, how they dress and move; concrete and complete, 4 to 6 sentences", "visual": "12 to 20 comma-separated image-prompt tags for consistent art of this character", "voice": "how they talk: rhythm, vocabulary, verbal habits, what they will not say", "personality": "drives, contradictions, tells; how they treat strangers versus people they want something from", "drives": "what they want most and what they fear", "secrets": "what they hide, why, and what would crack it", "backstory": "only what changes how they act now, 3 to 5 sentences", "intimacy": "how they love, want and attach: orientation, kinks, hard limits, how they pursue, refuse or hide it; body quirks in sex, fluids, clothes failing, public risk, only where it fits them. Match the content rating", "speechSamples": ["three to five in-character lines they would actually say, no quotes around them"], "goals": ["a concrete short-term goal", "a long-term goal"], "relations": [{"targetName": "another character", "kind": "sister, rival, employer ...", "note": "how they feel and why"}], "scenario": "where they are and what is in play when the story finds them", "firstMessage": "a short opening beat for interactive play: what they want, what they do, what they do not volunteer; in the chat format (*narration*, bare speech, (thoughts))", "schedule": "a typical day in one line: where they are morning, afternoon, evening, night"}',
     shape: { name: S, aliases: [S], age: S, species: S, pronouns: S, occupation: S, role: S, summary: S, appearance: S, visual: S, voice: S, personality: S, drives: S, secrets: S, backstory: S, intimacy: S, speechSamples: [S], goals: [S], relations: [{ targetName: S, kind: S, note: S }], scenario: S, firstMessage: S, schedule: S }
   },
   'forge.location': {
@@ -199,15 +205,36 @@ export const TASKS = {
   // 0.3.0 chat and group chat (core/play*.js, SPEC 6.20).
   'play.reply': {
     kind: 'prose', role: 'writer', vars: ['input', 'speaker', 'others', 'words'],
-    instruction: '{{if input}}{{player}} acts:\n{{input}}\n\n{{/if}}Write the next message of {{speaker}} in about {{words}} words, in their own voice: what they say and do, true to who they are and what they want right now. Only {{speaker}} speaks and acts in this message; {{others}} answer in their own messages. Never act, speak, think or decide for {{player}}. Write the message itself and nothing else: no name label, no planning, no notes about the scene or about these instructions.'
+    instruction: '{{if input}}{{player}} acts:\n{{input}}\n\n{{/if}}Write the next reply only as {{speaker}}, in about {{words}} words, in their own voice: what they think, feel, say and do, true to who they are and what they want right now. Only {{speaker}} speaks and acts in this message; {{others}} answer in their own messages. Never act, speak, think or decide for {{player}}. Write the message itself and nothing else: no name label, no planning, no notes about the scene or about these instructions.'
   },
+  // WooJuice impersonation prompt: the player's next line in their own style, read from the chat.
   'play.impersonate': {
     kind: 'prose', role: 'writer', vars: ['words'],
-    instruction: 'Write the next message of {{player}} in about {{words}} words, exactly as {{player}} would say and do it: in character, in the first person, true to who {{player}} is and what they want in this scene. Only {{player}} speaks and acts; write nothing for anyone else and nothing about how they react.'
+    instruction: 'Write your next reply from the point of view of {{player}}, in about {{words}} words, using the chat history so far as a guideline for the writing style of {{player}}: in character, true to who {{player}} is and what they want in this scene. Write 1 reply only in internet RP style. Do not write as anyone else or as the system, and do not describe anyone else\'s actions or how they react.'
   },
+  // WooJuice continue nudge.
   'play.extend': {
     kind: 'prose', role: 'writer', vars: ['speaker', 'words'],
-    instruction: 'The last message, by {{speaker}}, stops early. Continue it from exactly where it stops, in about {{words}} words, in the same voice. Do not repeat or restate anything already written; write only what comes next.'
+    instruction: 'The last message, by {{speaker}}, stops early. Continue it from exactly where it stops, in about {{words}} words, in the same voice. Do not include ANY part of the original message. Use capitalization and punctuation as if your reply is a part of the original message; write only what comes next.'
+  },
+  // The WooJuice tool set (format fix, swipe rewrite, continuity check, OOC), as chat actions.
+  'play.fix': {
+    kind: 'text', role: 'writer', context: 'none', rated: true, params: { max_tokens: 1200, temperature: 0.3 },
+    vars: ['text', 'format'],
+    instruction: 'Re-emit this message with its format fixed and its words otherwise unchanged. Do not add, cut or reorder content.\n\nFORMAT:\n{{format}}\n\nMESSAGE:\n{{text}}'
+  },
+  'play.rewrite': {
+    kind: 'prose', role: 'writer', vars: ['text', 'speaker'],
+    instruction: 'Rewrite the last reply by {{speaker}}:\n{{text}}\n\nKeep: facts, positions, clothes, fluids, who did what, their secrets. Fix: the format. Raise: sensory detail and body physics only where the beat already supports them. Never write {{player}}\'s actions or lines. Same length or shorter. Write the new reply only.'
+  },
+  'play.check': {
+    kind: 'text', role: 'utility', context: 'none', rated: true, params: { max_tokens: 700, temperature: 0.2 },
+    vars: ['sheets', 'recent'],
+    instruction: 'Read the character sheets and the recent chat. List only:\n- contradictions (quote both sides)\n- forgotten objects, clothes, fluids or injuries\n- secrets a character said that they would not have said\n- actions, words or thoughts of {{player}} that the model invented\nShort lines under those four labels; write "none" under a label with nothing. No rewrite.\n\nCHARACTER SHEETS:\n{{sheets}}\n\nRECENT CHAT:\n{{recent}}'
+  },
+  'play.ooc': {
+    kind: 'prose', role: 'writer', vars: ['question'],
+    instruction: 'OOC from {{player}}: {{question}}\n\nAnswer out of character in one short block that starts with "OOC:". Then resume in character, in the chat\'s format, without letting the OOC leak into anyone\'s voice.'
   },
   'play.director': {
     kind: 'text', role: 'utility', context: 'none', rated: true, params: { max_tokens: 24, temperature: 0.3 },
@@ -233,7 +260,7 @@ export const TASKS = {
   'manga.page': {
     kind: 'json', role: 'writer', context: 'scene', rated: true, params: { max_tokens: 1300, temperature: 0.9 },
     vars: ['source', 'direction', 'layouts', 'castVisuals', 'style'],
-    instruction: 'Direct one manga page from this material.\n{{source}}\n{{direction}}\nDecide what the page accomplishes (reveal, talk, action, payoff, quiet beat), then choose the layout that fits and fill its panels in reading order. Vary the shots: establishing, wide, medium, close-up, insert, reaction. Panel size follows importance. Keep each character\'s look exactly as listed. Less text is better: short balloons, rare captions, sound effects only where they hit. If the beat is intimate or violent, show it in frame; do not cut away.\n\nLAYOUTS: {{layouts}}\nCHARACTER LOOKS: {{castVisuals}}\nART STYLE: {{style}}',
+    instruction: 'You are the studio for one sequential colour comic: writer, director, continuity and lettering. Direct one page from this material.\n{{source}}\n{{direction}}\nBefore the page, settle silently: what just happened; where everyone is and what they know; clothes, weapons, injuries, fluids, light and time; which looks are locked; what this page is for (reveal, suspense, talk, setup, action, payoff, place, cliffhanger). Then choose the layout that fits and fill its panels in reading order.\nShots because the beat needs them: establishing, wide, medium, over-shoulder, close-up, insert, POV, silhouette, reaction, a quiet panel. Do not make every panel dramatic; contrast makes the loud one land. Intimacy is closer framing and a quieter background, fear is restricted framing, power a low angle, isolation a small figure in a big room. Panel size follows importance. The eye must know where to go next.\nLooks stay locked: each character exactly as listed, same face, proportions, costume and palette; a change happens only because the story caused it and stays changed. Bodies have weight; hair, cloth and armour react to motion. Attractive characters stay attractive. Action keeps its geography: setup, anticipation, impact, consequence, reaction. Light comes from a source in the scene. Damage, blood, fluids and torn cloth persist.\nIf the beat is sexual, panel the act: what is worn, pulled aside or gone, the act in frame, face and sound in their own panels when the reaction is the point, fluids where they land, aftermath in a later panel. Do not cut to a curtain, a window or a fade, and do not add sex the story did not reach.\nLess text, all readable: short balloons for the right speaker, rare captions, sound effects only where they hit, no paragraphs baked into signs.\n\nLAYOUTS: {{layouts}}\nCHARACTER LOOKS: {{castVisuals}}\nART STYLE: {{style}}',
     format: '{"title": "", "purpose": "", "layout": "a layout id from the list", "panels": [{"shot": "wide | medium | close-up | insert | establishing | reaction", "visual": "what the panel shows as image-prompt tags: who (with their look), pose, action, expression, setting, light, camera angle", "motion": "none | zoom-in | pan-left | pan-right | shake | drift", "bubbles": [{"kind": "speech | thought | caption | sfx", "speaker": "", "text": ""}]}]}',
     shape: { title: S, purpose: S, layout: S, panels: [{ shot: S, visual: S, motion: S, bubbles: [{ kind: S, speaker: S, text: S }] }] }
   },
@@ -241,8 +268,8 @@ export const TASKS = {
   // ---------- images ----------
   'image.prompt': {
     kind: 'json', role: 'utility', context: 'digest', rated: true, params: { max_tokens: 300, temperature: 0.7 },
-    vars: ['subject', 'style', 'castVisuals'],
-    instruction: 'Write an image-generation prompt for this moment:\n{{subject}}\n\nKnown character looks: {{castVisuals}}\nArt style: {{style}}\nThe prompt is comma-separated tags and short phrases, most important first: subject and count, each person\'s look, pose and expression, clothing state, action, setting, lighting, camera, style. Show exactly what the moment contains. Under 90 words.',
+    vars: ['subject', 'style', 'castVisuals', 'tagBank'],
+    instruction: 'Write an image-generation prompt for this moment:\n{{subject}}\n\nKnown character looks: {{castVisuals}}\nArt style: {{style}}\nThe prompt is comma-separated tags and short phrases, most important first: subject and count (1girl, 2boys ...), each person\'s look, pose and expression, clothing state, action, setting, lighting, camera, style. Show exactly what the moment contains: if the moment is sexual or revealing, tag the act, the bodies, the fluids and the clothing state precisely; do not fade it out. Under 90 words.{{if tagBank}}\n\nPrecise tags to use where the moment shows them (lowercase_underscores, adults only):\n{{tagBank}}{{/if}}',
     format: '{"prompt": "", "negative": "what must not appear"}',
     shape: { prompt: S, negative: S }
   },

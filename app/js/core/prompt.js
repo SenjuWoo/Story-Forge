@@ -7,7 +7,7 @@ import { expandMacros } from './macros.js';
 import { blockText, msgText, getEntry } from './schema.js';
 import { createPresets } from './presets.js';
 import {
-  POVS, SLOT_HEADINGS, UNNAMED_PLAYER, DEFAULT_STACK_ID, DEFAULT_PLAY_STACK_ID, JSON_SYSTEM, TEXT_SYSTEM, VISION_SYSTEM, DEFAULT_RATING_ID,
+  POVS, SLOT_HEADINGS, UNNAMED_PLAYER, DEFAULT_STACK_ID, DEFAULT_PLAY_STACK_ID, DEFAULT_CHAT_STACK_ID, DEFAULT_CALL_STACK_ID, JSON_SYSTEM, TEXT_SYSTEM, VISION_SYSTEM, DEFAULT_RATING_ID,
   LORE_HEADINGS
 } from '../data/index.js';
 import {
@@ -184,11 +184,23 @@ function chatValues(session, generationType) {
   return out;
 }
 
-function resolveStack(reg, project, stackId, session) {
-  const own = project && project.settings && project.settings.stackId;
-  let id = stackId;
-  if (!id) id = session ? (own && own !== DEFAULT_STACK_ID ? own : DEFAULT_PLAY_STACK_ID) : (own || DEFAULT_STACK_ID);
-  return reg.get('stack', id);
+// Prose stacks that are only for writing: a project that picked one still plays on the play stacks.
+const WRITING_ONLY_STACKS = new Set([DEFAULT_STACK_ID, 'novelist']);
+
+/**
+ * The stack for a call (SPEC 6.3): the caller's, else for writing the project's; in play the
+ * session's own, else a chat on a voice call -> WooJuice speech, a chat -> the project's chat stack
+ * or WooJuice chat, an adventure -> the project's play stack, a stack the project picked that is not
+ * writing-only, or the game master.
+ */
+export function resolveStack(reg, project, stackId, session) {
+  if (stackId) return reg.get('stack', stackId);
+  const s = (project && project.settings) || {};
+  const own = s.stackId;
+  if (!session) return reg.get('stack', own || DEFAULT_STACK_ID);
+  if (session.stackId) return reg.get('stack', session.stackId);
+  if (session.mode === 'chat') return reg.get('stack', session.call ? DEFAULT_CALL_STACK_ID : (s.chatStackId || DEFAULT_CHAT_STACK_ID));
+  return reg.get('stack', s.playStackId || (own && !WRITING_ONLY_STACKS.has(own) ? own : DEFAULT_PLAY_STACK_ID));
 }
 
 function baseMacros(project, session, cast) {

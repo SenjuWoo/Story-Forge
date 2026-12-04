@@ -85,7 +85,8 @@ export const LENGTHS = [
 
 export const SAMPLERS = [
   { id: 'precise', name: 'Precise', summary: 'Steady and consistent.', params: { temperature: 0.7, top_p: 0.9 } },
-  { id: 'balanced', name: 'Balanced', summary: 'The default.', params: { temperature: 0.95, top_p: 0.95 } },
+  { id: 'woojuice', name: 'WooJuice', summary: 'The default: temperature 1, top-p 0.95, as WooJuice V12.1 runs.', params: { temperature: 1, top_p: 0.95 } },
+  { id: 'balanced', name: 'Balanced', summary: 'A touch steadier than WooJuice.', params: { temperature: 0.95, top_p: 0.95 } },
   { id: 'creative', name: 'Creative', summary: 'Riskier word choice, more surprise.', params: { temperature: 1.15, top_p: 0.97, min_p: 0.03 } },
   { id: 'wild', name: 'Wild', summary: 'Unhinged. Expect a mess sometimes.', params: { temperature: 1.4, top_p: 0.98, min_p: 0.05, repetition_penalty: 1.05 } }
 ];
@@ -94,4 +95,4 @@ export const SAMPLERS = [
 export const UTILITY_PARAMS = { temperature: 0.6, top_p: 0.9 };
 
 export const DEFAULT_STYLE_ID = 'cinematic';
-export const DEFAULT_SAMPLER_ID = 'balanced';
+export const DEFAULT_SAMPLER_ID = 'woojuice';

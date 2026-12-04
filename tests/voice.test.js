@@ -54,6 +54,27 @@ test('splitSpeakers: straight and curly quotes, asterisk actions, nested quotes,
   assert.deepEqual(splitSpeakers(''), []);
 });
 
+test('splitSpeakers: the WooJuice chat format reads bare speech as dialogue', () => {
+  const reply = [
+    '*She grips the door handle, then stops.*',
+    'I—uh—didn\'t say that! Your "expert" opinion?',
+    '(He definitely heard me.)',
+    '',
+    '> Be there soon.',
+    '',
+    'VC: Hey, can you hear me?',
+    '*Her hand falls.*'
+  ].join('\n');
+  assert.deepEqual(splitSpeakers(reply), [
+    { kind: 'narration', text: 'She grips the door handle, then stops.' },
+    { kind: 'dialogue', text: 'I—uh—didn\'t say that! Your "expert" opinion?' },
+    { kind: 'narration', text: '(He definitely heard me.) Be there soon.' },
+    { kind: 'dialogue', text: 'Hey, can you hear me?' },
+    { kind: 'narration', text: 'Her hand falls.' }
+  ]);
+  assert.deepEqual(splitSpeakers('*leans in* "Quoted speech stays classic." *grins*').map((p) => p.kind), ['narration', 'dialogue', 'narration']);
+});
+
 test('sentenceQueue: the first sentence alone so playback starts quickly, the rest joined', () => {
   const q = sentenceQueue('One. Two is here! Three? *Four* follows.');
   assert.equal(q[0], 'One.');
