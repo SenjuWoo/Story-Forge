@@ -25,9 +25,10 @@
   Not run for real: picture reading with a vision model (none installed), a live model writing
   RPG turns and sound cues, Living + clips (no video model), Stable Audio Open (no checkpoint).
   Living scenes checked in the browser on a drawn night lake (sky 39 %, water 46 %, 2 lights;
-  lightning and lights-out frames looked right); not yet on real generated scene art.
+  lightning and lights-out frames looked right) and on the starter scene art (harbour, saltmarsh,
+  lighthouse, canal: sky and water right; throne hall, crypt, cottage: no false sky).
   Real runs done: ACE-Step 10 s / 30 s through the launcher (8.4 s / 9.2 s), AssetForge 2 s effect
-  (83.8 s cold). SwarmUI's orphaned ComfyUI on 7822 fails every sampler with Errno 22.
+  (83.8 s cold).
 - In order of value: run what 0.3.0 only tested against stand-in servers (list in
   `docs/EVIDENCE.md`, "Not run for real"): a voice server, a video model, the face pass, recall by
   embeddings, a local text server on first run.
