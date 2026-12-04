@@ -14,7 +14,7 @@ images and an OLED-first interface. Contract: `docs/SPEC.md`.
 | T06 | Engine layer (settings, presets, prompt, context, memory, forge, write, play, vn, manga, images, sim, demo) and the offline chain on every starter | complete | T03, T04 | cmd:node --test tests/ | cmd:node --test tests/ @ 0581870 exit=0 (330 pass) |
 | T06a | Design system and component kit | complete | T02 | cmd:node --test tests/kit.test.js | cmd:node --test tests/ @ 47a571a exit=0 |
 | T06b | Living images engine (WebGL parallax, particles, soundscape) | complete | T02 | cmd:node --test tests/living.test.js | cmd:node --test tests/ @ 89b2cb0 exit=0 |
-| T06c | Real-model run of the engines (AI Horde, no key) and the fixes it forced | in progress | T06 | file:docs/EVIDENCE.md | - |
+| T06c | Real-model run of the engines (AI Horde, no key) and the fixes it forced | complete | T06 | file:docs/EVIDENCE.md | file:docs/EVIDENCE.md (run 2 @ 0581870: every stage done, 2/2 cast, 2/2 places); cmd:node --test tests/ @ 0581870 exit=0 |
 | T07 | UI shell, onboarding, library, settings, self-test runner, browser smoke driver | in progress | T05, T06 | cmd:python tests/e2e/smoke.py | - |
 | T08 | Forge + Write + Bible views, immersive reader (vertical slice) | pending | T07 | cmd:python tests/e2e/smoke.py | - |
 | T09 | Play, Visual Novel, Manga, Gallery, Living World, Codex, Presets views | pending | T07 | cmd:python tests/e2e/smoke.py | - |
