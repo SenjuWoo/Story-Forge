@@ -24,7 +24,7 @@ jobs:
           - { os: ubuntu-latest, python: '3.10' }
           - { os: windows-latest, python: '3.14' }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -42,7 +42,7 @@ jobs:
     name: Interface self-test (headless browser)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
