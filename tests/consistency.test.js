@@ -79,7 +79,7 @@ test('README and the image guide name every picture route the app has, and no ot
 
 test('the changelog, the version file and the app agree on the version', () => {
   const version = read('VERSION').trim();
-  assert.match(read('CHANGELOG.md'), new RegExp(`^## ${version.replace(/\./g, '\\.')}$`, 'm'));
+  assert.ok(read('CHANGELOG.md').split(/\r?\n/).includes(`## ${version}`), 'the changelog has a heading for this version');
   assert.ok(read('app/js/version.js').includes(`'${version}'`));
   assert.equal(JSON.parse(read('package.json')).version, version);
 });
