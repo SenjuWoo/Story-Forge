@@ -927,10 +927,10 @@ export function createLivingImage(container, opts = {}) {
     /**
      * A one-shot beat: 'shake' (an impact), 'flash' (a blast, a muzzle), 'lightning' (a double
      * flash, strongest on the sky) or 'flicker' (the lights stutter). strength 0..1. Skipped under
-     * reduced motion and while hidden or off-screen; returns true when it plays.
+     * reduced motion, while hidden or off-screen and on the "Still" preset; returns true when it plays.
      */
     shot(kind, strength = 1) {
-      if (destroyed || !SHOT_LIFE[kind] || reduced() || hidden || !onScreen) return false;
+      if (destroyed || !SHOT_LIFE[kind] || reduced() || hidden || !onScreen || motion() <= 0) return false;
       const k = Math.min(1, Math.max(0, Number(strength) || 0));
       if (!k) return false;
       if (shots.length >= 8) shots.shift();

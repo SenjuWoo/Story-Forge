@@ -303,8 +303,9 @@ sound cues (`core/sound-cues.js`), so speech never fires one.
   place (`session.beats = { place, state }`), so a new picture of the same place opens in the same
   state, and a new place starts fresh.
 - `createLivingImage` gains `shot(kind, strength)` and `setDark(amount)`; `LivingFrame` gains
-  `beat({ shots, state })` and `set({ ..., beat })`. Reduce motion and hidden or off-screen
-  pictures skip the one-shots; the lights and grade still change, at once.
+  `beat({ shots, state })` and `set({ ..., beat })`. Reduce motion, hidden or off-screen pictures
+  and the "Still" preset skip the one-shots; the lights (and, except on Still, the grade) still
+  change, at once under reduce motion.
 - Settings > Interface > Sound > **Animate scenes**: Living (default), Living + clips (also a
   picture-to-video clip, `docs/AUDIO.md`), Off.
 

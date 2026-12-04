@@ -35,6 +35,13 @@ test('beats: state changes in reading order, the last one wins; shots capped', (
   assert.deepEqual(sceneBeats('*Rain begins to fall. Later the rain stops.*').state, { weather: 'clear' });
   assert.deepEqual(sceneBeats('*The power fails. A moment later the lights come back on.*').state, { lights: 'on' });
   assert.deepEqual(kinds(sceneBeats('*The lights flicker.*')), ['flicker']);
+  assert.deepEqual(sceneBeats('*She turns the lights off.*').state, { lights: 'out' });
+  assert.deepEqual(sceneBeats('*He flicks the lights on.*').state, { lights: 'on' });
+  assert.deepEqual(sceneBeats('*She turns the lights.*').state, {}, 'no direction, no change');
+  assert.deepEqual(sceneBeats('*My power fails me, she thinks.*').state, {}, 'an idiom is not a power cut');
+  assert.deepEqual(sceneBeats('*She sits by the fire at the hearth.*'), { shots: [], state: {} }, 'a hearth fire is not gunfire');
+  assert.deepEqual(kinds(sceneBeats('*He fires at the door.*')), ['flash']);
+  assert.deepEqual(sceneBeats('*A tremor runs through her voice.*').shots, [], 'a figurative tremor does not shake');
   const many = sceneBeats('*—BANG— —CRASH— —SLAM— —THUD— —WHAM— —SMASH— everything at once, across a long, long hallway that never seems to end, one after another.*');
   assert.ok(many.shots.length <= BEAT_MAX_SHOTS);
   assert.deepEqual(sceneBeats(''), { shots: [], state: {} });
@@ -46,6 +53,8 @@ test('beats: merged state, preset and darkness', () => {
   assert.deepEqual(mergeBeatState({ weather: 'nope' }, { mood: 'x' }), {}, 'unknown keys and values dropped');
   const base = { id: 'gentle', depth: 0.35, particles: 'dust', grade: 'none', flicker: 0 };
   assert.deepEqual(beatPreset(base, {}), base);
+  const still = { id: 'still', depth: 0, breathe: 0, sway: 0, zoom: 0, flicker: 0, particles: 'none', grade: 'none' };
+  assert.deepEqual(beatPreset(still, { weather: 'rain' }), still, 'Still stays still');
   const p = beatPreset(base, { weather: 'storm', time: 'dawn' });
   assert.equal(p.particles, 'rain');
   assert.equal(p.grade, 'cold', 'weather after time: rain at dawn is grey');

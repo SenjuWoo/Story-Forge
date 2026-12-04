@@ -5,7 +5,7 @@
 // - one-shots: lightning (a double flash, strongest on the sky), flash (a blast, a muzzle), shake
 //   (an impact), flicker (the lights stutter). `*The door shuts with a hard —SLAM—*` shakes the frame;
 //   `*Lightning splits the sky. —KRAKOOM—*` flashes and shakes.
-// - a change of scene state that holds until the next one or a new scene picture: weather (rain,
+// - a change of scene state that holds (per place, ui/play-beats.js) until the story changes it: weather (rain,
 //   storm, snow, fog, fire, smoke, clear), lights (out, dim, on), time (dawn, dusk, night).
 // The tables are data (data/visuals.js BEAT_*); the living picture (ui/living.js) plays them.
 
@@ -92,7 +92,8 @@ export function mergeBeatState(prev, change) {
  */
 export function beatPreset(base, state) {
   const out = { ...base };
-  if (!state) return out;
+  // "Still" means no motion: no rain or embers over it either.
+  if (!state || !((base.depth || 0) + (base.sway || 0) + (base.breathe || 0) + (base.zoom || 0) + (base.flicker || 0))) return out;
   for (const k of ['time', 'weather']) {
     const look = state[k] ? BEAT_STATES[k][state[k]] : null;
     if (!look) continue;
