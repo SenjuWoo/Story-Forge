@@ -546,6 +546,14 @@ forgeProject(ctx, opts) -> Promise<Project>
   // gets a project. An empty premise with images uses the image description as the premise.
 sparkIdeas(ctx, { genreIds, count = 4, hint = '' }) -> [{ title, premise }]   // falls back to genre seeds
 describeImage(ctx, dataUrl, { mode = 'story' | 'character', signal }) -> string
+  // 0.4.0 picture fidelity (forge-picture.js): the vision stage runs vision.read (facts as JSON:
+  // subjects left to right, setting, objects, writing, mood, art style, genre, situation, anchors)
+  // and falls back to vision.describe; never a made-up description. opts.pictureRoute sends it to
+  // ctx.pictureReader() (a model that can see: the vision role, else a local or OpenRouter vision
+  // model); the UI asks first when none exists. castCount rises to the pictured people (max 8);
+  // the concept is asked again once when anchorCoverage(anchors, concept) < 0.5; pictured people
+  // become cast members (look and visual tags, fields.ext.pictured), the pictured place the first
+  // place, and an always-on lore entry "The picture(s)" keeps the facts in every later prompt.
 genCharacter(ctx, project, { name, role, oneLine, notes, signal }) -> Entry     // not yet added
 genLocation(ctx, project, { name, kind, oneLine, signal }) -> Entry
 genLore(ctx, project, { count = 4, focus = '', signal }) -> Entry[]
@@ -1509,3 +1517,30 @@ softened and nothing is downloaded. Reference: `docs/AUDIO.md`.
 - **Tasks** added to `data/tasks.js`: `audio.music` (scene to ACE-Step tags, bpm, key) and
   `audio.sfx` (cue to a caption-style effect prompt), both with demo builders.
 - **Schema additions** (optional): `settings.sound`, `project.sound`.
+
+### 6.26 Amendments in 0.4.0: Home modes and the WooJuice presets (binding)
+
+- **Home** opens on five modes (`START_MODES` in `ui/home-start.js`): chat, group, adventure,
+  write, simulate. Each opens a sheet; `#/?start=<mode>` opens one directly. Characters come from
+  `characterSources(app)` (library worlds and starters); `worldForPicks` uses one world as is,
+  builds a starter in place, or copies mixed picks into a new project with new ids. A world reopens
+  on its last view (`localStorage sf.lastView.<projectId>`).
+- **Stacks per mode** (`resolveStack` in `core/prompt.js`): the caller's stack, else for writing
+  the project's (`forge` or `novelist`, both carrying the Story preset); in play the session's
+  `stackId`, else a chat on a voice call (`session.call`) -> `speech` (WooJuice V12.1 SPEECH), a
+  chat -> `settings.chatStackId` or `chat` (WooJuice V12.1 main and Format Lock), an adventure or
+  RPG -> `settings.playStackId`, a non-writing project stack, or `roleplay` (the game master built
+  from WooJuice and a game table; its lock lets an RPG state line through).
+- **Ratings** Explicit and Unbound carry the explicit craft of WooJuice and Story, so JSON and text
+  tasks get it too. **Sampler** default `woojuice` (temperature 1, top-p 0.95).
+- **Chat tools** (`core/play.js`): `formatRules`, `fixMessage` (play.fix, a new version),
+  `rewriteMessage` (play.rewrite), `checkContinuity` (play.check, changes nothing), `askOoc`
+  (play.ooc); slash commands `/fix`, `/rewrite`, `/check`, `/ooc`, `/call [on|off]`.
+- **The chat format on screen** (`kit-stream.js`): a paragraph of `>` lines renders as
+  `p.sf-written` (markers removed), a whole paragraph in parentheses as `p.sf-thought`, a `VC:`
+  line as `p.sf-call`. `splitSpeakers` reads bare text outside `*narration*`, `(thoughts)` and `>`
+  lines as dialogue when a reply uses that format.
+- **Generators**: forge.character follows the Character Maker source priority; VISION_SYSTEM and
+  the vision tasks follow the Vision preset; manga.page carries the colour manga director;
+  image.prompt gets `tagBank` (`TAG_BANK` in `data/visuals.js`) when the rating is explicit or
+  unbound.

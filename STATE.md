@@ -17,18 +17,14 @@
   release assets match `SHA256SUMS`).
 
 ## NEXT ACTION
-- 0.4.0 in progress (local commits on `main`, nothing pushed): Home modes, picture fidelity and the
-  WooJuice presets are committed. Three worktree branches still to review and merge: RPG mode with
-  hot-seat co-op, company scale with a CEO/leader role, generated sound (ACE-Step music, AssetForge
-  SFX) with animated scenes. Then SPEC 6.6 and README tour, verifier pass, browser check,
-  real runs (picture reader needs a vision model).
-- Generated sound (branch `feature/audio-gen`, rebased on `d2a1f58`): `docs/AUDIO.md`, SPEC 6.25,
-  CHANGELOG "Unreleased". Real runs done: a 10 s ACE-Step aio instrumental through the launcher
-  proxy (8.4 s, 328,980-byte mp3), a 30 s one (9.2 s), on a ComfyUI started with a console, and a 2 s AssetForge
-  effect through `POST /api/sound/sfx` (83.8 s cold, 24,815-byte ogg). Not run for real yet: the
-  in-browser Play flow with a model writing cues, Stable Audio Open (no checkpoint installed),
-  Animate scenes (no video model). SwarmUI's orphaned ComfyUI on 7822 fails every sampler with
-  Errno 22 (its console is gone); the app now says so.
+- 0.4.0 in progress (local commits on `main`, nothing pushed): Home modes, picture fidelity,
+  WooJuice presets, RPG mode with hot-seat co-op, company scale and the leader role, generated
+  sound (ACE-Step music, AssetForge effects) and animated scenes are all merged. Left: verifier
+  pass, browser check of the merged app, new screenshots, then the owner's call on push/release.
+  Not run for real: picture reading with a vision model (none installed), a live model writing
+  RPG turns and sound cues, Animate scenes (no video model), Stable Audio Open (no checkpoint).
+  Real runs done: ACE-Step 10 s / 30 s through the launcher (8.4 s / 9.2 s), AssetForge 2 s effect
+  (83.8 s cold). SwarmUI's orphaned ComfyUI on 7822 fails every sampler with Errno 22.
 - In order of value: run what 0.3.0 only tested against stand-in servers (list in
   `docs/EVIDENCE.md`, "Not run for real"): a voice server, a video model, the face pass, recall by
   embeddings, a local text server on first run.

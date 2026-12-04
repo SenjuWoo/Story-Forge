@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 ### Generated sound and animated scenes
 - **Scene music**: each Play scene (place, mood, genre) gets a short theme from ACE-Step 1.5 in
@@ -21,8 +21,6 @@
 - Launcher: `GET /api/sound`, `POST /api/sound/sfx`, `POST /api/sound/cancel` start AssetForge with
   an argument list (the prompt in a file), record the job by PID and stop only that process and its
   children. `doctor` and `capabilities` show sound as optional. `docs/AUDIO.md`.
-
-## 0.4.0
 
 ### Home: every mode on one screen
 - Home opens on "What do you want to do tonight?": Chat, Group chat, Adventure, Write and Simulate.
