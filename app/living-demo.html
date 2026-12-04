@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Living images - demo and QA</title>
+<link rel="stylesheet" href="css/living.css">
+<style>
+  :root { color-scheme: dark; --bg: #000; --s1: #08080a; --s2: #0f0f12; --line: rgba(255,255,255,.07); --line2: rgba(255,255,255,.14);
+    --text: #e9e6e1; --dim: #a09d98; --faint: #6b6966; --accent: #ff7a3d; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  header { display: flex; align-items: baseline; gap: 12px; padding: 14px 20px 8px; }
+  header h1 { font: 600 15px/1 inherit; margin: 0; letter-spacing: .02em; }
+  header span { color: var(--faint); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; padding: 0 20px 20px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  #stage { position: relative; aspect-ratio: 16 / 9; width: 100%; background: #000; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  #stage.drop { border-color: var(--accent); }
+  #hud { position: absolute; left: 10px; top: 8px; z-index: 5; font: 11px/1.4 ui-monospace, Consolas, monospace; color: rgba(255,255,255,.55); pointer-events: none; white-space: pre; text-shadow: 0 0 4px #000; }
+  aside { display: flex; flex-direction: column; gap: 14px; }
+  section { background: var(--s1); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  section h2 { font: 600 11px/1 inherit; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 0 0 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  button, select { background: var(--s2); color: var(--text); border: 1px solid var(--line2); border-radius: 999px; padding: 4px 10px; font: inherit; cursor: pointer; transition: border-color 140ms cubic-bezier(.2,.7,.2,1), color 140ms; }
+  button:hover { border-color: rgba(255,255,255,.3); }
+  button[aria-pressed='true'] { border-color: var(--accent); color: #fff; box-shadow: inset 0 0 0 1px rgba(255,122,61,.35); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  label { color: var(--dim); display: inline-flex; gap: 6px; align-items: center; }
+  input[type=range] { accent-color: var(--accent); width: 140px; }
+  input[type=checkbox] { accent-color: var(--accent); }
+  #log { color: var(--faint); font: 11px/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap; max-height: 140px; overflow: auto; }
+  #autotest { padding: 0 20px 20px; }
+  #autotest canvas#contact { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 10px; }
+  #autotest-result { font: 11px/1.4 ui-monospace, Consolas, monospace; color: var(--dim); white-space: pre-wrap; background: var(--s1); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
+  .hint { color: var(--faint); font-size: 12px; margin: 6px 0 0; }
+</style>
+</head>
+<body>
+<header><h1>Living images</h1><span>drop, paste or pick a picture; move the pointer over it</span></header>
+<main>
+  <div>
+    <div id="stage"><div id="hud"></div></div>
+    <p class="hint">Fit, interactive and seed are construction options (the instance is recreated). Everything else is live.</p>
+  </div>
+  <aside>
+    <section><h2>Preset</h2><div class="row" id="presets"></div></section>
+    <section><h2>Source</h2><div class="row">
+      <button data-src="landscape" aria-pressed="true">Night landscape</button>
+      <button data-src="portrait">Portrait</button>
+      <button id="pick">Pick file...</button>
+      <input id="file" type="file" accept="image/*" hidden>
+    </div></section>
+    <section><h2>View</h2><div class="row">
+      <button id="fit">Fit: cover</button>
+      <label><input type="checkbox" id="interactive" checked> interactive</label>
+      <label><input type="checkbox" id="reduce"> reduce motion</label>
+      <button id="pause">Pause</button>
+      <select id="debug" title="Debug view"><option value="0">Picture</option><option value="1">Depth map</option><option value="2">Sway mask</option><option value="3">Breathe mask</option></select>
+      <button id="snap">Snapshot</button>
+    </div></section>
+    <section><h2>Soundscape</h2><div class="row" id="sounds"></div>
+      <div class="row" style="margin-top:8px"><label>volume <input type="range" id="vol" min="0" max="1" step="0.01" value="0.35"></label><label><input type="checkbox" id="follow" checked> follow preset</label></div>
+    </section>
+    <section><h2>QA</h2><div class="row"><button id="stress">Create / destroy x50</button></div><div id="log"></div></section>
+  </aside>
+</main>
+<div id="autotest" hidden><canvas id="contact" width="1280" height="540" aria-label="contact sheet of every preset"></canvas><pre id="autotest-result">{"status":"idle"}</pre></div>
+<script type="module">
+const params = new URLSearchParams(location.search);
+const AUTOTEST = params.get('autotest') === '1';
+const resultEl = document.getElementById('autotest-result');
+const result = { status: 'running', startedAt: new Date().toISOString(), userAgent: navigator.userAgent, errors: [] };
+const writeResult = () => { result.clockMs = Math.round(performance.now()); resultEl.textContent = JSON.stringify(result, null, 1); };
+if (AUTOTEST) { document.getElementById('autotest').hidden = false; writeResult(); }
+addEventListener('error', (e) => { result.errors.push(String(e.message || e.error)); if (AUTOTEST) writeResult(); });
+addEventListener('unhandledrejection', (e) => { result.errors.push('rejection: ' + String(e.reason && (e.reason.stack || e.reason))); if (AUTOTEST) writeResult(); });
+
+let living, visuals, sound;
+try {
+  living = await import('./js/ui/living.js');
+  visuals = await import('./js/data/visuals.js');
+  sound = await import('./js/ui/soundscape.js');
+} catch (err) {
+  result.status = 'import-failed'; result.errors.push(String(err && (err.stack || err))); writeResult();
+  throw err;
+}
+const { createLivingImage, livingStats } = living;
+const { LIVING_PRESETS, AMBIENCE } = visuals;
+
+// ---------- procedural test pictures ----------
+function rand(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+function drawLandscape(W = 1600, H = 900) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); const r = rand(42);
+  const sky = g.createLinearGradient(0, 0, 0, H * 0.66);
+  sky.addColorStop(0, '#02030a'); sky.addColorStop(0.45, '#120f33'); sky.addColorStop(0.8, '#3e1d48'); sky.addColorStop(1, '#a8533a');
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 520; i++) { // stars
+    const x = r() * W, y = r() * H * 0.58, s = r() < 0.07 ? 1.8 : 0.9;
+    g.fillStyle = `rgba(225,232,255,${0.25 + r() * 0.75 * (1 - y / (H * 0.62))})`;
+    g.beginPath(); g.arc(x, y, s, 0, Math.PI * 2); g.fill();
+  }
+  const mx = W * 0.2, my = H * 0.17; // moon, upper left (orientation marker)
+  let gr = g.createRadialGradient(mx, my, 10, mx, my, 230);
+  gr.addColorStop(0, 'rgba(190,205,255,.35)'); gr.addColorStop(1, 'rgba(190,205,255,0)');
+  g.fillStyle = gr; g.fillRect(mx - 240, my - 240, 480, 480);
+  g.fillStyle = '#eef0f7'; g.beginPath(); g.arc(mx, my, 40, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(150,160,185,.35)';
+  [[-12, -8, 9], [10, 6, 6], [4, -16, 5], [-6, 14, 7]].forEach(([dx, dy, rr]) => { g.beginPath(); g.arc(mx + dx, my + dy, rr, 0, Math.PI * 2); g.fill(); });
+  const ridge = (base, amp, color, seed, steps = 9) => { // midpoint displacement mountain line
+    const rr = rand(seed); let pts = [[0, base - rr() * amp], [W, base - rr() * amp]];
+    let a = amp;
+    for (let s = 0; s < steps; s++) {
+      const next = [pts[0]];
+      for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; next.push([(x0 + x1) / 2, (y0 + y1) / 2 + (rr() - 0.5) * a], pts[i]); }
+      pts = next; a *= 0.55;
+    }
+    g.fillStyle = color; g.beginPath(); g.moveTo(0, H); pts.forEach(([x, y]) => g.lineTo(x, y)); g.lineTo(W, H); g.closePath(); g.fill();
+  };
+  ridge(H * 0.56, H * 0.22, '#2a1c3e', 7);
+  ridge(H * 0.63, H * 0.16, '#170f26', 11);
+  ridge(H * 0.7, H * 0.08, '#0c0814', 19);
+  g.fillStyle = '#060509'; g.beginPath(); g.moveTo(0, H * 0.78); g.bezierCurveTo(W * 0.3, H * 0.72, W * 0.7, H * 0.76, W, H * 0.73); g.lineTo(W, H); g.lineTo(0, H); g.fill();
+  // cabin with lit windows (straight lines: must not visibly warp)
+  const cx = W * 0.14, cy = H * 0.77;
+  g.fillStyle = '#0e0b13'; g.fillRect(cx, cy - 110, 190, 110);
+  g.beginPath(); g.moveTo(cx - 18, cy - 108); g.lineTo(cx + 95, cy - 175); g.lineTo(cx + 208, cy - 108); g.fill();
+  for (const wx of [cx + 28, cx + 118]) {
+    gr = g.createRadialGradient(wx + 22, cy - 62, 2, wx + 22, cy - 62, 70);
+    gr.addColorStop(0, 'rgba(255,170,80,.35)'); gr.addColorStop(1, 'rgba(255,170,80,0)');
+    g.fillStyle = gr; g.fillRect(wx - 60, cy - 140, 160, 160);
+    g.fillStyle = '#ffbf66'; g.fillRect(wx, cy - 80, 44, 36);
+    g.fillStyle = '#0e0b13'; g.fillRect(wx + 20, cy - 80, 3, 36); g.fillRect(wx, cy - 64, 44, 3);
+  }
+  const pine = (x, base, h, seed) => { // jagged pine: fine branch detail for the sway mask
+    const rr = rand(seed); g.fillStyle = '#040306'; g.strokeStyle = '#040306';
+    g.fillRect(x - 3, base - h * 0.15, 6, h * 0.15);
+    for (let y = base - h * 0.12; y > base - h; y -= 3) {
+      const t = (base - y) / h, wdt = (1 - t) * h * 0.28 * (0.75 + rr() * 0.5);
+      g.lineWidth = 1 + rr() * 1.4;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x - wdt, y + 6 + rr() * 8); g.moveTo(x, y); g.lineTo(x + wdt, y + 6 + rr() * 8); g.stroke();
+    }
+    g.beginPath(); g.moveTo(x, base - h - 10); g.lineTo(x - 5, base - h + 12); g.lineTo(x + 5, base - h + 12); g.fill();
+  };
+  [[W * 0.04, H * 0.82, 520, 3], [W * 0.1, H * 0.8, 380, 4], [W * 0.86, H * 0.8, 470, 5], [W * 0.94, H * 0.83, 600, 6], [W * 0.78, H * 0.78, 300, 8]].forEach(([x, b, h, s]) => pine(x, b, h, s));
+  // campfire glow lights the ground
+  const fx = W * 0.62, fy = H * 0.84;
+  gr = g.createRadialGradient(fx, fy, 10, fx, fy, 420);
+  gr.addColorStop(0, 'rgba(255,150,60,.55)'); gr.addColorStop(0.35, 'rgba(200,80,30,.18)'); gr.addColorStop(1, 'rgba(120,40,20,0)');
+  g.globalCompositeOperation = 'lighter'; g.fillStyle = gr; g.fillRect(fx - 440, fy - 440, 880, 880); g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#1a0d08'; g.save(); g.translate(fx, fy + 14); g.rotate(0.25); g.fillRect(-46, -6, 92, 12); g.rotate(-0.5); g.fillRect(-46, -6, 92, 12); g.restore();
+  const flame = (w, h, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(fx - w, fy + 6); g.quadraticCurveTo(fx - w * 0.6, fy - h * 0.5, fx, fy - h); g.quadraticCurveTo(fx + w * 0.7, fy - h * 0.45, fx + w, fy + 6); g.fill(); };
+  flame(34, 92, '#ff6a1f'); flame(24, 68, '#ffa43a'); flame(12, 40, '#fff0b0');
+  // the figure: cloaked silhouette, rim-lit from the fire on its right
+  const px = W * 0.5, py = H * 0.86;
+  g.fillStyle = '#08060a';
+  g.beginPath(); g.moveTo(px - 70, py); g.bezierCurveTo(px - 66, py - 150, px - 52, py - 250, px - 30, py - 300);
+  g.quadraticCurveTo(px, py - 352, px + 30, py - 300); g.bezierCurveTo(px + 52, py - 250, px + 70, py - 150, px + 76, py); g.closePath(); g.fill();
+  g.beginPath(); g.arc(px, py - 318, 26, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(255,150,70,.85)'; g.lineWidth = 3;
+  g.beginPath(); g.arc(px, py - 318, 26, -1.2, 1.0); g.stroke();
+  g.beginPath(); g.moveTo(px + 30, py - 300); g.bezierCurveTo(px + 52, py - 250, px + 70, py - 150, px + 76, py); g.stroke();
+  for (let i = 0; i < 26; i++) { // loose hair / hood fibres
+    const a = -0.9 + (i / 25) * 1.8; g.strokeStyle = `rgba(255,${120 + i * 3},70,${0.25 + r() * 0.4})`; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(px + Math.sin(a) * 26, py - 318 - Math.cos(a) * 26); g.quadraticCurveTo(px + Math.sin(a) * 40, py - 300, px + Math.sin(a) * 34 + (r() - 0.5) * 12, py - 270 + r() * 20); g.stroke();
+  }
+  // fence posts across the foreground (verticals and rails)
+  g.fillStyle = '#030204';
+  for (let x = W * 0.02; x < W * 0.4; x += 46) g.fillRect(x, H * 0.85, 8, 70);
+  g.fillRect(W * 0.02, H * 0.875, W * 0.38, 5); g.fillRect(W * 0.02, H * 0.92, W * 0.38, 5);
+  return c;
+}
+
+function drawPortrait(W = 960, H = 1200) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); const r = rand(9);
+  let gr = g.createRadialGradient(W * 0.6, H * 0.3, 20, W * 0.5, H * 0.45, H * 0.8);
+  gr.addColorStop(0, '#24182c'); gr.addColorStop(1, '#030205');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  const cx = W * 0.5, cy = H * 0.4;
+  g.fillStyle = '#2b1f36'; // shoulders / coat
+  g.beginPath(); g.moveTo(W * 0.08, H); g.bezierCurveTo(W * 0.12, H * 0.7, W * 0.3, H * 0.62, cx, H * 0.6); g.bezierCurveTo(W * 0.7, H * 0.62, W * 0.88, H * 0.7, W * 0.92, H); g.fill();
+  g.strokeStyle = 'rgba(255,190,140,.25)'; g.lineWidth = 2;
+  for (let i = 0; i < 7; i++) { g.beginPath(); g.moveTo(W * (0.3 + i * 0.06), H * 0.68); g.quadraticCurveTo(W * (0.32 + i * 0.06), H * 0.85, W * (0.28 + i * 0.07), H); g.stroke(); }
+  gr = g.createLinearGradient(cx - 150, 0, cx + 150, 0); // face, lit from the right
+  gr.addColorStop(0, '#6d4a3f'); gr.addColorStop(0.6, '#d9a588'); gr.addColorStop(1, '#ffd6b8');
+  g.fillStyle = '#a8786a'; g.fillRect(cx - 50, cy + 120, 100, 120);
+  g.fillStyle = gr; g.beginPath(); g.ellipse(cx, cy, 140, 185, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#1a1014'; g.beginPath(); g.ellipse(cx - 55, cy - 10, 22, 11, 0, 0, Math.PI * 2); g.ellipse(cx + 55, cy - 10, 22, 11, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.arc(cx - 50, cy - 13, 3, 0, 7); g.arc(cx + 60, cy - 13, 3, 0, 7); g.fill();
+  g.strokeStyle = '#7a3c3c'; g.lineWidth = 6; g.beginPath(); g.moveTo(cx - 35, cy + 95); g.quadraticCurveTo(cx, cy + 110, cx + 35, cy + 95); g.stroke();
+  for (let i = 0; i < 420; i++) { // hair strands: fine detail around the head
+    const a = Math.PI * (0.95 + r() * 1.1), len = 140 + r() * 360;
+    const x0 = cx + Math.cos(a) * 150, y0 = cy + Math.sin(a) * 190 - 20;
+    const side = Math.cos(a) > 0 ? 1 : -1;
+    g.strokeStyle = `rgba(${40 + r() * 60},${20 + r() * 30},${30 + r() * 30},${0.5 + r() * 0.5})`;
+    if (r() < 0.12) g.strokeStyle = `rgba(255,${170 + r() * 50},120,${0.35 + r() * 0.3})`;
+    g.lineWidth = 0.8 + r() * 1.8;
+    g.beginPath(); g.moveTo(x0, y0); g.bezierCurveTo(x0 + side * 60, y0 + len * 0.3, x0 + side * (30 + r() * 50), y0 + len * 0.7, x0 + side * (10 + r() * 70), y0 + len); g.stroke();
+  }
+  return c;
+}
+
+const sources = { landscape: drawLandscape().toDataURL('image/png'), portrait: drawPortrait().toDataURL('image/png') };
+
+// ---------- interactive demo ----------
+const stage = document.getElementById('stage');
+const hud = document.getElementById('hud');
+const logEl = document.getElementById('log');
+const log = (s) => { logEl.textContent = (s + '\n' + logEl.textContent).slice(0, 4000); };
+const state = { src: sources.landscape, preset: params.get('preset') || 'gentle', fit: 'cover', interactive: true, paused: false, reduce: false, debug: 0 };
+let live = null;
+const soundscape = sound.createSoundscape();
+
+function create() {
+  if (live) live.destroy();
+  live = createLivingImage(stage, { src: state.src, preset: state.preset, fit: state.fit, interactive: state.interactive, reduceMotion: state.reduce });
+  if (state.debug) live.setDebugView(state.debug);
+  if (state.paused) live.pause();
+  live.ready.then((m) => log(`ready: mode ${m}, webgl ${live.getInfo().webgl}`));
+}
+
+const presetRow = document.getElementById('presets');
+for (const p of LIVING_PRESETS) {
+  const b = document.createElement('button'); b.textContent = p.name; b.dataset.preset = p.id;
+  b.addEventListener('click', () => setPreset(p.id)); presetRow.append(b);
+}
+function setPreset(id) {
+  state.preset = id; live && live.setPreset(id);
+  for (const b of presetRow.children) b.setAttribute('aria-pressed', String(b.dataset.preset === id));
+  if (document.getElementById('follow').checked && soundscape.current !== 'none') playSound(LIVING_PRESETS.find((p) => p.id === id).particles);
+}
+const soundRow = document.getElementById('sounds');
+for (const id of Object.keys(AMBIENCE)) {
+  const b = document.createElement('button'); b.textContent = id === 'none' ? 'Off' : id; b.dataset.sound = id;
+  b.addEventListener('click', () => playSound(id)); soundRow.append(b);
+}
+function playSound(id) {
+  soundscape.play(id, { volume: Number(document.getElementById('vol').value) });
+  for (const b of soundRow.children) b.setAttribute('aria-pressed', String(b.dataset.sound === id && id !== 'none'));
+}
+document.getElementById('vol').addEventListener('input', (e) => soundscape.setVolume(Number(e.target.value)));
+document.querySelectorAll('[data-src]').forEach((b) => b.addEventListener('click', () => {
+  state.src = sources[b.dataset.src]; live.setSource(state.src);
+  document.querySelectorAll('[data-src]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+const file = document.getElementById('file');
+document.getElementById('pick').addEventListener('click', () => file.click());
+const useFile = (f) => { if (!f || !f.type.startsWith('image/')) return; const rd = new FileReader(); rd.onload = () => { state.src = rd.result; live.setSource(state.src); log(`source: ${f.name}`); }; rd.readAsDataURL(f); };
+file.addEventListener('change', () => useFile(file.files[0]));
+stage.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('drop'); });
+stage.addEventListener('dragleave', () => stage.classList.remove('drop'));
+stage.addEventListener('drop', (e) => { e.preventDefault(); stage.classList.remove('drop'); useFile(e.dataTransfer.files[0]); });
+addEventListener('paste', (e) => { for (const it of e.clipboardData.items) if (it.type.startsWith('image/')) { useFile(it.getAsFile()); break; } });
+document.getElementById('fit').addEventListener('click', (e) => { state.fit = state.fit === 'cover' ? 'contain' : 'cover'; e.target.textContent = `Fit: ${state.fit}`; create(); });
+document.getElementById('interactive').addEventListener('change', (e) => { state.interactive = e.target.checked; create(); });
+document.getElementById('reduce').addEventListener('change', (e) => { state.reduce = e.target.checked; live.setReduceMotion(state.reduce); });
+document.getElementById('pause').addEventListener('click', (e) => { state.paused = !state.paused; state.paused ? live.pause() : live.resume(); e.target.textContent = state.paused ? 'Resume' : 'Pause'; });
+document.getElementById('debug').addEventListener('change', (e) => { state.debug = Number(e.target.value); live.setDebugView(state.debug); });
+document.getElementById('snap').addEventListener('click', async () => {
+  const url = live.snapshot(); if (!url) { log('snapshot unavailable (tainted source)'); return; }
+  const blob = await (await fetch(url)).blob(); window.open(URL.createObjectURL(blob), '_blank');
+});
+document.getElementById('stress').addEventListener('click', async () => { log('stress: running...'); const r = await stress(50); log('stress: ' + JSON.stringify(r)); create(); });
+// HUD refresh only in the interactive demo: a repeating timer lets headless virtual time race ahead.
+if (!AUTOTEST) setInterval(() => {
+  if (!live) return;
+  const i = live.getInfo();
+  hud.textContent = `${i.mode}${i.webgl ? ' webgl' + i.webgl : ''}  ${i.fps} fps${i.throttled ? ' (30 cap)' : ''}  ${i.size[0]}x${i.size[1]}\n${i.preset}  particles ${i.particles}${i.running ? '' : '  [static]'}`;
+}, 500);
+
+// Create and destroy n instances (half destroyed mid-load, half after ready); report leftovers.
+async function stress(n) {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:0;top:0;width:320px;height:180px;opacity:0;pointer-events:none';
+  document.body.append(box);
+  let lost = 0, noGl = 0;
+  for (let i = 0; i < n; i++) {
+    const inst = createLivingImage(box, { src: sources.landscape, preset: 'storm', interactive: true });
+    if (i % 2) {
+      await inst.ready;
+      const info = inst.getInfo();
+      if (info.contextLost) lost++;
+      if (!info.webgl) noGl++;
+    }
+    inst.destroy();
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  const children = box.childElementCount;
+  box.remove();
+  return { cycles: n, lostContexts: lost, withoutWebGL: noGl, childrenLeft: children, stats: livingStats() };
+}
+
+// ---------- autotest ----------
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function loadImg(url) { return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; }); }
+async function pixelStats(url, gw = 4, gh = 4) {
+  const im = await loadImg(url);
+  const w = 160, h = Math.max(1, Math.round(160 * im.height / im.width));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data;
+  let sum = 0, sq = 0, nonBlack = 0; const grid = new Array(gw * gh).fill(0), cnt = new Array(gw * gh).fill(0);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4, l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+    sum += l; sq += l * l; if (l > 3) nonBlack++;
+    const k = Math.min(gh - 1, Math.floor(y * gh / h)) * gw + Math.min(gw - 1, Math.floor(x * gw / w)); grid[k] += l; cnt[k]++;
+  }
+  const n = w * h, mean = sum / n;
+  return { mean: +mean.toFixed(2), std: +Math.sqrt(Math.max(0, sq / n - mean * mean)).toFixed(2), nonBlack: +(nonBlack / n).toFixed(3), grid: grid.map((v, i) => v / cnt[i]), width: im.width, height: im.height, pixel: (x, y) => { const i = (Math.round(y * (h - 1)) * w + Math.round(x * (w - 1))) * 4; return [d[i], d[i + 1], d[i + 2]]; } };
+}
+function corr(a, b) {
+  const n = a.length, ma = a.reduce((s, v) => s + v, 0) / n, mb = b.reduce((s, v) => s + v, 0) / n;
+  let num = 0, da = 0, db = 0;
+  for (let i = 0; i < n; i++) { num += (a[i] - ma) * (b[i] - mb); da += (a[i] - ma) ** 2; db += (b[i] - mb) ** 2; }
+  return +(num / Math.sqrt(da * db || 1)).toFixed(3);
+}
+const flipV = (grid, gw, gh) => { const o = []; for (let y = gh - 1; y >= 0; y--) for (let x = 0; x < gw; x++) o.push(grid[y * gw + x]); return o; };
+const flipH = (grid, gw, gh) => { const o = []; for (let y = 0; y < gh; y++) for (let x = gw - 1; x >= 0; x--) o.push(grid[y * gw + x]); return o; };
+
+async function autotest() {
+  document.querySelector('main').style.display = 'none';
+  const box = document.createElement('div');
+  box.style.cssText = 'position:relative;width:960px;height:540px;margin:0 20px 12px;background:#000';
+  document.getElementById('autotest').prepend(box);
+  const inst = createLivingImage(box, { src: sources.landscape, preset: 'still', interactive: false });
+  result.mode = await Promise.race([inst.ready, sleep(6000).then(() => 'timeout')]);
+  let info = inst.getInfo();
+  result.webgl = info.webgl; result.shaderLogs = info.logs; result.internalSize = info.size; result.analysis = info.analysis;
+  result.shadersCompiled = info.logs.filter((l) => l.stage !== 'context').length >= 3 && info.logs.every((l) => l.ok || l.stage === 'source');
+  writeResult();
+  // orientation: under 'still' the frame must match the source layout, not a flipped one
+  await sleep(150);
+  const src = await pixelStats(sources.landscape), still = await pixelStats(inst.snapshot({ particles: false }));
+  result.orientation = { corrSource: corr(src.grid, still.grid), corrFlippedV: corr(flipV(src.grid, 4, 4), still.grid), corrFlippedH: corr(flipH(src.grid, 4, 4), still.grid) };
+  result.orientation.ok = result.orientation.corrSource > 0.9 && result.orientation.corrSource > result.orientation.corrFlippedV + 0.2 && result.orientation.corrSource > result.orientation.corrFlippedH;
+  writeResult();
+  // every preset: let it run, then read back the GL layer alone and the composite
+  const sheet = document.getElementById('contact'); // a canvas, so the dumped DOM stays small
+  const sg = sheet.getContext('2d'); sg.fillStyle = '#000'; sg.fillRect(0, 0, sheet.width, sheet.height);
+  sg.font = '12px Segoe UI, sans-serif';
+  result.presets = [];
+  for (const [k, p] of LIVING_PRESETS.entries()) {
+    const f0 = inst.getInfo().rafFrames;
+    inst.setPreset(p.id);
+    // Drive 1.5 s of animation explicitly (headless virtual time barely fires rAF), then let the
+    // real loop run for a moment too and count its frames separately.
+    for (let s = 0; s < 90; s++) inst.step(1 / 60);
+    await sleep(300);
+    info = inst.getInfo();
+    const glUrl = inst.snapshot({ particles: false }), allUrl = inst.snapshot();
+    const gl = await pixelStats(glUrl), all = await pixelStats(allUrl);
+    const im = await loadImg(allUrl);
+    sg.drawImage(im, (k % 4) * 320, Math.floor(k / 4) * 180, 320, 180);
+    sg.fillStyle = 'rgba(0,0,0,.6)'; sg.fillRect((k % 4) * 320, Math.floor(k / 4) * 180, 90, 18);
+    sg.fillStyle = '#fff'; sg.fillText(p.id, (k % 4) * 320 + 5, Math.floor(k / 4) * 180 + 13);
+    result.presets.push({ id: p.id, mode: info.mode, rafFrames: info.rafFrames - f0, particles: info.particles, glMean: gl.mean, glStd: gl.std, glNonBlack: gl.nonBlack, compositeMean: all.mean, nonBlank: gl.std > 4 && gl.nonBlack > 0.2 });
+    writeResult();
+  }
+  // motion: the frame really changes over time (parallax drift, sway, breathing, push-in)
+  inst.setPreset('dread');
+  for (let s = 0; s < 60; s++) inst.step(1 / 60);
+  const ma = await pixelStats(inst.snapshot({ particles: false }), 16, 16);
+  for (let s = 0; s < 120; s++) inst.step(1 / 60);
+  const mb = await pixelStats(inst.snapshot({ particles: false }), 16, 16);
+  result.motion = { meanAbsCellDiff: +(ma.grid.reduce((acc, v, i) => acc + Math.abs(v - mb.grid[i]), 0) / ma.grid.length).toFixed(3) };
+  result.motion.moves = result.motion.meanAbsCellDiff > 0.05;
+  // debug views carry structure (depth map is not flat)
+  inst.setPreset('gentle');
+  result.debugViews = {};
+  for (const [m, name] of [[1, 'depth'], [2, 'sway'], [3, 'breathe']]) { inst.setDebugView(m); const s = await pixelStats(inst.snapshot({ particles: false })); result.debugViews[name] = { mean: s.mean, std: s.std }; }
+  inst.setDebugView(0);
+  // reduced motion: static frame, loop stopped, two snapshots identical, no particles drawn
+  inst.setPreset('storm'); inst.setReduceMotion(true); await sleep(100);
+  const r1 = inst.snapshot(); await sleep(400); const r2 = inst.snapshot();
+  result.reducedMotion = { running: inst.getInfo().running, identical: r1 === r2 };
+  inst.setReduceMotion(false);
+  // pause: loop stops
+  inst.pause(); await sleep(50); const pf = inst.getInfo().frames; await sleep(400);
+  result.pause = { running: inst.getInfo().running, framesWhilePaused: inst.getInfo().frames - pf };
+  inst.resume();
+  writeResult();
+  inst.destroy();
+  // contain: letterbox bars must be pure black (OLED)
+  const box2 = document.createElement('div'); box2.style.cssText = 'position:fixed;left:0;top:0;width:960px;height:540px;opacity:0.01';
+  document.body.append(box2);
+  const inst2 = createLivingImage(box2, { src: sources.portrait, preset: 'dreamy', fit: 'contain', interactive: false });
+  await Promise.race([inst2.ready, sleep(4000)]);
+  for (let s = 0; s < 60; s++) inst2.step(1 / 60);
+  const cs = await pixelStats(inst2.snapshot({ particles: false }));
+  result.contain = { barLeft: cs.pixel(0.02, 0.5), barRight: cs.pixel(0.98, 0.5), centre: cs.pixel(0.5, 0.4), barsPureBlack: [cs.pixel(0.02, 0.5), cs.pixel(0.98, 0.5), cs.pixel(0.05, 0.1)].every((p) => p.every((v) => v === 0)) };
+  inst2.destroy(); box2.remove();
+  writeResult();
+  // a failing source falls back without throwing
+  const box3 = document.createElement('div'); box3.style.cssText = 'position:fixed;left:0;top:0;width:200px;height:120px';
+  document.body.append(box3);
+  // A corrupt picture (no network: a failed fetch stalls headless virtual time). The demo's QA
+  // section and the real-time run cover a 404 URL.
+  const bad = createLivingImage(box3, { src: params.get('badsrc') || 'data:image/png;base64,iVBORw0KGgoAAAAA', preset: 'storm' });
+  result.badSource = 'pending'; writeResult();
+  result.badSource = await Promise.race([bad.ready, sleep(3000).then(() => 'timeout')]);
+  bad.step(0.5);
+  result.badSource += ` (particles ${bad.getInfo().particles})`;
+  bad.destroy(); box3.remove();
+  // leaks: 50 create/destroy cycles, then every counter back to zero
+  result.leak = await stress(50);
+  result.leak.ok = result.leak.lostContexts === 0 && result.leak.childrenLeft === 0 && ['live', 'listeners', 'observers', 'raf', 'contexts'].every((k) => result.leak.stats[k] === 0);
+  result.status = 'done';
+  result.pass = result.shadersCompiled && result.orientation.ok && result.presets.every((p) => p.nonBlank && p.mode === 'gl') && result.motion.moves && result.leak.ok && result.contain.barsPureBlack && !result.reducedMotion.running && result.reducedMotion.identical && result.errors.length === 0;
+  writeResult();
+  // Soundscapes last: offline render, peak and RMS. Audio renders on its own thread, so under
+  // headless --virtual-time-budget the page clock can run out first; a real-time run completes it.
+  result.soundStatus = 'running';
+  result.sound = {};
+  for (const id of Object.keys(AMBIENCE)) {
+    if (id === 'none') continue;
+    try { const s = await sound.renderAmbienceOffline(id, { seconds: 2.5, sampleRate: 22050 }); result.sound[id] = { peak: s.peak, peakDb: s.peakDb, rmsDb: s.rmsDb }; } catch (err) { result.sound[id] = { error: String(err) }; }
+    writeResult();
+  }
+  result.soundStatus = 'done';
+  result.soundOk = Object.values(result.sound).every((s) => s.peak > 0.001 && s.peak < 0.5);
+  writeResult();
+}
+
+if (AUTOTEST) autotest().catch((err) => { result.status = 'failed'; result.errors.push(String(err && (err.stack || err))); writeResult(); });
+else { create(); setPreset(state.preset); }
+</script>
+</body>
+</html>

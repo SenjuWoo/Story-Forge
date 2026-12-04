@@ -1,0 +1,60 @@
+/* Living images (js/ui/living.js). The root fills its positioned container; letterboxing is pure
+   black for OLED screens. The WebGL canvas does grading, vignette and grain itself; the <img>
+   fallback (no WebGL, lost context or a cross-origin picture) gets CSS equivalents. */
+
+.living {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+  contain: strict;
+  isolation: isolate;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.living > canvas,
+.living > img,
+.living > .living-shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.living-img {
+  object-fit: cover;
+  opacity: 0;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+  visibility: hidden;
+}
+.living[data-fit='contain'] .living-img { object-fit: contain; }
+
+.living-gl { visibility: hidden; }
+.living-shade { background: #000; opacity: 0; visibility: hidden; }
+.living-fx { z-index: 2; }
+
+/* WebGL path: only the shader canvas and the particles are visible. */
+.living[data-mode='gl'] .living-gl { visibility: visible; }
+
+/* Fallback path: the picture itself, transform-animated from JS, plus a soft vignette. */
+.living[data-mode='css'] .living-img,
+.living[data-mode='css'] .living-shade { visibility: visible; }
+.living[data-mode='css']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0) 45%, rgba(0, 0, 0, 0.42) 100%);
+}
+
+/* A picture that failed to load: stay black (particles still drift), never a broken-image icon. */
+.living[data-mode='error'] .living-img { visibility: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  .living-img { transition: none; will-change: auto; }
+}
