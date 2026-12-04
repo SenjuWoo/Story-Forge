@@ -118,8 +118,16 @@ export async function mount(el, app, params = {}) {
   };
   const doImport = async () => importFiles(await pickFile({ accept: '.json,.png,application/json,image/png', multiple: true }));
 
+  let starting = false; // opening a starter loads its pictures: a second click must not open a second copy
   const startStarter = async (starter) => {
-    const p = await illustratedStarter(app, starter);
+    if (starting) return;
+    starting = true;
+    let p;
+    try {
+      p = await illustratedStarter(app, starter);
+    } finally {
+      starting = false;
+    }
     const d = app.settings.defaults || {};
     if (d.artStyleId && !p.settings.artStyleId) p.settings.artStyleId = d.artStyleId;
     const saved = await app.addProject(p);

@@ -7,10 +7,10 @@
 
 import { uid, nowIso } from './util.js';
 import { IMAGE_PROFILES, DEFAULT_IMAGE_PROFILE_ID, LOCAL_IMAGE_SERVERS } from '../data/visuals.js';
-import { ImageError, dataUrlMime, imageState, familyText } from './images-net.js';
+import { ImageError, dataUrlMime, imageState, nameTokens } from './images-net.js';
 import { pollinations, horde, openrouter, hordeModels, pollinationsModels, openrouterModels } from './images-cloud.js';
 import { pickModel, swarmui, a1111, swarmModels, a1111Models, a1111Samplers, probeServer, SWARM_DEFAULT_URL, A1111_DEFAULT_URL } from './images-local.js';
-import { comfyui, comfyModels, comfySamplers, comfyPlan, COMFY_DEFAULT_URL } from './images-comfy.js';
+import { comfyui, comfyModels, comfySamplers, comfyPlan, COMFY_DEFAULT_URL, COMFY_NOT_IMAGE } from './images-comfy.js';
 import { composePrompt, mergeTags } from './images-prompts.js';
 
 export { ImageError, sniffMime, blobToDataUrl, dataUrlToBytes, dataUrlMime } from './images-net.js';
@@ -176,8 +176,10 @@ async function loadInit(ctx, init) {
 
 /** The profile "Automatic" stands for with this model: the first whose `detect` words fit. */
 export function detectImageProfile(family) {
-  const fam = familyText(family);
-  return (fam && IMAGE_PROFILES.find((p) => (p.detect || []).some((k) => fam.includes(familyText(k))))) || null;
+  // Whole words only: "animalfur" is not Anima and "reflux" is not Flux.
+  const words = new Set(nameTokens(family));
+  if (!words.size) return null;
+  return IMAGE_PROFILES.find((p) => (p.detect || []).some((k) => words.has(k)) && !(p.detectNot || []).some((k) => words.has(k))) || null;
 }
 
 /**
@@ -189,13 +191,18 @@ async function fittedSettings(ctx, settings, providerId, env, resolved, signal) 
   const provider = IMAGE_PROVIDERS.find((p) => p.id === providerId);
   if (resolved.profile.id !== DEFAULT_IMAGE_PROFILE_ID || !provider || !provider.local || !resolved.caps.listModels) return resolved;
   let family = env.model;
+  const workflow = providerId === 'comfyui' ? String((resolved.conf && resolved.conf.workflow) || '').trim() : '';
+  // A workflow that names its own model file paints with that one, whatever the server lists.
+  if (!family && workflow && !/%model%/.test(workflow)) return resolved;
   if (!family && resolved.caps.needsModel) {
     // The same (cached) list the provider picks its model from.
     try {
-      const list = await listImageModels(ctx, providerId, { signal });
+      let list = await listImageModels(ctx, providerId, { signal });
+      // The built-in ComfyUI graph only loads checkpoints that paint.
+      if (providerId === 'comfyui' && !workflow) list = list.filter((x) => x.kind === 'checkpoint' && !COMFY_NOT_IMAGE.test(x.id));
       const id = pickModel(list, []);
       const m = list.find((x) => x.id === id);
-      family = m ? `${m.family || ''} ${m.id}` : id;
+      family = m ? `${m.arch || ''} ${m.id}` : id;
     } catch {
       family = '';
     }

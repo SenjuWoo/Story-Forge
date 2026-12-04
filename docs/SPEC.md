@@ -610,7 +610,7 @@ generatePage(ctx, project, { sourceText, direction = '', artStyleId, signal }) -
   // the layout's panel count; bubbles given default positions by placeBubbles
 placeBubbles(panel) -> panel        // spreads bubbles top-to-bottom, alternating sides, in 0..1 coords
 layoutById(id), layoutForCount(n)
-panelImageRequest(project, presets, page, panel, { artStyleId }) -> { prompt, negative, width, height, seed }
+panelImageRequest(project, presets, page, panel, { artStyleId, dialect }) -> { prompt, parts, dialect, negative, width, height, seed }
   // width/height follow the panel's grid aspect; character visual lines are injected for every
   // character named in the panel
 ```

@@ -273,4 +273,9 @@ export async function whilePolling(work, tick, ms, signal) {
 export const baseOf = (url, fallback) => String(url || fallback || '').trim().replace(/\/+$/, '');
 
 /** Words of a model name/architecture compared without punctuation. */
+/** The words of a model name: split at punctuation, camelCase and letter/digit borders, lowercased. */
+export const nameTokens = (...parts) => parts.filter(Boolean).join(' ')
+  .split(/[^A-Za-z0-9]+|(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[A-Za-z])(?=[0-9])|(?<=[0-9])(?=[A-Za-z])/)
+  .filter(Boolean).map((s) => s.toLowerCase());
+
 export const familyText = (...parts) => parts.filter(Boolean).join(' ').toLowerCase().replace(/[^a-z0-9]/g, '');

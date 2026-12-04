@@ -204,12 +204,12 @@ Not run for real:
 
 | What you see | What to do |
 |---|---|
-| The window closes at once, or "Python was not found" | Install Python 3.10+ and tick *Add to PATH*, then run `storyforge doctor`. |
-| "Port 7707 is in use" | Another Story Forge is running, or start with `--port 7710`. |
+| "Story Forge needs Python 3.10 or newer", or "Python was not found" | Install Python 3.10+ and tick *Add to PATH*, then run `storyforge doctor`. |
+| "Port 7707 is in use by another program" | Close that program, or start with `--port 7710`. A Story Forge that is already running is reused, not started twice. |
 | Replies take a minute or more | AI Horde's queue is long. Pick another Horde model in the top bar, or add an OpenRouter key or a local model in Settings. |
 | A reply stops mid-sentence | The model hit its length limit; press Continue. Raise the reply length in Presets > Samplers. |
 | The model refuses or lectures | That is the model, not the app. Pick an unmoderated model (OpenRouter has a filter) or a local one, and check the rating preset. |
-| "The picture could not be made" on a local server | Settings > Pictures > *Look for local servers*, then *Test*. The message names the cause: server down, no model, or a workflow input missing. |
+| "The picture could not be made" on a local server | Settings > Models > Pictures > *Look for local servers*, then *Test*. The message names the cause: server down, no model, or a workflow input missing. |
 | Sprites show their background | Only SwarmUI cuts sprites out. Other routes fade the edges instead; or drop in your own transparent PNG. |
 | A local server is not found | Local servers need the launcher (its proxy); a page opened as a plain file cannot reach them. |
 | Pictures do not move | Settings > Interface > Living images; they also stop when the system asks for reduced motion. |

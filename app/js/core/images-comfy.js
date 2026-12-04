@@ -182,7 +182,7 @@ async function nodeInputs(env, base, nodeClass) {
   }
 }
 
-const NOT_IMAGE = /ace[_-]?step|audio|music|\bvae\b|trellis/i;
+export const COMFY_NOT_IMAGE = /ace[_-]?step|audio|music|\bvae\b|trellis/i;
 
 /**
  * Models ComfyUI can load: checkpoints (CheckpointLoaderSimple, usable by the built-in graph) and
@@ -291,7 +291,7 @@ export async function comfyui(env, req) {
   let model = env.model || '';
   const needsModel = !plan.custom || plan.check.placeholders.includes('model');
   if (needsModel && !model) {
-    const list = (await comfyModels(env)).filter((m) => m.kind === 'checkpoint' && !NOT_IMAGE.test(m.id));
+    const list = (await comfyModels(env)).filter((m) => m.kind === 'checkpoint' && !COMFY_NOT_IMAGE.test(m.id));
     model = pickModel(list, req.family);
     if (!model) throw new ImageError('failed', 'ComfyUI has no checkpoint the built-in graph can load (models/checkpoints is empty). Add one, or paste a workflow for your model in Settings.');
   }

@@ -124,9 +124,18 @@ export function mergeTags(...lists) {
  * @param {'natural'|'tags'} [dialect]
  * @returns {string}
  */
+/** The cast's visual lines in both dialects, for `parts.subjectsBy`. */
+export function subjectsBy(cast) {
+  const list = (cast || []).filter(Boolean);
+  return { natural: list.map((c) => characterVisual(c, { dialect: 'natural' })), tags: list.map((c) => characterVisual(c, { dialect: 'tags' })) };
+}
+
 export function composePrompt(parts, dialect = 'natural') {
   const p = parts || {};
-  const subjects = Array.isArray(p.subjects) ? p.subjects : [];
+  // A request built in one dialect carries its subject lines in both, so recomposing for the
+  // provider gives the same prompt as building for it directly.
+  const both = p.subjectsBy && Array.isArray(p.subjectsBy[dialect]) ? p.subjectsBy[dialect] : null;
+  const subjects = both || (Array.isArray(p.subjects) ? p.subjects : []);
   if (dialect === 'tags') {
     return mergeTags(...subjects, p.framingTags || p.framing, p.expressionTags || p.expression, p.place, p.moment, p.styleTags || p.style, p.styleExtra);
   }
@@ -155,7 +164,7 @@ export function characterImageRequest(project, presets, entry, { frame = 'portra
   const style = artStyleFor(presets, project, artStyleId);
   const ex = expression ? EXPRESSIONS.find((e) => e.id === expression) : null;
   const parts = {
-    subjects: [characterVisual(entry, { dialect })], expression: ex ? ex.tags : '', expressionTags: ex ? ex.booru || ex.tags : '',
+    subjects: [characterVisual(entry, { dialect })], subjectsBy: subjectsBy([entry]), expression: ex ? ex.tags : '', expressionTags: ex ? ex.booru || ex.tags : '',
     framing: fr.prompt, framingTags: fr.tags || fr.prompt, ...styleParts(project, style, artStyleId)
   };
   const rest = { negative: style.negative || '', width: fr.width, height: fr.height, seed: seedFor(entry && entry.id) };
@@ -207,7 +216,7 @@ export function ruleSceneRequest(project, presets, { text = '', cast = [], artSt
   const fr = IMAGE_FRAMES.scene;
   const style = artStyleFor(presets, project, artStyleId);
   const parts = {
-    moment: clip(firstSentences(text, 2), 300), subjects: cast.map((c) => characterVisual(c, { dialect })),
+    moment: clip(firstSentences(text, 2), 300), subjects: cast.map((c) => characterVisual(c, { dialect })), subjectsBy: subjectsBy(cast),
     framing: fr.prompt, framingTags: fr.tags || fr.prompt, ...styleParts(project, style, artStyleId)
   };
   return finish(parts, dialect, { negative: style.negative || '', width: fr.width, height: fr.height, seed: seedFor(clip(text, 64) || 'scene') });
@@ -264,5 +273,6 @@ export function repeatImageRequest(asset, { providerId = '', prompt: fallbackPro
     if (m.model) req.model = m.model;
   }
   if (m.init && m.initAssetId) req.init = { assetId: m.initAssetId, strength: m.strength };
+  if (m.cutout) req.cutout = true; // a sprite stays a cut-out when it is painted again
   return req;
 }

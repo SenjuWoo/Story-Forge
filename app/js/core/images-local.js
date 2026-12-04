@@ -48,7 +48,7 @@ export async function swarmModels(env, { refresh = false } = {}) {
       .filter((f) => f && f.name)
       .map((f) => ({
         id: String(f.name), name: String(f.title || f.name), hint: [f.architecture || f.compat_class || '', f.loaded ? 'loaded' : ''].filter(Boolean).join(', '),
-        loaded: !!f.loaded, family: familyText(f.name, f.architecture, f.compat_class, f.class)
+        loaded: !!f.loaded, family: familyText(f.name, f.architecture, f.compat_class, f.class), arch: [f.architecture, f.compat_class, f.class].filter(Boolean).join(' ')
       }))
       .sort((a, b) => a.id.split('/').length - b.id.split('/').length || a.id.localeCompare(b.id));
   });
@@ -73,6 +73,28 @@ function swarmViewUrl(base, path) {
   const p = String(path).replace(/^\/+/, '');
   const rel = /^View\//i.test(p) ? p : `View/${p}`;
   return `${base}/${rel.split('/').map((seg) => encodeURIComponent(seg)).join('/')}`;
+}
+
+/** Stop this app's render on the server and wait (briefly) until its session is idle. */
+async function swarmStop(env, base) {
+  // Stop the render on the server too; scoped to this app's session.
+  const sid = env.state.sessions.get(base);
+  if (sid) {
+    const json = { method: 'POST', headers: { 'Content-Type': 'application/json' } };
+    await sendQuiet(env, `${base}/API/InterruptAll`, { ...json, body: JSON.stringify({ session_id: sid, other_sessions: false }) });
+    // Wait (briefly) until this session has nothing running, so the caller sees a settled server.
+    for (let i = 0; i < 20; i++) {
+      const res = await sendQuiet(env, `${base}/API/GetCurrentStatus`, { ...json, body: JSON.stringify({ session_id: sid }) });
+      let st = null;
+      try {
+        st = res && res.ok ? (await res.json()).status : null;
+      } catch {
+        st = null;
+      }
+      if (!st || (!st.live_gens && !st.waiting_gens)) break;
+      await sleep(250);
+    }
+  }
 }
 
 /** SwarmUI text to image and image to image (`initimage` + `initimagecreativity`). */
@@ -101,31 +123,22 @@ export async function swarmui(env, req) {
     out = await swarmCall(env, base, 'GenerateText2Image', body);
   } catch (err) {
     if (wasAborted(env, err)) {
-      // Stop the render on the server too; scoped to this app's session.
-      const sid = env.state.sessions.get(base);
-      if (sid) {
-        const json = { method: 'POST', headers: { 'Content-Type': 'application/json' } };
-        await sendQuiet(env, `${base}/API/InterruptAll`, { ...json, body: JSON.stringify({ session_id: sid, other_sessions: false }) });
-        // Wait (briefly) until this session has nothing running, so the caller sees a settled server.
-        for (let i = 0; i < 20; i++) {
-          const res = await sendQuiet(env, `${base}/API/GetCurrentStatus`, { ...json, body: JSON.stringify({ session_id: sid }) });
-          let st = null;
-          try {
-            st = res && res.ok ? (await res.json()).status : null;
-          } catch {
-            st = null;
-          }
-          if (!st || (!st.live_gens && !st.waiting_gens)) break;
-          await sleep(250);
-        }
-      }
+      await swarmStop(env, base);
       throw aborted(err);
     }
     // A SwarmUI without the background-removal extension refuses the option: paint without it.
-    if (!body.removebackground || !/background/i.test(String(err && err.message))) throw err;
+    if (!body.removebackground || !/remove ?background|removebackground|background removal/i.test(String(err && err.message))) throw err;
     delete body.removebackground;
     cutout = false;
-    out = await swarmCall(env, base, 'GenerateText2Image', body);
+    try {
+      out = await swarmCall(env, base, 'GenerateText2Image', body);
+    } catch (again) {
+      if (wasAborted(env, again)) {
+        await swarmStop(env, base);
+        throw aborted(again);
+      }
+      throw again;
+    }
   }
   const path = Array.isArray(out.r.images) ? out.r.images[0] : null;
   if (!path) throw new ImageError('failed', 'SwarmUI returned no image');

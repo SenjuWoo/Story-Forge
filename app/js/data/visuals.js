@@ -30,7 +30,7 @@ export const IMAGE_FRAMES = {
   // One picture per panel. A tag model reads "comic" as "draw a page of panels", so the tags ask
   // for a single illustration and the negative rules out grids, sheets and lettering.
   panel: { width: 1024, height: 1024, prompt: 'single illustration, clear staging, no speech bubbles, no text', tags: 'dynamic angle, cinematic composition',
-    negative: 'comic, 4koma, multiple panels, multiple views, character sheet, grid, collage, split screen, speech bubble, text, watermark' }
+    negative: '4koma, multiple panels, multiple views, character sheet, grid, collage, split screen, speech bubble, text, watermark' }
 };
 
 // Sprite expressions for visual novels. tags = added to the character's visual line; booru = the same
@@ -145,7 +145,7 @@ export const IMAGE_PROFILES = [
   },
   {
     id: 'anima-tags', name: 'Anima tags', note: 'Booru tags for Anima models: Euler, SGM uniform, 28 steps, CFG 4.5, shift 3.',
-    dialect: 'tags', family: ['anima'], detect: ['anima'], steps: 28, cfg: 4.5, sampler: 'euler', scheduler: 'sgm_uniform', shift: 3, guidance: null,
+    dialect: 'tags', family: ['anima'], detect: ['anima'], detectNot: ['xl', 'sdxl'], steps: 28, cfg: 4.5, sampler: 'euler', scheduler: 'sgm_uniform', shift: 3, guidance: null,
     quality: 'masterpiece, best quality',
     negative: 'worst quality, low quality, lowres, blurry, jpeg artifacts, chromatic aberration, watermark, username, artist name, text, bad hands, missing fingers, extra fingers',
     a1111: { sampler: 'Euler', scheduler: 'SGM Uniform' }

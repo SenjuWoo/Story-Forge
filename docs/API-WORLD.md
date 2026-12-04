@@ -43,7 +43,7 @@ the text box: `say` (name + text), `narrate`, `choice` (buttons from `line.optio
 | `normalizePage(project, raw, { sourceText })` -> `MangaPage` | Validation on its own. Layout id checked against `MANGA_LAYOUTS` (fallback `layoutForCount(panels)`); surplus panels' bubbles merge into the last panel; missing panels are padded with a quiet establishing panel (the named place's `visual`, else the first sentence). Shots and motions normalised; bubble kinds normalised; bubbles over 140 chars keep their text and get `long: true`. |
 | `placeBubbles(panel)` -> `panel` | Sets every bubble's `x`, `y`. Mutates. |
 | `layoutById(id)` (tolerates names/slugs, else null), `layoutForCount(n)` | Layout objects from `data/visuals.js`. |
-| `panelImageRequest(project, presets, page, panel, { artStyleId })` -> `{ prompt, negative, width, height, seed }` | Panel visual + visual line of every character named in the visual or bubbles + art style + panel frame. Size follows the panel's grid cell (long side 1024, multiples of 64). Seed stable per page + panel. |
+| `panelImageRequest(project, presets, page, panel, { artStyleId, dialect })` -> `{ prompt, parts, dialect, negative, width, height, seed }` | Panel visual + visual line of every character named in the visual or bubbles + art style + panel frame. Size follows the panel's grid cell (long side 1024, multiples of 64). Seed stable per page + panel. |
 | `normBubbleKind(kind, speaker)`, `fitPanels(...)` | Helpers. |
 | `PAGE_ASPECT` (0.7), `GRID` (6), `LONG_BUBBLE` (140), `BUBBLE_GAP` (0.18) | Constants the renderer should share. |
 

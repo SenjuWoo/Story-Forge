@@ -22,7 +22,7 @@ fully illustrated.
   background is shown with soft edges instead of as a rectangle.
 - **Gallery**: *Same again* and *Variation*, and every picture shows how it was made (model, seed,
   sampler, starting picture, time).
-- **Settings > Pictures**: model picker with refresh, a plain message when a server is down,
+- **Settings > Models > Pictures**: model picker with refresh, a plain message when a server is down,
   *Look for local servers*, and a test that shows the picture with its time and model.
 
 ### Starter worlds

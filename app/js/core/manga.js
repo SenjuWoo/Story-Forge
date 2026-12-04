@@ -5,7 +5,7 @@ import { newMangaPage } from './schema.js';
 import { truncateToTokens } from './util.js';
 import { MANGA_LAYOUTS, IMAGE_FRAMES } from '../data/visuals.js';
 import { namedIn, resolveEntry, normalizeName, clip, firstSentences } from './sim-names.js';
-import { artStyleFor, characterVisual, locationVisual, seedFor, styleParts, composePrompt, mergeTags } from './images-prompts.js';
+import { artStyleFor, characterVisual, locationVisual, seedFor, styleParts, composePrompt, mergeTags, subjectsBy } from './images-prompts.js';
 
 /** Page width / height the 6x6 layout grid is drawn on (B5-like portrait). Renderers should match. */
 export const PAGE_ASPECT = 0.7;
@@ -242,7 +242,7 @@ export function panelImageRequest(project, presets, page, panel, { artStyleId, d
   const index = Math.max(0, arr(page && page.panels).indexOf(panel));
   const fr = IMAGE_FRAMES.panel;
   const parts = {
-    moment: visual, subjects: cast.map((c) => characterVisual(c, { dialect })), place,
+    moment: visual, subjects: cast.map((c) => characterVisual(c, { dialect })), subjectsBy: subjectsBy(cast), place,
     framing: fr.prompt, framingTags: fr.tags || fr.prompt, ...styleParts(project, style, explicit)
   };
   return {
