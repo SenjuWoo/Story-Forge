@@ -42,6 +42,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // that changed is assigned. Nothing is removed.
 function syncInto(target, src) {
   for (const [k, v] of Object.entries(src)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
     const cur = target[k];
     if (k === 'providers' && Array.isArray(cur) && Array.isArray(v)) {
       for (const p of v) if (p && !cur.some((x) => x && x.id === p.id)) cur.push(p);

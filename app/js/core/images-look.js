@@ -369,7 +369,7 @@ const WEIGHTED_RX = /^\(.*:\s*-?[\d.]+\)$/;
 
 /** `(tag:1.15)`, with parentheses inside the tag escaped (A1111 / ComfyUI emphasis syntax). */
 export function weightTag(tag, weight) {
-  return `(${String(tag).replace(/([()])/g, '\\$1')}:${weight})`;
+  return `(${String(tag).replace(/([\\()])/g, '\\$1')}:${weight})`;
 }
 
 function weightable(tag) {
