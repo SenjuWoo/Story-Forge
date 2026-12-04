@@ -26,6 +26,10 @@ export const VISION_SYSTEM = 'You describe images for a fiction author. Report w
 
 const S = 'string';
 
+// Stand-in names sent to the model when it must invent an entry nobody named.
+export const NEW_CHARACTER = 'a new character (choose a fitting name)';
+export const NEW_PLACE = 'a new place (choose a fitting name)';
+
 export const TASKS = {
   // ---------- pictures in ----------
   'vision.describe': {

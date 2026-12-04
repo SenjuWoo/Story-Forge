@@ -1,13 +1,15 @@
 // JSON builders for the offline demo writer: one per json task in data/tasks.js, plus a generic
 // shape filler for user-defined tasks. Deterministic for the same environment (see demo.js).
 
-import { GENRES, EXPRESSIONS, MANGA_LAYOUTS, MOODS } from '../data/index.js';
+import { GENRES, EXPRESSIONS, MANGA_LAYOUTS, MOODS, NEW_CHARACTER, NEW_PLACE } from '../data/index.js';
 import {
   GIVEN, FAMILY, SYLLABLES, ROLES, ROLE_LINES, PLACE_ADJ, PLACE_KINDS, TONES, THEMES, HAIR, EYES, BUILD, CLOTHES, MARKS,
   VOICES, TRAITS, SECRETS, SENSES, LORE_NAMES, LORE_CATEGORIES, BEATS
 } from './demo-data.js';
 
 const str = (v) => (v === null || v === undefined ? '' : String(v).trim());
+// A name the user gave. The stand-ins the forge sends when a name must be invented count as none.
+const given = (v) => (str(v) === NEW_CHARACTER || str(v) === NEW_PLACE ? '' : str(v));
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const intOr = (v, d, min = 1, max = 30) => {
   const n = Math.floor(Number(v));
@@ -102,7 +104,7 @@ const BUILDERS = {
   },
   'forge.character'(env) {
     const { rng, vars } = env;
-    const name = str(vars.name) || genName(rng, env.cast);
+    const name = given(vars.name) || genName(rng, env.cast);
     const first = name.split(' ')[0];
     const role = str(vars.role) || 'ally';
     const oneLine = str(vars.oneLine) || ROLE_LINES[role] || ROLE_LINES.ally;
@@ -130,7 +132,7 @@ const BUILDERS = {
   'forge.location'(env) {
     const { rng, vars } = env;
     const kind = str(vars.kind) || rng.pick(kindsFor(env));
-    const name = str(vars.name) || placeName(rng, kind, env.places);
+    const name = given(vars.name) || placeName(rng, kind, env.places);
     const known = str(vars.otherPlaces).split(/\s*,\s*/).map(str).filter((p) => p && p !== 'none yet' && p !== name);
     return {
       name, kind, summary: str(vars.oneLine) || `A ${kind} where things are traded that nobody writes down.`,

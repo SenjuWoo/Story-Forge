@@ -2,7 +2,7 @@
 // them is editable in the app (Presets -> Ratings). The default is "unbound": no topic is closed,
 // and nothing is added that the story did not reach.
 
-const ADULTS_ONLY = 'One fixed line: every character involved in sexual content is an adult.';
+export const ADULTS_ONLY = 'One fixed line: every character involved in sexual content is an adult.';
 
 const EXPLICIT_CRAFT = [
   'Sex is written on the page in full. No fade to black, no cutting away, no summary standing in for the scene, and no euphemism for an act that has a name.',

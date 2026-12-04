@@ -4,7 +4,7 @@
 import { newProject, newChapter, newBlock, newEntry, touch } from './schema.js';
 import { createRng, nowIso, isAbortError } from './util.js';
 import { LLMError } from './llm.js';
-import { GENRES, DEFAULT_RATING_ID, DEFAULT_STYLE_ID, DEFAULT_ART_STYLE_ID } from '../data/index.js';
+import { GENRES, DEFAULT_RATING_ID, DEFAULT_STYLE_ID, DEFAULT_ART_STYLE_ID, NEW_CHARACTER, NEW_PLACE } from '../data/index.js';
 import { ensureChapter } from './write.js';
 import {
   linkRelations, linkLocations, characterFromSheet, locationFromData, loreFromData, beatsFromData, resolveName, normalizeName
@@ -14,10 +14,6 @@ export { linkRelations, linkLocations, resolveName, normalizeName, characterFrom
 
 const str = (v) => (v === null || v === undefined ? '' : String(v).trim());
 const aborted = (err, signal) => (signal && signal.aborted) || (err && err.code === 'aborted') || isAbortError(err);
-// Stand-in names sent to the model when it must invent an entry the concept did not sketch.
-const NEW_CHARACTER = 'a new character (choose a fitting name)';
-const NEW_PLACE = 'a new place (choose a fitting name)';
-
 function genreNames(ctx, genreIds) {
   const names = (genreIds || []).map((id) => {
     if (ctx && ctx.presets && ctx.presets.has('genre', id)) return ctx.presets.get('genre', id).name;

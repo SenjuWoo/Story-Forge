@@ -63,6 +63,10 @@ export function feedbackTask(W) {
 export function toolTask(W, tool) {
   const { app } = W;
   const sel = W.selection.peek();
+  if (tool.needsSelection && !(sel && sel.text)) {
+    toast(`Select some text first: "${tool.name || 'This tool'}" works on a selection.`, { tone: 'warn' });
+    return Promise.resolve(null);
+  }
   return app.task(tool.name || 'Running a tool', async (signal) => {
     const st = StreamText({ typewriter: W.typewriter(), className: 'read read-sm no-lead' });
     let result = '';

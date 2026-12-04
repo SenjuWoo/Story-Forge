@@ -258,7 +258,7 @@ export function createSelection(W, manuscript, page) {
     const list = app.presets.list('tool').filter((t) => t && t.id);
     Menu(anchor, list.length
       ? list.map((t) => ({
-        label: t.name || 'Custom tool', hint: t.needsSelection ? '' : '',
+        label: t.name || 'Custom tool',
         onClick: () => { range = saved; runText(t.name || 'Running a tool', t.name || 'Custom tool', (signal, r, onDelta) => runTool(app.ctx, W.project, { tool: t, text: r.text, chapterId: W.chapter().id, signal, onDelta })); }
       }))
       : [{ label: 'No custom tools yet', disabled: true }, { divider: true }, { label: 'Make one in Presets', icon: 'sliders', onClick: () => app.navigate('#/presets') }],

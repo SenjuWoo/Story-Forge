@@ -87,3 +87,21 @@ test('token usage is estimated when the provider reports none', async () => {
   assert.ok(r.usage.promptTokens > 20 && r.usage.completionTokens > 5, JSON.stringify(r.usage));
   assert.equal(p.stats.promptTokens, r.usage.promptTokens);
 });
+
+test('offline writer names an entry when the forge asks it to invent one', async () => {
+  const { createContext } = await import('../app/js/core/context.js');
+  const { genCharacter, genLocation } = await import('../app/js/core/forge.js');
+  const { newProject } = await import('../app/js/core/schema.js');
+  const { NEW_CHARACTER, NEW_PLACE } = await import('../app/js/data/index.js');
+  const { firstRunSettings } = await import('../app/js/core/settings.js');
+  const { createPresets } = await import('../app/js/core/presets.js');
+  const { MemoryStore } = await import('../app/js/core/store.js');
+  const settings = firstRunSettings();
+  settings.roles.writer = { providerId: 'mock', model: '' };
+  const ctx = createContext({ store: new MemoryStore(), settings, presets: createPresets() });
+  const p = newProject({ title: 'T', premise: 'A harbour town with a secret.' });
+  const c = await genCharacter(ctx, p, { name: '', role: 'ally' });
+  const l = await genLocation(ctx, p, { name: '' });
+  assert.ok(c.name && c.name !== NEW_CHARACTER, c.name);
+  assert.ok(l.name && l.name !== NEW_PLACE, l.name);
+});
