@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="en" data-theme="oled">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Story Forge - component kit</title>
+  <script>
+    // Apply ?theme= before first paint so the page never flashes (or animates) from the default theme.
+    (function () {
+      var t = new URLSearchParams(location.search).get('theme');
+      if (['oled', 'dusk', 'ember', 'paper'].indexOf(t) >= 0) document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+  <style>
+    /* Demo-page layout only. Nothing here is part of the kit. */
+    .demo-top {
+      position: sticky; top: 0; z-index: 30;
+      display: flex; align-items: center; gap: var(--s-4);
+      height: 56px; padding: 0 var(--s-5);
+      background: color-mix(in srgb, var(--bg) 82%, transparent);
+      border-bottom: 1px solid var(--line);
+    }
+    @supports (backdrop-filter: blur(1px)) { .demo-top { backdrop-filter: blur(12px) saturate(1.1); } }
+    .demo-mark { display: flex; align-items: center; gap: 10px; font-family: var(--font-read); font-size: 18px; letter-spacing: .01em; }
+    .demo-mark i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+    .demo-swatches { display: flex; gap: 6px; align-items: center; }
+    .demo-swatch { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--line-strong); background: var(--c); }
+    .demo-swatch[aria-pressed="true"] { box-shadow: 0 0 0 1.5px var(--text); }
+    .demo-color { width: 26px; height: 26px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: none; cursor: pointer; overflow: hidden; }
+    .demo-color::-webkit-color-swatch-wrapper { padding: 2px; }
+    .demo-color::-webkit-color-swatch { border: 0; border-radius: 50%; }
+    main.demo { max-width: 1180px; margin: 0 auto; padding: var(--s-7) var(--s-5) var(--s-8); display: flex; flex-direction: column; gap: var(--s-5); }
+    .demo-hero h1 { font-family: var(--font-read); font-weight: 400; font-size: 40px; letter-spacing: -.01em; }
+    .demo-hero h1 em { color: var(--accent-text); font-style: italic; }
+    .demo-hero p { color: var(--text-dim); max-width: 64ch; margin-top: var(--s-2); font-size: 14px; }
+    .demo-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--s-5); }
+    .demo-panel {
+      grid-column: span 12; min-width: 0;
+      display: flex; flex-direction: column; gap: var(--s-4);
+      padding: var(--s-5); border-radius: var(--r-3);
+      background: var(--surface-1); border: 1px solid var(--line); box-shadow: var(--hi);
+    }
+    .demo-panel.half { grid-column: span 6; }
+    .demo-panel.third { grid-column: span 4; }
+    .demo-panel.two-thirds { grid-column: span 8; }
+    @media (max-width: 900px) { .demo-panel.half, .demo-panel.third, .demo-panel.two-thirds { grid-column: span 12; } }
+    .demo-kicker { font-size: 10.5px; font-weight: 650; letter-spacing: .14em; text-transform: uppercase; color: var(--text-faint); }
+    .demo-panel > header { display: flex; flex-direction: column; gap: 3px; }
+    .demo-panel > header h2 { font-size: 15px; }
+    .demo-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .demo-states { display: grid; grid-template-columns: 92px repeat(4, minmax(0, 1fr)); gap: var(--s-3) var(--s-3); align-items: center; }
+    .demo-states > .demo-cap { font-size: 11.5px; color: var(--text-faint); }
+    .demo-states > .demo-head { font-size: 11px; color: var(--text-faint); letter-spacing: .06em; text-transform: uppercase; }
+    .demo-force-focus { outline: 2px solid var(--accent-ring) !important; outline-offset: 2px; }
+    .demo-force-focus-input { border-color: var(--accent-ring) !important; box-shadow: var(--inset), 0 0 0 3px var(--accent-soft) !important; }
+    .demo-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4) var(--s-5); }
+    .demo-form .span2 { grid-column: span 2; }
+    .demo-rail { display: flex; flex-direction: column; align-items: center; gap: 4px; width: var(--rail-w); padding: 10px 0; border: 1px solid var(--line); border-radius: var(--r-3); background: var(--bg); }
+    .demo-rail hr { width: 24px; margin: 6px 0; border-color: var(--line); }
+    .demo-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); }
+    @media (max-width: 700px) { .demo-cards, .demo-form { grid-template-columns: 1fr; } .demo-form .span2 { grid-column: span 1; } }
+    .demo-art { width: 100%; height: 100%; }
+    .demo-art.a { background: radial-gradient(120% 90% at 70% 10%, #ff7a3d55, transparent 55%), radial-gradient(80% 80% at 20% 90%, #6c2a1240, transparent 60%), linear-gradient(160deg, #1a0f0a, #050303); }
+    .demo-art.b { background: radial-gradient(90% 70% at 30% 20%, #3fb8ff44, transparent 60%), radial-gradient(60% 60% at 80% 80%, #6c5ce744, transparent 60%), linear-gradient(200deg, #070b14, #020306); }
+    .demo-art.c { background: radial-gradient(100% 80% at 60% 30%, #e0115f3d, transparent 55%), radial-gradient(70% 70% at 10% 80%, #ff5c8a2a, transparent 60%), linear-gradient(180deg, #12060a, #040102); }
+    .demo-stream-box { height: 260px; padding: var(--s-5); border-radius: var(--r-2); background: var(--bg); border: 1px solid var(--line); }
+    .demo-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px; }
+    .demo-icon { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 4px 10px; border-radius: var(--r-2); color: var(--text-dim); font-size: 10.5px; }
+    .demo-icon:hover { background: var(--surface-2); color: var(--text); }
+    .demo-tokens { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s-3); }
+    .demo-token { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: var(--r-2); border: 1px solid var(--line); background: var(--surface-1); }
+    .demo-token b { width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--line-strong); flex: none; }
+    .demo-token span { display: flex; flex-direction: column; min-width: 0; font-size: 11.5px; }
+    .demo-token code { color: var(--text-faint); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .demo-contrast { font: 11.5px/1.6 var(--font-mono); color: var(--text-dim); columns: 2; column-gap: var(--s-6); }
+    .demo-contrast .pass { color: var(--ok); }
+    .demo-contrast .fail { color: var(--danger); }
+    #autotest-result { margin: 0 auto var(--s-6); max-width: 1180px; padding: 0 var(--s-5); color: var(--text-faint); font-size: 11px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <noscript><p style="padding:24px">The kit demo needs JavaScript (ES modules).</p></noscript>
+  <div id="app"></div>
+  <pre id="autotest-result">{"ok":false,"components":0,"errors":["not run"]}</pre>
+
+  <script type="module">
+    import {
+      h, mount, signal, effect, icon, ICON_NAMES, Button, IconButton, Field, TextInput, TextArea, Select, Toggle, Slider,
+      Chips, Segmented, Tabs, Card, EmptyState, Meter, Spinner, Badge, Kbd, Modal, Drawer, Menu, confirmDialog,
+      promptDialog, toast, StreamText, prose, shortcut, copyText, setAccent, contrastRatio, parseColor,
+    } from './js/ui/kit.js';
+
+    const params = new URLSearchParams(location.search);
+    const AUTOTEST = params.get('autotest') === '1';
+    const THEMES = ['oled', 'dusk', 'ember', 'paper'];
+    const ACCENTS = [
+      ['Ember', '#ff7a3d'], ['Fantasy', '#c9a227'], ['Sci-fi', '#3fb8ff'], ['Cyberpunk', '#ff2e88'],
+      ['Horror', '#7a0c0c'], ['Romance', '#ff5c8a'], ['Slice of life', '#7cc47f'], ['Isekai', '#6c5ce7'], ['Mythic', '#4fb0a5'],
+    ];
+    const used = new Set();
+    const track = (name, el) => { used.add(name); return el; };
+    const errors = [];
+    window.addEventListener('error', (e) => errors.push(`error: ${e.message} @ ${e.filename}:${e.lineno}`));
+    window.addEventListener('unhandledrejection', (e) => errors.push(`unhandledrejection: ${e.reason && (e.reason.stack || e.reason.message) || e.reason}`));
+
+    const theme = signal(THEMES.includes(params.get('theme')) ? params.get('theme') : 'oled');
+    const accent = signal(/^#[0-9a-f]{6}$/i.test(params.get('accent') || '') ? params.get('accent') : null);
+    const reduce = signal(params.get('motion') === 'off');
+    effect(() => { document.documentElement.setAttribute('data-theme', theme.get()); });
+    effect(() => { setAccent(accent.get()); });
+    effect(() => {
+      // only force motion off; when the toggle is off, the OS preference still applies
+      if (reduce.get()) document.documentElement.setAttribute('data-reduce-motion', 'true');
+      else document.documentElement.removeAttribute('data-reduce-motion');
+    });
+
+    const STORY = `The forge had gone quiet hours ago, but the iron still remembered the fire. Mara laid her palm an inch above the anvil and felt the warmth climb into her wrist like a held breath.
+
+"You're late," said a voice from the rafters. *Of course he's here.* She didn't look up.
+
+"I'm exactly on time. You're early, which is a different crime."
+
+***
+
+Outside, the rain kept writing its long grey sentence across the roofs of Hollowmere. Somewhere below the harbour a bell rang twice, then stopped, as if it had forgotten the rest of the hour.`;
+
+    // ------------------------------------------------------------------------------------------
+    // Sections
+    // ------------------------------------------------------------------------------------------
+    function panel(kicker, title, body, cls = '') {
+      return h('section', { class: ['demo-panel', cls] },
+        h('header', null, h('span', { class: 'demo-kicker' }, kicker), h('h2', null, title)), body);
+    }
+
+    function topBar() {
+      return h('div', { class: 'demo-top' },
+        h('div', { class: 'demo-mark' }, h('i'), 'Story Forge', track('Badge', Badge({ label: 'kit', tone: 'accent' }))),
+        h('div', { class: 'grow' }),
+        track('Segmented', Segmented({ options: THEMES.map((t) => ({ value: t, label: t[0].toUpperCase() + t.slice(1) })), value: theme, ariaLabel: 'Theme', size: 'sm' })),
+        h('div', { class: 'demo-swatches', role: 'group', 'aria-label': 'Accent' },
+          ACCENTS.map(([name, c]) => h('button', {
+            class: 'demo-swatch', type: 'button', 'data-tip': name, 'data-tip-pos': 'bottom', 'aria-label': `${name} accent`,
+            style: { '--c': c },
+            'aria-pressed': () => String((accent.get() || (theme.get() === 'paper' ? '#c2501a' : '#ff7a3d')) === c),
+            onClick: () => accent.set(c === '#ff7a3d' ? null : c),
+          })),
+          h('input', { type: 'color', class: 'demo-color', value: '#ff7a3d', 'aria-label': 'Custom accent', onInput: (e) => accent.set(e.target.value) })),
+        track('Toggle', Toggle({ label: 'Reduce motion', checked: reduce })),
+      );
+    }
+
+    function buttonsPanel() {
+      const busy = signal(false);
+      const states = h('div', { class: 'demo-states' },
+        h('span'), ...['Default', 'Focus', 'Disabled', 'Busy'].map((s) => h('span', { class: 'demo-head' }, s)),
+        ...['primary', 'ghost', 'quiet', 'danger'].flatMap((v) => {
+          const focusBtn = Button({ label: 'Focus', variant: v, icon: v === 'danger' ? 'trash' : 'sparkles' });
+          focusBtn.classList.add('demo-force-focus');
+          return [
+            h('span', { class: 'demo-cap mono' }, v),
+            h('div', null, track('Button', Button({ label: v === 'danger' ? 'Delete' : 'Continue', variant: v, icon: v === 'danger' ? 'trash' : 'sparkles', title: 'Hover for a tooltip' }))),
+            h('div', null, focusBtn),
+            h('div', null, Button({ label: 'Disabled', variant: v, icon: 'lock', disabled: true })),
+            h('div', null, Button({ label: 'Working', variant: v, busy: true })),
+          ];
+        }));
+      return panel('Buttons', 'Actions', h('div', { class: 'col gap-5' },
+        states,
+        h('div', { class: 'demo-row' },
+          Button({ label: 'Forge', variant: 'primary', size: 'lg', icon: 'forge', kbd: 'ctrl+enter' }),
+          Button({ label: 'Continue', variant: 'primary', icon: 'pen', kbd: 'ctrl+enter' }),
+          Button({ label: 'Small', variant: 'ghost', size: 'sm', icon: 'plus' }),
+          Button({ label: 'Async (1.2 s)', variant: 'ghost', icon: 'refresh', onClick: () => new Promise((r) => setTimeout(r, 1200)) }),
+          Button({ label: () => busy.get() ? 'Stop' : 'Toggle busy', variant: 'quiet', busy, onClick: () => { busy.set(true); setTimeout(() => busy.set(false), 1500); } }),
+          Button({ variant: 'ghost', icon: 'more', title: 'Icon-only button' })),
+        h('div', { class: 'row gap-5', style: { alignItems: 'flex-start' } },
+          h('nav', { class: 'demo-rail sf-rail', 'aria-label': 'Rail sample' },
+            track('IconButton', IconButton({ icon: 'home', title: 'Home', tipPos: 'right', active: false })),
+            IconButton({ icon: 'forge', title: 'Forge', tipPos: 'right', active: false }),
+            h('hr'),
+            IconButton({ icon: 'pen', title: 'Write', tipPos: 'right', active: true }),
+            IconButton({ icon: 'play', title: 'Play', tipPos: 'right', active: false }),
+            IconButton({ icon: 'theater', title: 'Visual novel', tipPos: 'right', active: false }),
+            IconButton({ icon: 'panels', title: 'Manga', tipPos: 'right', active: false, badge: 2 }),
+            IconButton({ icon: 'globe', title: 'World', tipPos: 'right', active: false })),
+          h('div', { class: 'col gap-3' },
+            h('div', { class: 'demo-row' },
+              IconButton({ icon: 'undo', title: 'Undo' }), IconButton({ icon: 'refresh', title: 'Regenerate' }),
+              IconButton({ icon: 'copy', title: 'Copy' }), IconButton({ icon: 'edit', title: 'Edit' }),
+              IconButton({ icon: 'trash', title: 'Delete', variant: 'danger' }), IconButton({ icon: 'star', title: 'Favourite', variant: 'ghost' }),
+              IconButton({ icon: 'send', title: 'Send', variant: 'primary' }), IconButton({ icon: 'x', title: 'Disabled', disabled: true })),
+            h('div', { class: 'demo-row' },
+              IconButton({ icon: 'chevron-left', title: 'Previous version', size: 'sm' }),
+              h('span', { class: 'mono faint' }, '2 / 3'),
+              IconButton({ icon: 'chevron-right', title: 'Next version', size: 'sm' }),
+              IconButton({ icon: 'maximize', title: 'Immersive', size: 'lg', variant: 'ghost' }))))));
+    }
+
+    function formsPanel() {
+      const title = signal('The Ember Archive');
+      const bad = signal('');
+      const err = signal('A key looks like sk-or-... (this one is too short).');
+      const focusInput = TextInput({ value: 'Focused field', ariaLabel: 'Focused sample' });
+      focusInput.classList.add('demo-force-focus-input');
+      return panel('Inputs', 'Fields', h('div', { class: 'demo-form' },
+        track('Field', Field({ label: 'Title', hint: 'Shown on the library card.' }, track('TextInput', TextInput({ value: title, placeholder: 'Untitled story' })))),
+        Field({ label: 'OpenRouter key', error: err }, TextInput({ value: bad, placeholder: 'sk-or-...', type: 'password', mono: true,
+          onInput: (v) => err.set(v.length && v.length < 12 ? 'A key looks like sk-or-... (this one is too short).' : null) })),
+        Field({ label: 'Focus state' }, focusInput),
+        Field({ label: 'Disabled', hint: 'Set by the launcher.' }, TextInput({ value: 'library/', disabled: true, mono: true })),
+        Field({ label: 'Writer model' }, track('Select', Select({ value: 'horde', options: [
+          { value: 'horde', label: 'AI Horde (anonymous)', hint: 'free' },
+          { value: 'or-free', label: 'OpenRouter free router', hint: 'free' },
+          { value: 'local', label: 'Local server', hint: 'localhost' },
+          { value: 'demo', label: 'Offline demo' }] }))),
+        Field({ label: 'Temperature' }, track('Slider', Slider({ value: 0.9, min: 0, max: 2, step: 0.05, format: (v) => v.toFixed(2) }))),
+        Field({ label: 'Disabled select' }, Select({ value: 'a', options: [{ value: 'a', label: 'Locked by the launcher' }], disabled: true })),
+        Field({ label: 'Disabled slider' }, Slider({ value: 30, min: 0, max: 100, disabled: true, format: (v) => `${v}%` })),
+        Field({ label: 'Direction (autosize)', class: 'span2', hint: 'Ctrl+Enter submits.' },
+          track('TextArea', TextArea({ autosize: true, rows: 2, placeholder: 'Where should the story go next?', value: 'She opens the letter. It is addressed to someone who died a hundred years ago.' }))),
+        h('div', { class: 'col gap-3' },
+          Field({ label: 'Typewriter', inline: true }, Toggle({ checked: true })),
+          Field({ label: 'Living images', inline: true }, Toggle({ checked: false })),
+          Field({ label: 'Disabled switch', inline: true }, Toggle({ checked: true, disabled: true }))),
+        Field({ label: 'Busy text', hint: 'A field can show its own spinner.' }, h('div', { class: 'row gap-2' }, TextInput({ value: 'Generating…', disabled: true }), track('Spinner', Spinner({ size: 16 }))))));
+    }
+
+    function choicePanel() {
+      const tab = signal('chapters');
+      const tabs = track('Tabs', Tabs({ tabs: [
+        { id: 'chapters', label: 'Chapters', icon: 'list', badge: 12 },
+        { id: 'beats', label: 'Beats', icon: 'layers' },
+        { id: 'tools', label: 'Tools', icon: 'wand' },
+        { id: 'off', label: 'Disabled', disabled: true }], active: tab }));
+      const panelEl = h('div', { role: 'tabpanel', class: 'dim', style: { padding: '12px 2px 0', fontSize: '13px' } },
+        () => ({ chapters: 'Chapter list: drag to reorder, double-click to rename.', beats: 'Beat outline: write this beat, or let the model draft three.', tools: 'Rewrite, describe, expand, shorten and your custom tools.' })[tab.get()] || '');
+      effect(() => { panelEl.setAttribute('id', tabs.panelId(tab.get())); panelEl.setAttribute('aria-labelledby', tabs.tabId(tab.get())); });
+      return panel('Choice', 'Chips, segmented, tabs', h('div', { class: 'col gap-5' },
+        Field({ label: 'Genres (multiple)' }, track('Chips', Chips({ multiple: true, value: ['fantasy', 'mystery'], options: [
+          { value: 'fantasy', label: 'Fantasy', accent: '#c9a227' }, { value: 'scifi', label: 'Science fiction', accent: '#3fb8ff' },
+          { value: 'romance', label: 'Romance', accent: '#ff5c8a' }, { value: 'horror', label: 'Horror', accent: '#b3261e' },
+          { value: 'mystery', label: 'Mystery', accent: '#b08d57' }, { value: 'cyberpunk', label: 'Cyberpunk', accent: '#ff2e88' }] }))),
+        Field({ label: 'Length (single, required)' }, Chips({ value: 'medium', required: true, size: 'sm', options: [
+          { value: 'short', label: 'Short' }, { value: 'medium', label: 'Medium' }, { value: 'long', label: 'Long', icon: 'scroll' }] })),
+        h('div', { class: 'demo-row gap-4' },
+          Field({ label: 'Input mode' }, Segmented({ value: 'do', options: [
+            { value: 'do', label: 'Do', icon: 'zap' }, { value: 'say', label: 'Say', icon: 'speech-bubble' }, { value: 'story', label: 'Story', icon: 'feather' }] })),
+          Field({ label: 'View' }, Segmented({ value: 'grid', size: 'sm', options: [
+            { value: 'grid', icon: 'grid', title: 'Grid' }, { value: 'list', icon: 'list', title: 'List' }, { value: 'x', icon: 'map', title: 'Map (disabled)', disabled: true }] }))),
+        h('div', null, tabs, panelEl)), 'half');
+    }
+
+    function indicatorsPanel() {
+      const ctx = signal(5400);
+      return panel('Indicators', 'Meters, badges, keys', h('div', { class: 'col gap-5' },
+        h('div', { class: 'col gap-4' },
+          track('Meter', Meter({ label: 'Context', value: ctx, max: 8192, tone: 'auto', format: (v, m) => `${Math.round(v)} / ${m}` })),
+          Meter({ label: 'Forging: cast', value: 62, tone: 'accent' }),
+          Meter({ label: 'Calls this hour', value: 46, max: 50, tone: 'auto', format: (v, m) => `${v} of ${m}` })),
+        (Slider({ value: ctx, min: 0, max: 8192, step: 64, ariaLabel: 'Context used', format: (v) => `${v} tok` })),
+        h('div', { class: 'demo-row' },
+          Badge({ label: 'Neutral' }), Badge({ label: 'Free', tone: 'accent' }), Badge({ label: 'Online', tone: 'ok', dot: true }),
+          Badge({ label: 'Queue 14', tone: 'warn', icon: 'clock' }), Badge({ label: 'Rate limited', tone: 'danger', icon: 'warn' })),
+        h('div', { class: 'demo-row' },
+          Spinner({ size: 14 }), Spinner({ size: 18 }), Spinner({ size: 24 }),
+          h('span', { class: 'dim', style: { marginLeft: '12px' } }, 'Shortcuts'),
+          track('Kbd', Kbd('ctrl+enter')), Kbd('esc'), Kbd('ctrl+k'), Kbd('ctrl+.'), Kbd('ctrl+z, ctrl+y'))), 'half');
+    }
+
+    function cardsPanel() {
+      const art = (k) => h('div', { class: `demo-art ${k}` });
+      return panel('Surfaces', 'Cards and empty state', h('div', { class: 'col gap-5' },
+        h('div', { class: 'demo-cards' },
+          track('Card', Card({ title: 'The Ember Archive', subtitle: 'Fantasy · Mystery · 14 chapters · opened 2 h ago', media: art('a'), accent: '#c9a227', onClick: () => toast('Open project'),
+            actions: [IconButton({ icon: 'play', title: 'Play', size: 'sm' }), IconButton({ icon: 'more', title: 'More', size: 'sm', onClick: (e) => Menu(e.currentTarget, projectMenu()) })] })),
+          Card({ title: 'Signal Under Ice', subtitle: 'Science fiction · 3 chapters', media: art('b'), accent: '#3fb8ff', onClick: () => toast('Open project') }),
+          Card({ title: 'Velvet & Venom', subtitle: 'Romance · Thriller · draft', media: art('c'), accent: '#ff5c8a', body: h('div', { class: 'demo-row', style: { marginTop: '6px' } }, Badge({ label: 'Unbound', tone: 'accent' }), Badge({ label: 'VN', tone: 'neutral' })) })),
+        track('EmptyState', EmptyState({ icon: 'feather', title: 'No stories yet', body: 'Start from an idea, a picture or nothing at all. The free route needs no key.',
+          action: { label: 'New story', icon: 'plus', onClick: () => toast('New story') }, secondary: { label: 'Try the offline demo', onClick: () => toast('Offline demo') } }))));
+    }
+
+    function projectMenu() {
+      return [
+        { label: 'Open', icon: 'book', kbd: 'enter', onClick: () => toast('Open') },
+        { label: 'Rename…', icon: 'edit', onClick: renameFlow },
+        { label: 'Duplicate', icon: 'copy', onClick: () => toast('Duplicated', { tone: 'ok' }) },
+        { label: 'Pin to top', icon: 'pin', checked: true, onClick: () => toast('Unpinned') },
+        { label: 'Export JSON', icon: 'download', hint: '.json', onClick: () => toast('Exported', { tone: 'ok' }) },
+        { label: 'Archived', icon: 'folder', disabled: true },
+        { divider: true },
+        { label: 'Delete', icon: 'trash', danger: true, onClick: deleteFlow },
+      ];
+    }
+
+    async function renameFlow() {
+      const name = await promptDialog({ title: 'Rename story', label: 'Title', value: 'The Ember Archive' });
+      if (name !== null) toast(h('span', null, 'Renamed to ', h('b', null, name)), { tone: 'ok' });
+    }
+
+    async function deleteFlow() {
+      const yes = await confirmDialog({ title: 'Delete this story?', body: 'The manuscript, codex and images go with it. Exports you saved stay on disk.', confirmLabel: 'Delete', danger: true });
+      toast(yes ? 'Deleted' : 'Kept', { tone: yes ? 'danger' : 'info', action: yes ? { label: 'Undo', onClick: () => toast('Restored', { tone: 'ok' }) } : undefined });
+    }
+
+    function overlaysPanel() {
+      const openModal = () => {
+        const m = track('Modal', Modal({
+          title: 'Context inspector', icon: 'layers', size: 'md',
+          body: [
+            h('p', null, 'What the last request sent, block by block. Every built-in text is yours to edit.'),
+            h('div', { class: 'col gap-3', style: { marginTop: '14px' } },
+              Meter({ label: 'System + style', value: 820, max: 8192, format: (v) => `${v} tok` }),
+              Meter({ label: 'Story so far', value: 4100, max: 8192, format: (v) => `${v} tok` }),
+              Field({ label: 'Note' }, TextInput({ placeholder: 'Tab stays inside this dialog' }))),
+          ],
+          actions: [
+            { label: 'Copy prompt', variant: 'quiet', icon: 'copy', onClick: () => { copyText('prompt'); toast('Copied', { tone: 'ok' }); return false; } },
+            { label: 'Done', variant: 'primary', autofocus: true },
+          ],
+        }));
+        return m;
+      };
+      const openDrawer = (side) => track('Drawer', Drawer({ side, title: side === 'bottom' ? 'Continuity ledger' : 'Story bible', body: [
+        h('p', { class: 'dim' }, 'Side panels become drawers on narrow screens. Esc or the scrim closes this.'),
+        h('div', { class: 'col gap-4', style: { marginTop: '16px' } },
+          Field({ label: 'Premise' }, TextArea({ autosize: true, value: 'A forge-keeper finds that the iron remembers every fire it has known.' })),
+          Field({ label: 'Tone' }, Chips({ value: 'wry', options: ['wry', 'grim', 'tender', 'lurid'] })))],
+      actions: [{ label: 'Close', variant: 'ghost' }, { label: 'Save', variant: 'primary', onClick: () => toast('Saved', { tone: 'ok' }) }] }));
+      return panel('Overlays', 'Modal, drawer, menu, dialogs, toasts', h('div', { class: 'col gap-4' },
+        h('div', { class: 'demo-row' },
+          Button({ label: 'Modal', icon: 'layers', onClick: openModal }),
+          Button({ label: 'Drawer right', icon: 'chevron-left', onClick: () => openDrawer('right') }),
+          Button({ label: 'Drawer left', icon: 'chevron-right', onClick: () => openDrawer('left') }),
+          Button({ label: 'Drawer bottom', icon: 'chevron-up', onClick: () => openDrawer('bottom') }),
+          Button({ label: 'Menu', icon: 'more', iconRight: 'chevron-down', onClick: (e) => track('Menu', Menu(e.currentTarget, projectMenu())) })),
+        h('div', { class: 'demo-row' },
+          Button({ label: 'Confirm (danger)', variant: 'danger', icon: 'trash', onClick: deleteFlow }),
+          Button({ label: 'Prompt', icon: 'edit', onClick: renameFlow }),
+          Button({ label: 'Prompt (multiline)', icon: 'feather', onClick: async () => {
+            const t = await promptDialog({ title: 'Custom direction', label: 'Direction', multiline: true, placeholder: 'Describe the next scene…' });
+            if (t) toast(`Direction set (${t.length} chars)`, { tone: 'ok' });
+          } })),
+        h('div', { class: 'demo-row' },
+          Button({ label: 'Info toast', variant: 'quiet', icon: 'info', onClick: () => toast('Saved to library/ember-archive.json') }),
+          Button({ label: 'OK toast', variant: 'quiet', icon: 'check', onClick: () => toast('Model switched to the free router', { tone: 'ok' }) }),
+          Button({ label: 'Warn toast', variant: 'quiet', icon: 'warn', onClick: () => toast('AI Horde queue is long (about 40 s)', { tone: 'warn', action: { label: 'Switch model', onClick: () => {} } }) }),
+          Button({ label: 'Danger toast', variant: 'quiet', icon: 'zap', onClick: () => toast('The provider refused the request (429).', { tone: 'danger', ms: 0, action: { label: 'Retry', onClick: () => {} } }) })),
+        h('p', { class: 'faint', style: { fontSize: '12px' } }, 'Ctrl+K opens the menu from anywhere on this page; Esc closes the top layer.')), 'half');
+    }
+
+    function readingPanel() {
+      let st = null;
+      let timer = null;
+      const box = h('div', { class: 'demo-stream-box scroll' });
+      const streaming = signal(false);
+      const chunks = () => STORY.match(/[\s\S]{1,7}/g);
+      const start = () => {
+        clearInterval(timer);
+        st = track('StreamText', StreamText({ typewriter: true }));
+        mount(box, st.el);
+        const parts = chunks();
+        let i = 0;
+        streaming.set(true);
+        timer = setInterval(() => {
+          if (i < parts.length) st.push(parts[i++]);
+          else { clearInterval(timer); st.whenIdle().then(() => { st.done(); streaming.set(false); }); }
+        }, 45);
+      };
+      const skip = () => { clearInterval(timer); if (st) { st.set(STORY); st.done(); } streaming.set(false); };
+      return panel('Reading', 'Story typography and streaming', h('div', { class: 'col gap-5' },
+        h('div', { class: 'read', style: { marginInline: '0' } }, prose(STORY)),
+        h('div', { class: 'demo-row' },
+          (() => { const b = Button({ label: 'Stream', variant: 'primary', icon: 'play', onClick: start, disabled: streaming }); b.dataset.demo = 'stream'; return b; })(),
+          Button({ label: 'Skip', variant: 'ghost', icon: 'skip', onClick: skip, disabled: () => !streaming.get() }),
+          h('span', { class: 'faint', style: { fontSize: '12px' } }, 'Typewriter catches up when the stream runs ahead; scroll up to stop following.')),
+        box), 'half');
+    }
+
+    function iconsPanel() {
+      return panel('Icons', `${ICON_NAMES.length} icons, 24 px grid, 1.6 stroke`, h('div', { class: 'demo-icons' },
+        [...ICON_NAMES, 'no-such-icon'].map((n) => h('div', { class: 'demo-icon', title: n }, icon(n, { size: 22 }), h('span', null, n)))));
+    }
+
+    const TOKEN_LIST = ['--bg', '--surface-1', '--surface-2', '--surface-3', '--line', '--line-strong', '--text', '--text-dim', '--text-faint',
+      '--accent', '--accent-ink', '--accent-soft', '--accent-ring', '--accent-text', '--danger', '--warn', '--ok'];
+
+    function tokensPanel() {
+      const out = h('div', { class: 'demo-contrast' });
+      const grid = h('div', { class: 'demo-tokens' });
+      const probe = h('span', { style: { position: 'absolute', visibility: 'hidden' } });
+      const resolve = (name) => { probe.style.color = `var(${name})`; return getComputedStyle(probe).color; };
+      const refresh = () => {
+        grid.replaceChildren(...TOKEN_LIST.map((t) => h('div', { class: 'demo-token' }, h('b', { style: { background: `var(${t})` } }), h('span', null, t, h('code', null, resolve(t))))));
+        const pairs = [['--text', '--bg', 4.5], ['--text-dim', '--bg', 4.5], ['--text-faint', '--bg', 3], ['--text', '--surface-2', 4.5], ['--text-dim', '--surface-2', 4.5],
+          ['--accent-ink', '--accent', 4.5], ['--accent-text', '--bg', 4.5], ['--accent-ring', '--bg', 3], ['--danger', '--bg', 4.5], ['--warn', '--bg', 3], ['--ok', '--bg', 3]];
+        out.replaceChildren(...pairs.map(([fg, bg, min]) => {
+          const r = contrastRatio(rgbStr(resolve(fg)), rgbStr(resolve(bg)));
+          return h('div', null, `${fg} on ${bg}: `, h('span', { class: r >= min ? 'pass' : 'fail' }, `${r.toFixed(2)} (min ${min})`));
+        }));
+      };
+      effect(() => { theme.get(); accent.get(); requestAnimationFrame(refresh); });
+      return panel('Tokens', 'Live values and contrast for the current theme and accent', h('div', { class: 'col gap-4' }, probe, grid, out));
+    }
+
+    /** Normalise any computed colour (rgb, color(), oklch...) to rgba() by painting it on a 1x1 canvas. */
+    const colorCtx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    function rgbStr(c) {
+      colorCtx.clearRect(0, 0, 1, 1);
+      colorCtx.fillStyle = '#000';
+      colorCtx.fillStyle = c;
+      colorCtx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = colorCtx.getImageData(0, 0, 1, 1).data;
+      return `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(3)})`;
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // Page
+    // ------------------------------------------------------------------------------------------
+    const app = document.getElementById('app');
+    mount(app,
+      topBar(),
+      h('main', { class: 'demo' },
+        h('div', { class: 'demo-hero' },
+          h('span', { class: 'demo-kicker' }, 'Story Forge design system'),
+          h('h1', null, 'Black glass and ', h('em', null, 'ember'), '.'),
+          h('p', null, 'A dark room with one lit page in it. True black surfaces, hairline edges, one accent, quiet motion. Every component below is the real kit, in every state, under every theme.')),
+        h('div', { class: 'demo-grid' },
+          buttonsPanel(),
+          formsPanel(),
+          choicePanel(),
+          indicatorsPanel(),
+          cardsPanel(),
+          readingPanel(),
+          overlaysPanel(),
+          iconsPanel(),
+          tokensPanel())));
+
+    shortcut('ctrl+k', () => {
+      const anchor = document.querySelector('.sf-card-actions .sf-iconbtn:last-child');
+      Menu(anchor, projectMenu());
+    });
+
+    // ------------------------------------------------------------------------------------------
+    // Autotest (?autotest=1): exercise the kit for real and write a JSON verdict.
+    // ------------------------------------------------------------------------------------------
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const key = (target, k, extra = {}) => target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...extra }));
+
+    async function autotest() {
+      const checks = [];
+      const scriptsBefore = document.querySelectorAll('script').length;
+      const expect = (cond, name) => { checks.push({ name, ok: !!cond }); if (!cond) errors.push(`check failed: ${name}`); };
+      try {
+        // Modal: opens, focus inside, Tab trapped, Esc closes, focus restored
+        const opener = document.querySelector('.sf-btn');
+        opener.focus();
+        const m = track('Modal', Modal({ title: 'Autotest', body: [h('p', null, 'x'), TextInput({ placeholder: 'a' })], actions: [{ label: 'Cancel' }, { label: 'OK', variant: 'primary' }] }));
+        expect(document.querySelector('.sf-modal[aria-modal="true"]'), 'modal mounted with aria-modal');
+        expect(m.el.contains(document.activeElement), 'modal took focus');
+        const btns = m.panel.querySelectorAll('button');
+        btns[btns.length - 1].focus();
+        key(document.activeElement, 'Tab');
+        expect(m.el.contains(document.activeElement), 'Tab stays inside modal');
+        key(document.activeElement, 'Escape');
+        await wait(260);
+        expect(!document.querySelector('.sf-modal'), 'Esc closed modal');
+        expect(document.activeElement === opener, 'focus restored after modal');
+
+        // Non-dismissable modal ignores Esc and scrim, closes via api
+        const m2 = Modal({ title: 'Locked', body: 'y', dismissable: false });
+        key(m2.panel, 'Escape');
+        m2.el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        m2.el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await wait(50);
+        expect(document.querySelector('.sf-modal'), 'non-dismissable modal stays open');
+        m2.close();
+        await wait(260);
+        expect(!document.querySelector('.sf-modal'), 'modal close() works');
+
+        // Drawer: scrim click closes
+        const d = track('Drawer', Drawer({ side: 'right', title: 'Autotest drawer', body: 'z' }));
+        expect(document.querySelector('.sf-drawer--right'), 'drawer mounted');
+        d.el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        d.el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await wait(260);
+        expect(!document.querySelector('.sf-drawer'), 'scrim click closed drawer');
+        for (const side of ['left', 'bottom']) { const x = Drawer({ side, title: side, body: 'b' }); x.close(); }
+        await wait(260);
+
+        // Menu: arrow keys, checked item, Esc closes and restores focus
+        const anchor = document.querySelector('.sf-card-actions .sf-iconbtn:last-child');
+        anchor.focus();
+        const menu = track('Menu', Menu(anchor, projectMenu()));
+        const items = [...menu.el.querySelectorAll('.sf-menu-item')];
+        expect(menu.el.getAttribute('role') === 'menu' && items.length === 7, 'menu rendered 7 items');
+        expect(document.activeElement === items[0], 'menu focused first item');
+        key(document.activeElement, 'ArrowDown');
+        expect(document.activeElement === items[1], 'ArrowDown moves');
+        key(document.activeElement, 'End');
+        expect(document.activeElement === items[items.length - 1], 'End jumps to last');
+        key(document.activeElement, 'ArrowDown');
+        expect(document.activeElement === items[0], 'ArrowDown wraps');
+        key(document.activeElement, 'd');
+        expect(document.activeElement.textContent.startsWith('Duplicate'), 'type-ahead finds Duplicate');
+        expect(menu.el.querySelector('[role="menuitemcheckbox"][aria-checked="true"]'), 'checked item has menuitemcheckbox');
+        key(document.activeElement, 'Escape');
+        await wait(160);
+        expect(!document.querySelector('.sf-menu'), 'Esc closed menu');
+        expect(document.activeElement === anchor, 'focus restored to menu anchor');
+
+        // Toast
+        const t = toast('Autotest toast', { tone: 'ok', ms: 0, action: { label: 'Undo', onClick: () => {} } });
+        expect(document.querySelector('.sf-toasts [aria-live="polite"] .sf-toast'), 'toast in polite live region');
+        toast('Autotest alert', { tone: 'danger', ms: 100 });
+        expect(document.querySelector('.sf-toasts [aria-live="assertive"] .sf-toast'), 'danger toast in assertive region');
+        t.close();
+        await wait(400);
+        expect(!document.querySelector('.sf-toast'), 'toasts closed');
+        used.add('toast');
+
+        // confirmDialog / promptDialog resolved programmatically
+        const pc = confirmDialog({ title: 'Sure?', body: 'Really', confirmLabel: 'Yes', danger: true });
+        await wait(20);
+        const yesBtn = [...document.querySelectorAll('.sf-modal button')].find((b) => b.textContent.includes('Yes'));
+        expect(document.activeElement === yesBtn, 'confirm autofocuses confirm button');
+        yesBtn.click();
+        expect(await pc === true, 'confirmDialog resolves true');
+        await wait(220);
+        const pc2 = confirmDialog({ title: 'Sure?' });
+        await wait(20);
+        key(document.activeElement, 'Escape');
+        expect(await pc2 === false, 'confirmDialog Esc resolves false');
+        await wait(220);
+        const pp = promptDialog({ title: 'Name', label: 'Name', value: 'old' });
+        await wait(20);
+        const input = document.querySelector('.sf-modal input');
+        expect(document.activeElement === input, 'prompt focuses its input');
+        input.value = 'New name';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        key(input, 'Enter');
+        expect(await pp === 'New name', 'promptDialog resolves typed value');
+        await wait(220);
+        const pp2 = promptDialog({ title: 'Multi', multiline: true });
+        await wait(20);
+        document.querySelector('.sf-modal .sf-btn--quiet').click();
+        expect(await pp2 === null, 'promptDialog cancel resolves null');
+        await wait(220);
+        used.add('confirmDialog'); used.add('promptDialog');
+
+        // StreamText: typewriter stream to completion
+        const st = track('StreamText', StreamText({ typewriter: true, cps: 400 }));
+        const host = h('div', { class: 'demo-stream-box scroll' }, st.el);
+        document.querySelector('main').appendChild(host);
+        const parts = STORY.match(/[\s\S]{1,11}/g);
+        for (const p of parts) { st.push(p); await wait(4); }
+        expect(st.el.querySelector('.sf-caret'), 'caret while streaming');
+        await Promise.race([st.whenIdle(), wait(4000)]);
+        st.done();
+        expect(st.text === STORY, 'StreamText.text is the full text');
+        expect(!st.el.querySelector('.sf-caret'), 'caret removed by done()');
+        expect(st.el.querySelectorAll('p').length === 4 && st.el.querySelector('hr.sf-break') && st.el.querySelector('em'), 'stream rendered 4 paragraphs, a break and italics');
+        expect(Math.abs(host.scrollTop + host.clientHeight - host.scrollHeight) < 4, 'stream followed to the bottom');
+        st.set('Replaced *now*.');
+        expect(st.el.textContent === 'Replaced now.' && st.el.querySelector('em'), 'set() replaces instantly');
+        host.remove();
+
+        // prose(): HTML stays literal
+        const pr = h('div', null, prose('<script>alert(1)<\/script>\n\n<img src=x onerror=alert(1)>'));
+        expect(!pr.querySelector('script, img') && pr.textContent.includes('<img src=x onerror=alert(1)>'), 'prose keeps HTML literal');
+        used.add('prose');
+
+        // Shortcut dispatch
+        let hit = 0;
+        const off = shortcut('ctrl+.', () => { hit++; });
+        key(document.body, '.', { ctrlKey: true });
+        off();
+        key(document.body, '.', { ctrlKey: true });
+        expect(hit === 1, 'shortcut fires once and disposes');
+        used.add('shortcut');
+
+        // Themes: all four, oled is true black
+        for (const t of THEMES) {
+          theme.set(t);
+          await wait(20);
+          const bg = getComputedStyle(document.documentElement).backgroundColor;
+          if (t === 'oled') expect(bg === 'rgb(0, 0, 0)', `oled background is #000 (got ${bg})`);
+          else expect(bg !== 'rgb(0, 0, 0)', `${t} theme applied (bg ${bg})`);
+        }
+
+        // Accent override propagates to derived tokens
+        const probe = h('span', { style: { color: 'var(--accent-ink)', background: 'var(--accent-soft)' } });
+        document.body.appendChild(probe);
+        theme.set('oled');
+        for (const [c, want] of [['#7a0c0c', 'light'], ['#ff7a3d', 'dark'], ['#3fb8ff', 'dark'], ['#6c5ce7', 'light']]) {
+          document.documentElement.style.setProperty('--accent', c);
+          await wait(10);
+          const rgb = parseColor(rgbStr(getComputedStyle(probe).color));
+          const lum = rgb ? (rgb.r + rgb.g + rgb.b) / 3 : -1;
+          expect(want === 'light' ? lum > 200 : lum >= 0 && lum < 60, `accent ${c} -> ${want} ink (${getComputedStyle(probe).color})`);
+        }
+        document.documentElement.style.removeProperty('--accent');
+        probe.remove();
+        theme.set(THEMES.includes(params.get('theme')) ? params.get('theme') : 'oled');
+
+        // No innerHTML anywhere in the kit's rendered DOM: every text came through text nodes.
+        expect(document.querySelectorAll('script').length === scriptsBefore, 'no injected script elements');
+      } catch (err) {
+        errors.push(`exception: ${err && (err.stack || err.message) || err}`);
+      }
+      const result = { ok: errors.length === 0 && checks.every((c) => c.ok), components: used.size, errors, names: [...used].sort(), checks: checks.length };
+      document.getElementById('autotest-result').textContent = JSON.stringify(result);
+    }
+
+    if (AUTOTEST) {
+      autotest();
+    } else {
+      document.getElementById('autotest-result').textContent = '';
+      document.querySelector('[data-demo="stream"]')?.click();
+      // ?open=modal|drawer|menu|toast|confirm opens an overlay on load (visual QA screenshots)
+      const open = params.get('open');
+      const byLabel = (t) => [...document.querySelectorAll('.sf-btn')].find((b) => b.textContent.trim().startsWith(t));
+      if (open === 'modal') byLabel('Modal')?.click();
+      if (open === 'drawer') byLabel('Drawer right')?.click();
+      if (open === 'bottom') byLabel('Drawer bottom')?.click();
+      if (open === 'menu') Menu(document.querySelector('.sf-btn--lg'), projectMenu());
+      if (open === 'confirm') byLabel('Confirm')?.click();
+      if (open && params.get('probe') === '1') {
+        setTimeout(() => {
+          const el = document.querySelector('.sf-menu, .sf-modal, .sf-drawer, .sf-toast');
+          document.getElementById('autotest-result').textContent = JSON.stringify({
+            open, opacity: el && getComputedStyle(el).opacity, rect: el && JSON.stringify(el.getBoundingClientRect()),
+            top: el && (() => { const r = el.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + 20); return t && (t.className.baseVal ?? t.className); })(),
+            scrollY,
+            animations: document.getAnimations().map((a) => `${a.animationName || a.constructor.name}:${a.playState}:${Math.round(a.currentTime)}`),
+          });
+        }, 800);
+      }
+      if (open === 'toast') {
+        toast('Saved to library/ember-archive.json');
+        toast('AI Horde queue is long (about 40 s)', { tone: 'warn', ms: 0, action: { label: 'Switch model', onClick: () => {} } });
+        toast('The provider refused the request (429).', { tone: 'danger', ms: 0, action: { label: 'Retry', onClick: () => {} } });
+      }
+    }
+  </script>
+</body>
+</html>

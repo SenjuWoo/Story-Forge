@@ -1,0 +1,215 @@
+/*
+ * Story Forge design tokens. "Black glass and ember."
+ *
+ * Names in SPEC 7.2 are frozen. Extensions (documented in docs/UI.md):
+ *   --accent-ring  accent tuned for focus rings / thin lines on this theme's background
+ *   --accent-text  accent tuned for text on this theme's background
+ *   --scrim        modal / drawer backdrop
+ *   --glass        translucent panel fill for modals, menus, toasts
+ *   --inset        tactile inset shadow for wells (chips, segmented, switches)
+ *   --hi           1px top highlight used on raised surfaces
+ *
+ * Accent: set at runtime with an inline custom property on <html>
+ *   (<html style="--accent:#3fb8ff">, or kit `setAccent()`).
+ * The derived tokens (--accent-soft, --accent-ink, --accent-ring, --accent-text) are computed on
+ * :root from whatever --accent resolves to there. Static fallbacks come first; the derived versions
+ * live inside @supports blocks, because a custom property declaration never "fails" and so cannot
+ * fall back by declaration order.
+ */
+
+/* ---- shared scale + oled (default) ------------------------------------------------------- */
+:root,
+:root[data-theme="oled"] {
+  color-scheme: dark;
+
+  --bg: #000000;
+  --surface-1: #08080a;
+  --surface-2: #0f0f12;
+  --surface-3: #17171c;
+  --line: rgba(255, 255, 255, .07);
+  --line-strong: rgba(255, 255, 255, .14);
+  --text: #e9e6e1;
+  --text-dim: #a09d98;
+  --text-faint: #6b6966;
+
+  --accent: #ff7a3d;
+  --accent-ink: #1a0b03;
+  --accent-soft: rgba(255, 122, 61, .14);
+  --accent-ring: #ff7a3d;
+  --accent-text: #ff8f5c;
+
+  --danger: #ff6b6b;
+  --warn: #f2b84b;
+  --ok: #5fd08a;
+
+  --scrim: rgba(0, 0, 0, .74);
+  --glass: rgba(15, 15, 18, .86);
+  --inset: inset 0 1px 2px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(255, 255, 255, .02);
+  --hi: inset 0 1px 0 rgba(255, 255, 255, .045);
+  --shadow-pop: 0 0 0 1px rgba(0, 0, 0, .8), 0 18px 48px -12px rgba(0, 0, 0, .9), 0 4px 12px rgba(0, 0, 0, .6);
+  --blur-glass: 14px;
+}
+
+:root {
+  --font-read: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Code', 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace;
+  --read-size: 18px;
+  --read-leading: 1.7;
+  --read-measure: 68ch;
+
+  --r-1: 4px;
+  --r-2: 8px;
+  --r-3: 14px;
+  --r-pill: 999px;
+
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 72px;
+
+  --t-fast: 140ms;
+  --t-med: 220ms;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+
+  --rail-w: 56px;
+  --topbar-h: 44px;
+  --z-rail: 20;
+  --z-drawer: 40;
+  --z-modal: 60;
+  --z-toast: 80;
+}
+
+/* ---- dusk: deep blue-black --------------------------------------------------------------- */
+:root[data-theme="dusk"] {
+  color-scheme: dark;
+
+  --bg: #05070c;
+  --surface-1: #0a0e16;
+  --surface-2: #10151f;
+  --surface-3: #18202d;
+  --line: rgba(170, 190, 255, .08);
+  --line-strong: rgba(170, 190, 255, .16);
+  --text: #e3e7ef;
+  --text-dim: #98a1b3;
+  --text-faint: #6a7389;
+
+  --accent: #ff7a3d;
+  --accent-ink: #1a0b03;
+  --accent-soft: rgba(255, 122, 61, .14);
+  --accent-ring: #ff7a3d;
+  --accent-text: #ff8f5c;
+
+  --danger: #ff6b78;
+  --warn: #f0bd55;
+  --ok: #5cd09a;
+
+  --scrim: rgba(2, 3, 8, .74);
+  --glass: rgba(16, 21, 31, .86);
+  --inset: inset 0 1px 2px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(170, 190, 255, .02);
+  --hi: inset 0 1px 0 rgba(170, 190, 255, .05);
+  --shadow-pop: 0 0 0 1px rgba(0, 0, 0, .7), 0 18px 48px -12px rgba(0, 0, 0, .85), 0 4px 12px rgba(0, 0, 0, .5);
+  --blur-glass: 14px;
+}
+
+/* ---- ember: warm charcoal ---------------------------------------------------------------- */
+:root[data-theme="ember"] {
+  color-scheme: dark;
+
+  --bg: #0c0907;
+  --surface-1: #15110e;
+  --surface-2: #1c1714;
+  --surface-3: #26201b;
+  --line: rgba(255, 220, 190, .08);
+  --line-strong: rgba(255, 220, 190, .16);
+  --text: #efe6dc;
+  --text-dim: #ab9f92;
+  --text-faint: #7b6f63;
+
+  --accent: #ff7a3d;
+  --accent-ink: #1a0b03;
+  --accent-soft: rgba(255, 122, 61, .15);
+  --accent-ring: #ff7a3d;
+  --accent-text: #ff8f5c;
+
+  --danger: #ff6f61;
+  --warn: #f4be55;
+  --ok: #8fcf6f;
+
+  --scrim: rgba(6, 4, 3, .74);
+  --glass: rgba(28, 23, 20, .88);
+  --inset: inset 0 1px 2px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 220, 190, .02);
+  --hi: inset 0 1px 0 rgba(255, 220, 190, .05);
+  --shadow-pop: 0 0 0 1px rgba(0, 0, 0, .6), 0 18px 48px -12px rgba(0, 0, 0, .8), 0 4px 12px rgba(0, 0, 0, .45);
+  --blur-glass: 14px;
+}
+
+/* ---- paper: light sepia for daylight reading --------------------------------------------- */
+:root[data-theme="paper"] {
+  color-scheme: light;
+
+  --bg: #f3ead7;
+  --surface-1: #eee3cc;
+  --surface-2: #e7dabe;
+  --surface-3: #ddcdab;
+  --line: rgba(70, 45, 20, .13);
+  --line-strong: rgba(70, 45, 20, .26);
+  --text: #2a2119;
+  --text-dim: #5c4d3d;
+  --text-faint: #7a6a57;
+
+  --accent: #c2501a;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(194, 80, 26, .14);
+  --accent-ring: #b0461a;
+  --accent-text: #a8431a;
+
+  --danger: #b0281d;
+  --warn: #8a5800;
+  --ok: #2d7a3c;
+
+  --scrim: rgba(40, 28, 16, .42);
+  --glass: rgba(243, 234, 215, .9);
+  --inset: inset 0 1px 2px rgba(70, 45, 20, .14), inset 0 0 0 1px rgba(70, 45, 20, .03);
+  --hi: inset 0 1px 0 rgba(255, 255, 255, .45);
+  --shadow-pop: 0 0 0 1px rgba(70, 45, 20, .1), 0 18px 40px -14px rgba(70, 45, 20, .35), 0 3px 10px rgba(70, 45, 20, .12);
+  --blur-glass: 10px;
+}
+
+/* ---- derived accent tokens --------------------------------------------------------------- */
+
+/* --accent-soft: accent at ~14% alpha. */
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+  :root,
+  :root[data-theme] {
+    --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+}
+
+/*
+ * --accent-ink: black or white, whichever reads better on the accent. In xyz-d65 the y channel is
+ * relative luminance, so this is the WCAG black/white crossover (Y = 0.179) done in CSS:
+ * Y below the crossover -> D65 white (0.9505, 1, 1.089), else black.
+ * --accent-ring / --accent-text: the accent with its lightness floored (dark themes) or capped
+ * (paper) so focus rings and accent text stay visible whatever genre accent is active.
+ */
+@supports (color: color(from red xyz-d65 x y z)) and (color: oklch(from red l c h)) {
+  :root,
+  :root[data-theme] {
+    --accent-ink: color(from var(--accent) xyz-d65
+      clamp(0, (0.179 - y) * 100000, 0.9505)
+      clamp(0, (0.179 - y) * 100000, 1)
+      clamp(0, (0.179 - y) * 100000, 1.089));
+    --accent-ring: oklch(from var(--accent) max(l, 0.68) c h);
+    --accent-text: oklch(from var(--accent) max(l, 0.74) min(c, 0.2) h);
+  }
+
+  :root[data-theme="paper"] {
+    --accent-ring: oklch(from var(--accent) min(l, 0.52) c h);
+    --accent-text: oklch(from var(--accent) min(l, 0.5) c h);
+  }
+}
