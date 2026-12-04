@@ -9,27 +9,36 @@ import { uid, nowIso } from './util.js';
 import { IMAGE_PROFILES, DEFAULT_IMAGE_PROFILE_ID, LOCAL_IMAGE_SERVERS } from '../data/visuals.js';
 import { ImageError, dataUrlMime, imageState, nameTokens } from './images-net.js';
 import { pollinations, horde, openrouter, hordeModels, pollinationsModels, openrouterModels } from './images-cloud.js';
-import { pickModel, swarmui, a1111, swarmModels, a1111Models, a1111Samplers, probeServer, SWARM_DEFAULT_URL, A1111_DEFAULT_URL } from './images-local.js';
-import { comfyui, comfyModels, comfySamplers, comfyPlan, COMFY_DEFAULT_URL, COMFY_NOT_IMAGE } from './images-comfy.js';
-import { composePrompt, mergeTags } from './images-prompts.js';
+import {
+  pickModel, swarmui, a1111, swarmModels, a1111Models, a1111Samplers, probeServer, swarmLoras, a1111Loras, a1111Scripts, swarmVideo, videoFamily,
+  SWARM_DEFAULT_URL, A1111_DEFAULT_URL
+} from './images-local.js';
+import { comfyui, comfyModels, comfySamplers, comfyPlan, comfyLoras, comfyVideo, COMFY_DEFAULT_URL, COMFY_NOT_IMAGE } from './images-comfy.js';
+import { shapeRequest } from './images-prompts.js';
+import { normLoras, lookSettings } from './images-look.js';
 
 export { ImageError, sniffMime, blobToDataUrl, dataUrlToBytes, dataUrlMime } from './images-net.js';
 
-const caps = (listModels, img2img, negative, params, needsModel, cutout = false) => Object.freeze({ listModels, img2img, negative, params, needsModel, cutout });
+const caps = (listModels, img2img, negative, params, needsModel, cutout = false, more = {}) => Object.freeze({
+  listModels, img2img, negative, params, needsModel, cutout, lora: false, faceFix: false, video: false, ...more
+});
 
 /**
  * Image providers the settings can pick (settings.roles.image.providerId).
  * caps: listModels (a model list can be fetched), img2img (paints from a starting picture),
  * negative (negative prompts are sent), params (steps, CFG, sampler and scheduler are sent),
- * needsModel (a model is required; local servers pick one when none is set).
+ * needsModel (a model is required; local servers pick one when none is set), cutout (sprites come
+ * back without their background), lora (character LoRAs are applied), faceFix (a face pass the
+ * server can run: SwarmUI segments, Automatic1111 with ADetailer; Settings > Test proves it),
+ * video (picture to video when the server has a video model or workflow; `videoSupport` says).
  */
 export const IMAGE_PROVIDERS = Object.freeze([
   { id: 'pollinations', name: 'Pollinations', free: true, needsKey: false, local: false, note: 'Free, no key, no account. The default.', caps: caps(true, false, false, false, false) },
   { id: 'horde', name: 'AI Horde', free: true, needsKey: false, local: false, note: 'Free volunteer GPUs; anonymous works but queues can be long. A free key gets priority.', caps: caps(true, false, true, true, false) },
   { id: 'openrouter', name: 'OpenRouter', free: false, needsKey: true, local: false, note: 'Paid image models through your OpenRouter key.', caps: caps(true, false, false, false, true) },
-  { id: 'a1111', name: 'Automatic1111 / Forge', free: true, needsKey: false, local: true, note: 'Your own Stable Diffusion WebUI started with --api.', caps: caps(true, true, true, true, false) },
-  { id: 'swarmui', name: 'SwarmUI', free: true, needsKey: false, local: true, note: 'Your own SwarmUI server. It builds the right graph for every model family.', caps: caps(true, true, true, true, true, true) },
-  { id: 'comfyui', name: 'ComfyUI', free: true, needsKey: false, local: true, note: 'Your own ComfyUI: a built-in graph for checkpoints, or your own workflow for any model.', caps: caps(true, true, true, true, true) },
+  { id: 'a1111', name: 'Automatic1111 / Forge', free: true, needsKey: false, local: true, note: 'Your own Stable Diffusion WebUI started with --api.', caps: caps(true, true, true, true, false, false, { lora: true, faceFix: true }) },
+  { id: 'swarmui', name: 'SwarmUI', free: true, needsKey: false, local: true, note: 'Your own SwarmUI server. It builds the right graph for every model family.', caps: caps(true, true, true, true, true, true, { lora: true, faceFix: true, video: true }) },
+  { id: 'comfyui', name: 'ComfyUI', free: true, needsKey: false, local: true, note: 'Your own ComfyUI: a built-in graph for checkpoints, or your own workflow for any model.', caps: caps(true, true, true, true, true, false, { lora: true, video: true }) },
   { id: 'none', name: 'No images', free: true, needsKey: false, local: false, note: 'Image generation turned off.', caps: caps(false, false, false, false, false) }
 ]);
 
@@ -37,7 +46,7 @@ export const IMAGE_PROVIDERS = Object.freeze([
 export const IMAGE_PROVIDER_DEFAULTS = Object.freeze({
   a1111: { baseUrl: A1111_DEFAULT_URL, useProxy: true },
   swarmui: { baseUrl: SWARM_DEFAULT_URL, useProxy: true },
-  comfyui: { baseUrl: COMFY_DEFAULT_URL, useProxy: true, workflow: '', workflowImg2img: '' },
+  comfyui: { baseUrl: COMFY_DEFAULT_URL, useProxy: true, workflow: '', workflowImg2img: '', workflowVideo: '' },
   openrouter: { providerId: 'openrouter' }
 });
 
@@ -131,6 +140,11 @@ export function resolveImageSettings(settings, providerId, profileId) {
 const RUNNERS = { pollinations, horde, openrouter, a1111, swarmui, comfyui };
 const LABELS = { pollinations: 'Pollinations', horde: 'AI Horde', openrouter: 'OpenRouter', a1111: 'Automatic1111', swarmui: 'SwarmUI', comfyui: 'ComfyUI' };
 
+/** The network environment of an image provider for core modules outside this file (0.3.0: sharper depth). */
+export function imageEnv(ctx, providerId, extra = {}) {
+  return makeEnv(ctx, (ctx && ctx.settings) || {}, providerId, extra).env;
+}
+
 /** Network environment for one provider call (key, base URL, proxy route, caches). */
 function makeEnv(ctx, settings, providerId, extra = {}) {
   const r = resolveImageSettings(settings, providerId);
@@ -150,7 +164,7 @@ function makeEnv(ctx, settings, providerId, extra = {}) {
   const env = {
     fetchImpl: (...a) => ((ctx && ctx.fetchImpl) ? ctx.fetchImpl(...a) : globalThis.fetch(...a)),
     proxyBase: (ctx && ctx.proxyBase) || null, viaProxy: local && r.conf.useProxy !== false,
-    state: imageState(ctx), key, baseUrl, model: r.model, workflow: r.conf.workflow || '', workflowImg2img: r.conf.workflowImg2img || '', label: LABELS[providerId] || providerId,
+    state: imageState(ctx), key, baseUrl, model: r.model, workflow: r.conf.workflow || '', workflowImg2img: r.conf.workflowImg2img || '', workflowVideo: r.conf.workflowVideo || '', label: LABELS[providerId] || providerId,
     maxPolls: ctx && ctx.imageMaxPolls, pollMs: 4000, ...extra
   };
   return { env, resolved: r };
@@ -242,10 +256,22 @@ export async function generateImage(ctx, request = {}) {
   if (request.model) env.model = String(request.model);
   const r = raw ? resolved : await fittedSettings(ctx, settings, providerId, env, resolved, signal);
   let neg = String(negative || '').trim();
+  let loras = r.caps.lora ? normLoras(request.loras) : [];
+  let face = r.caps.faceFix && request.face && typeof request.face === 'object' && request.face.prompt ? { prompt: String(request.face.prompt) } : null;
+  let strength = null;
+  let dropInit = false;
   if (!raw) {
-    if (parts && (request.dialect || 'natural') !== r.dialect) text = composePrompt(parts, r.dialect) || text;
-    if (r.quality && !text.toLowerCase().startsWith(r.quality.toLowerCase())) text = `${r.quality}, ${text}`;
-    neg = mergeTags(neg, r.negative);
+    // Look lock: dialect, identity weights, quality prefix, look negative, LoRAs, face pass.
+    const shaped = shapeRequest(request, {
+      dialect: r.dialect, quality: r.quality, negative: r.negative, weights: !!r.profile.weights, caps: r.caps,
+      look: lookSettings(settings), faceProven: !!(r.conf.features && r.conf.features.faceFix === true)
+    });
+    text = shaped.prompt || text;
+    neg = shaped.negative;
+    loras = shaped.loras;
+    face = shaped.face;
+    strength = shaped.strength;
+    dropInit = shaped.dropInit;
   }
   if (!text) throw new ImageError('failed', 'An image needs a prompt');
   const p = r.params;
@@ -255,14 +281,24 @@ export async function generateImage(ctx, request = {}) {
     : { steps: null, cfg: null, sampler: '', scheduler: '', shift: null, guidance: null };
   const size = fitImageSize(providerId, width, height, { keyed: !!env.key });
   const s = Number.isFinite(Number(seed)) ? Math.abs(Math.floor(Number(seed))) % 2147483647 : 1 + Math.floor((Date.now() % 2147483646));
-  const init = r.caps.img2img ? await loadInit(ctx, request.init) : null;
+  const wantInit = dropInit ? null : request.init;
+  const init = r.caps.img2img ? await loadInit(ctx, strength !== null && wantInit ? { ...wantInit, strength } : wantInit) : null;
   const usable = init && !init.missing ? init : null;
-  const req = { prompt: text, negative: r.caps.negative ? neg : '', width: size.width, height: size.height, seed: s, ...params, init: usable, family: r.profile.family || [], cutout: !!request.cutout && r.caps.cutout };
+  const req = {
+    prompt: text, negative: r.caps.negative ? neg : '', width: size.width, height: size.height, seed: s, ...params, init: usable, family: r.profile.family || [],
+    cutout: !!request.cutout && r.caps.cutout, loras, face
+  };
   const started = Date.now();
   const out = await run(env, req);
   const result = typeof out === 'string' ? { dataUrl: out } : out;
   const usedSeed = Number.isFinite(Number(result.seed)) ? Number(result.seed) : s;
+  // What the caller asked to be remembered (role, frame, view, the picture it belongs to...),
+  // under the engine's own record, which always wins.
+  const extra = request.meta && typeof request.meta === 'object' ? request.meta : {};
   const meta = {
+    ...extra,
+    charId: request.charId || extra.charId || null, outfitId: request.outfitId || extra.outfitId || '',
+    loras: Array.isArray(result.loras) ? result.loras : loras, face: result.face === false ? null : face,
     provider: providerId, model: result.model || env.model || '', seed: usedSeed,
     steps: params.steps, cfg: params.cfg, sampler: params.sampler, scheduler: params.scheduler, shift: params.shift, guidance: params.guidance,
     width: size.width, height: size.height, prompt: text, negative: req.negative,
@@ -270,7 +306,7 @@ export async function generateImage(ctx, request = {}) {
     initAssetId: usable && result.init !== false ? usable.assetId : null,
     cutout: !!(request.cutout && r.caps.cutout && result.cutout !== false), profileId: r.profile.id, dialect: r.dialect, reference: String(reference || ''), seconds: Math.round((Date.now() - started) / 100) / 10
   };
-  if (request.init && !meta.init) {
+  if (wantInit && !meta.init) {
     meta.initNote = !r.caps.img2img ? `${LABELS[providerId] || providerId} cannot paint from a picture, so this one was painted from the prompt alone`
       : init && init.missing ? 'The reference picture was not found, so this one was painted from the prompt alone'
         : 'This workflow has no %image% input, so this one was painted from the prompt alone';
@@ -280,6 +316,136 @@ export async function generateImage(ctx, request = {}) {
     id: uid('ast_'), kind: 'asset', mime: dataUrlMime(result.dataUrl) || 'image/png', dataUrl: result.dataUrl, width: size.width, height: size.height,
     prompt: text, provider: providerId, model: meta.model, createdAt: nowIso(), seed: usedSeed, meta
   };
+}
+
+// ---------- picture to video ----------
+
+/**
+ * Can the configured image provider turn a still into a video? SwarmUI: when it lists a video
+ * model that starts from a picture (VIDEO_FAMILIES); ComfyUI: when a video workflow with %image%
+ * is set. Never throws.
+ * @returns {Promise<{ ok: boolean, providerId: string, models: Array<{ id, name, family }>, reason: string }>}
+ */
+export async function videoSupport(ctx, { signal, refresh = false } = {}) {
+  const settings = (ctx && ctx.settings) || {};
+  const providerId = (settings.roles && settings.roles.image && settings.roles.image.providerId) || 'pollinations';
+  const none = (reason) => ({ ok: false, providerId, models: [], reason });
+  if (!imageCaps(providerId).video) return none('This image source cannot make videos.');
+  const { env, resolved } = makeEnv(ctx, settings, providerId, { signal });
+  if (providerId === 'comfyui') {
+    const text = String(resolved.conf.workflowVideo || '').trim();
+    if (!text) return none('No ComfyUI video workflow is set.');
+    const v = comfyPlan(text, true).check;
+    return v && v.ok && v.canImg2img ? { ok: true, providerId, models: [{ id: 'workflow', name: 'Video workflow', family: 'workflow' }], reason: '' }
+      : none('The ComfyUI video workflow needs %image% and a video output.');
+  }
+  try {
+    const list = await swarmModels(env, { refresh });
+    const models = list.map((m) => ({ m, f: videoFamily(m) })).filter((x) => x.f).map((x) => ({ id: x.m.id, name: x.m.name, family: x.f.name }));
+    return models.length ? { ok: true, providerId, models, reason: '' } : none('SwarmUI has no video model that starts from a picture (Wan image-to-video, LTX Video, Hunyuan image-to-video, Stable Video Diffusion, Cosmos).');
+  } catch (err) {
+    if (signal && signal.aborted) throw err;
+    return none((err && err.message) || 'SwarmUI did not answer.');
+  }
+}
+
+/**
+ * Bring a still to life as a short video where the image provider can (see `videoSupport`).
+ * The result is a video asset (webm / mp4 / animated webp, as the server returns it) linked to
+ * the still through `meta.of`.
+ * @param {object} ctx
+ * @param {{ init: { assetId?: string, dataUrl?: string }, prompt?: string, negative?: string, seed?: number,
+ *   width?: number, height?: number, videoModel?: string, frames?: number, fps?: number, format?: string,
+ *   signal?: AbortSignal, onProgress?: Function, meta?: object }} request
+ * @returns {Promise<object>} Asset with a video mime and meta.role 'video'
+ */
+export async function generateVideo(ctx, request = {}) {
+  const settings = (ctx && ctx.settings) || {};
+  const providerId = (settings.roles && settings.roles.image && settings.roles.image.providerId) || 'pollinations';
+  if (!imageCaps(providerId).video) throw new ImageError('none', `${LABELS[providerId] || providerId} cannot turn a picture into a video`);
+  const { env } = makeEnv(ctx, settings, providerId, { signal: request.signal, onProgress: request.onProgress, pollMs: 1000 });
+  const init = await loadInit(ctx, { ...(request.init || {}), strength: 0 });
+  if (!init || init.missing) throw new ImageError('failed', 'The picture to bring to life was not found');
+  let videoModel = String(request.videoModel || '');
+  if (providerId === 'swarmui' && !videoModel) {
+    const v = await videoSupport(ctx, { signal: request.signal });
+    if (!v.ok) throw new ImageError('failed', v.reason);
+    videoModel = v.models[0].id;
+  }
+  const size = fitImageSize(providerId, request.width || 768, request.height || 1024);
+  const seed = Number.isFinite(Number(request.seed)) ? Math.abs(Math.floor(Number(request.seed))) % 2147483647 : 1 + Math.floor(Date.now() % 2147483646);
+  const req = {
+    prompt: String(request.prompt || ''), negative: String(request.negative || ''), width: size.width, height: size.height, seed, init,
+    videoModel, frames: request.frames, fps: request.fps, format: request.format, family: []
+  };
+  const started = Date.now();
+  const out = providerId === 'swarmui' ? await swarmVideo(env, req) : await comfyVideo(env, req);
+  const extra = request.meta && typeof request.meta === 'object' ? request.meta : {};
+  const meta = {
+    ...extra, role: 'video', of: init.assetId || extra.of || null, provider: providerId, model: out.model || videoModel, seed, width: size.width, height: size.height,
+    prompt: req.prompt, frames: req.frames || null, fps: req.fps || null, seconds: Math.round((Date.now() - started) / 100) / 10
+  };
+  return {
+    id: uid('ast_'), kind: 'asset', mime: dataUrlMime(out.dataUrl) || 'video/webm', dataUrl: out.dataUrl, width: size.width, height: size.height,
+    prompt: req.prompt, provider: providerId, model: meta.model, createdAt: nowIso(), seed, meta
+  };
+}
+
+/**
+ * LoRAs the image provider offers, for the character picker (A1111 /sdapi/v1/loras, SwarmUI
+ * ListModels LoRA, ComfyUI LoraLoader). [] for routes without LoRAs.
+ * @returns {Promise<Array<{ id: string, name: string, hint: string }>>}
+ */
+export async function listImageLoras(ctx, providerId, { refresh = false, signal } = {}) {
+  const settings = (ctx && ctx.settings) || {};
+  const { env } = makeEnv(ctx, settings, providerId, { signal });
+  if (providerId === 'swarmui') return swarmLoras(env, { refresh });
+  if (providerId === 'a1111') return a1111Loras(env, { refresh });
+  if (providerId === 'comfyui') return comfyLoras(env, { refresh });
+  return [];
+}
+
+/**
+ * What the current server can do for "Keeping characters consistent", asked after Test: LoRAs
+ * (and how many), the face pass (A1111: ADetailer listed; SwarmUI: 'unproven' until a face test
+ * picture came back, true after), picture to video and its models, identity weights (from the
+ * profile that paints). Never throws except when stopped.
+ * @returns {Promise<{ providerId, lora: boolean, loras: number, faceFix: boolean|'unproven', video: boolean, videoModels: string[], weights: boolean, checkedAt: string }>}
+ */
+export async function probeImageFeatures(ctx, providerId, { signal } = {}) {
+  const settings = (ctx && ctx.settings) || {};
+  const c = imageCaps(providerId);
+  const { env, resolved } = makeEnv(ctx, settings, providerId, { signal });
+  const stored = resolved.conf.features || {};
+  const out = { providerId, lora: false, loras: 0, faceFix: false, video: false, videoModels: [], weights: false, checkedAt: nowIso() };
+  const stop = (err) => { if (signal && signal.aborted) throw err; };
+  if (c.lora && (providerId !== 'comfyui' || !String(resolved.conf.workflow || '').trim() || /%loras%/.test(resolved.conf.workflow))) {
+    try {
+      out.loras = (await listImageLoras(ctx, providerId, { refresh: true, signal })).length;
+      out.lora = true;
+    } catch (err) {
+      stop(err);
+    }
+  }
+  if (providerId === 'a1111') {
+    try {
+      out.faceFix = (await a1111Scripts(env, { refresh: true })).adetailer;
+    } catch (err) {
+      stop(err);
+    }
+  } else if (c.faceFix) out.faceFix = stored.faceFix === true ? true : 'unproven';
+  if (c.video) {
+    const v = await videoSupport(ctx, { signal, refresh: true });
+    out.video = v.ok;
+    out.videoModels = v.models.map((m) => m.id);
+  }
+  try {
+    const fitted = await fittedSettings(ctx, settings, providerId, env, resolved, signal);
+    out.weights = !!(fitted.profile.weights && fitted.dialect === 'tags');
+  } catch (err) {
+    stop(err);
+  }
+  return out;
 }
 
 // ---------- lists ----------

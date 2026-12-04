@@ -11,7 +11,23 @@ function contentText(c) {
 }
 
 function section(title, ...children) {
-  return h('section.insp-section', null, h('h3.insp-h', null, title), ...children);
+  return h('section.insp-section', null, h('h3.insp-h', null, title), ...children.filter(Boolean));
+}
+
+// Lore rows: what went in and why, then what stayed out and why (core/lore.js loreReason).
+function loreRows(rows) {
+  const sent = rows.filter((x) => x.fired);
+  const out = rows.filter((x) => !x.fired && x.reason !== 'disabled');
+  const row = (x) => h('li.insp-lore-row', { dataset: { reason: x.reason } }, h('span', null, String(x.name)), h('span.faint', null, ` ${x.why || x.reason}`));
+  return h('div.insp-lore-wrap', null,
+    sent.length ? h('ul.insp-cuts.insp-lore', null, sent.map(row)) : h('p.faint', null, 'None'),
+    out.length ? h('details.insp-lore-out', null, h('summary.faint', null, `${out.length} not sent`), h('ul.insp-cuts.insp-lore', null, out.map(row))) : null);
+}
+
+function cardLine(c) {
+  if (!c.on) return `${c.name}: the project has card instructions turned off.`;
+  const parts = [c.systemPrompt ? 'system prompt' : '', c.postHistory ? 'post-history instructions' : '', (c.depthPrompts || []).length ? `depth prompt (${c.depthPrompts.join(', ')})` : ''].filter(Boolean);
+  return parts.length ? `${c.name}: ${parts.join(', ')}.` : `${c.name} brings no instructions of their own.`;
 }
 
 /**
@@ -35,8 +51,15 @@ export function inspectorBody(r) {
       h('p.insp-model.dim', null, [r.provider, r.model].filter(Boolean).join(' · ') || 'Unknown model', r.taskId ? ` · task ${r.taskId}` : '')),
     section('Parts', meter('System and directives', t.system), meter('Story so far', t.history), meter('Instruction', t.post),
       h('p.faint.insp-line', null, `${r.historyTurns ?? 0} history turns kept, ${r.droppedTurns ?? 0} dropped${r.maxOutputTokens ? `, ${compactNumber(r.maxOutputTokens)} tokens reserved for the reply` : ''}.`)),
-    section('Lore in context', names(r.lore)),
+    section('Lore in context', Array.isArray(r.loreDetail) && r.loreDetail.length ? loreRows(r.loreDetail) : names(r.lore)),
     section('Cast in context', names(r.cast)),
+    r.card ? section('Card instructions', h('p.faint.insp-line', null, cardLine(r.card))) : null,
+    Array.isArray(r.recall) && (r.recall.length || r.recallNote) ? section('Recalled from earlier',
+      r.recall.length
+        ? h('ul.insp-cuts.insp-lore', null, r.recall.map((c) => h('li.insp-lore-row', null, h('span', null, String(c.label || c.name || '')), h('span.faint', null, ` score ${c.score}, ${c.tokens} tok`))))
+        : null,
+      h('p.faint.insp-line', null, `${r.recallMode === 'meaning' ? 'By meaning' : 'By keywords'}${r.recallNote ? `. ${r.recallNote}` : '.'}`)) : null,
+    Array.isArray(r.banned) && r.banned.length ? section('Banned words', names(r.banned)) : null,
     section('Cuts to fit the budget', r.cuts && r.cuts.length
       ? h('ul.insp-cuts', null, r.cuts.map((c) => h('li', null, String(c))))
       : h('p.faint', null, 'Nothing was cut.')),

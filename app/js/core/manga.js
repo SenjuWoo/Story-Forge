@@ -225,7 +225,7 @@ function sizeFor(layout, index) {
  * and panel.
  * @returns {{ prompt, parts, dialect, negative, width, height, seed }}
  */
-export function panelImageRequest(project, presets, page, panel, { artStyleId, dialect = 'natural' } = {}) {
+export function panelImageRequest(project, presets, page, panel, { artStyleId, dialect = 'natural', outfits = null } = {}) {
   const explicit = artStyleId || (page && page.artStyleId);
   const style = artStyleFor(presets, project, explicit);
   const codex = arr(project && project.codex);
@@ -241,8 +241,10 @@ export function panelImageRequest(project, presets, page, panel, { artStyleId, d
   const layout = layoutById(page && page.layout) || layoutForCount(arr(page && page.panels).length);
   const index = Math.max(0, arr(page && page.panels).indexOf(panel));
   const fr = IMAGE_FRAMES.panel;
+  // Outfits chosen for the page (or passed in) dress the cast the same way in every panel.
+  const by = subjectsBy(cast, { outfits: outfits || (page && page.outfits) || null });
   const parts = {
-    moment: visual, subjects: cast.map((c) => characterVisual(c, { dialect })), subjectsBy: subjectsBy(cast), place,
+    moment: visual, subjects: by[dialect === 'tags' ? 'tags' : 'natural'], subjectsBy: by, place,
     framing: fr.prompt, framingTags: fr.tags || fr.prompt, ...styleParts(project, style, explicit)
   };
   return {

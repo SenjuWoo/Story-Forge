@@ -10,26 +10,27 @@ import { resolveEntry, clip, shortName } from './sim-names.js';
 import {
   SimPaused, nameOf, placeOf, locationInText, relationOf, shiftRelation, hhmm, stamp, fillLine
 } from './sim-world.js';
-import { record, applyEffects, rulesTalk } from './sim-rules.js';
+import { record, applyEffects, rulesTalk, travelAction } from './sim-rules.js';
+import { scaleOf } from './sim-scale.js';
 
 const ACT = Object.fromEntries(ACTIVITIES.map((a) => [a.id, a]));
 const MAX_DIGEST_CHARS = 520;
 
 // ---------- digest ----------
 
-function needWords(n) {
+function needWords(n, only = null) {
   const out = [];
-  const add = (p, word) => { if (p > 0.25) out.push([p, word]); };
+  const add = (p, word, need) => { if (p > 0.25 && (!only || only.includes(need))) out.push([p, word]); };
   const h = Number(n.hunger) || 0;
   const e = Number(n.energy) || 0;
   const s = Number(n.social) || 0;
   const f = Number(n.fun) || 0;
   const d = Number(n.drive) || 0;
-  add((h - 40) / 60, h > 80 ? 'starving' : h > 60 ? 'hungry' : 'peckish');
-  add((60 - e) / 60, e < 15 ? 'exhausted' : e < 35 ? 'tired' : 'flagging');
-  add((60 - s) / 60, s < 20 ? 'very lonely' : s < 40 ? 'lonely' : 'wants company');
-  add((60 - f) / 60, f < 20 ? 'bored stiff' : f < 40 ? 'bored' : 'restless');
-  add((d - 40) / 60, d > 85 ? 'aching with desire' : d > 70 ? 'full of desire' : 'a little frustrated');
+  add((h - 40) / 60, h > 80 ? 'starving' : h > 60 ? 'hungry' : 'peckish', 'hunger');
+  add((60 - e) / 60, e < 15 ? 'exhausted' : e < 35 ? 'tired' : 'flagging', 'energy');
+  add((60 - s) / 60, s < 20 ? 'very lonely' : s < 40 ? 'lonely' : 'wants company', 'social');
+  add((60 - f) / 60, f < 20 ? 'bored stiff' : f < 40 ? 'bored' : 'restless', 'fun');
+  add((d - 40) / 60, d > 85 ? 'aching with desire' : d > 70 ? 'full of desire' : 'a little frustrated', 'drive');
   out.sort((a, b) => b[0] - a[0]);
   return out.slice(0, 2).map((x) => x[1]);
 }
@@ -61,13 +62,15 @@ function strength(r) {
  */
 export function digestFor(w, sim, ids, { touch = false, t } = {}) {
   const nowT = t === undefined ? ((sim.clock.day - 1) * 1440 + sim.clock.minute) : t;
+  const scaleNeeds = scaleOf(sim).needs;
+  const needsOn = scaleNeeds.length < 5 ? scaleNeeds : null;
   const paras = [];
   for (const id of ids) {
     const agent = sim.agents[id];
     const c = w.charById.get(id);
     if (!agent || !c) continue;
     const f = c.fields || {};
-    const here = Object.keys(sim.agents).filter((o) => o !== id && w.charById.has(o) && sim.agents[o].locationId && sim.agents[o].locationId === agent.locationId);
+    const here = Object.keys(sim.agents).filter((o) => o !== id && w.charById.has(o) && !sim.agents[o].dead && sim.agents[o].locationId && sim.agents[o].locationId === agent.locationId);
     const place = placeOf(w, agent.locationId, { midSentence: false });
     const query = [place, agent.activity, agent.goal, ...here.map((o) => w.charById.get(o).name)].join(' ');
     const mems = [...new Set(scoreMemories(agent.memories, { nowT, query, top: 8, touch })
@@ -78,10 +81,14 @@ export function digestFor(w, sim, ids, { touch = false, t } = {}) {
       .sort((a, b) => strength(b.r) - strength(a.r))
       .slice(0, 3)
       .map((x) => `${shortName(w.charById.get(x.o).name)} (${feelingWords(x.r)})`);
-    const needs = needWords(agent.needs);
+    const needs = needWords(agent.needs, needsOn);
+    const faction = f.factionId && w.factionById && w.factionById.get(f.factionId);
+    const carried = (w.items || []).filter((it) => sim.items && sim.items[it.id] && sim.items[it.id].ownerId === id).map((it) => it.name);
     const bits = [
       `${c.name}${f.occupation ? ` (${clip(f.occupation, 40)})` : ''}: at ${place}, ${agent.asleep ? 'asleep' : clip(agent.activity || 'idle', 60)}; mood ${agent.mood || 'neutral'}.`,
       `Needs: ${needs.length ? needs.join(', ') : 'nothing pressing'}.`,
+      faction ? `${f.factionRole ? clip(f.factionRole, 30) : 'Member'} of ${faction.name}.` : '',
+      carried.length ? `Carries: ${clip(carried.join(', '), 60)}.` : '',
       agent.goal ? `Goal: ${clip(agent.goal, 80)}.` : '',
       f.secrets ? `Hides: ${clip(f.secrets, 70)}.` : '',
       feel.length ? `Feels: ${feel.join(', ')}.` : (here.length ? `With: ${here.map((o) => shortName(w.charById.get(o).name)).join(', ')}.` : ''),
@@ -132,12 +139,17 @@ export function worldLine(project) {
   return clip([wd.name, wd.summary, wd.tone ? `Tone: ${wd.tone}.` : '', wd.rules ? `Rules: ${wd.rules}` : ''].filter(Boolean).join(' - '), 700) || clip(project && project.premise, 400);
 }
 
-/** Places with who is there and where each leads. */
-export function placesLine(w, sim) {
-  return w.locs.map((l) => {
-    const who = Object.keys(sim.agents).filter((id) => w.charById.has(id) && sim.agents[id].locationId === l.id).map((id) => nameOf(w, id));
+/**
+ * Places with who is there and where each leads. In a nested world each place also says what it
+ * is inside; `only` (ids) limits the list (the awake part of a big world).
+ */
+export function placesLine(w, sim, only = null) {
+  const keep = only ? new Set(only) : null;
+  return w.locs.filter((l) => !keep || keep.has(l.id)).map((l) => {
+    const who = Object.keys(sim.agents).filter((id) => w.charById.has(id) && !sim.agents[id].dead && sim.agents[id].locationId === l.id).map((id) => nameOf(w, id));
     const to = [...(w.adj.get(l.id) || [])].map((x) => w.locById.get(x).name);
-    return `${l.name}${l.fields && l.fields.kind ? ` (${l.fields.kind})` : ''}${to.length ? ` -> ${to.join(', ')}` : ''}${who.length ? ` [here: ${who.join(', ')}]` : ''}`;
+    const parent = w.tree && w.tree.nested && w.tree.parent.get(l.id) ? w.locById.get(w.tree.parent.get(l.id)) : null;
+    return `${l.name}${l.fields && l.fields.kind ? ` (${l.fields.kind})` : ''}${parent ? ` in ${parent.name}` : ''}${to.length ? ` -> ${to.join(', ')}` : ''}${who.length ? ` [here: ${who.join(', ')}]` : ''}`;
   }).join('; ');
 }
 
@@ -225,17 +237,25 @@ export function applyDirectorAction(tc, act) {
   const id = act.charId;
   const agent = sim.agents[id];
   const name = nameOf(w, id);
-  const moved = act.moveTo && act.moveTo !== agent.locationId;
-  if (moved) agent.locationId = act.moveTo;
+  let dest = act.moveTo;
+  if (dest && dest !== agent.locationId && (tc.w.tree.nested || (tc.budget && tc.budget !== 1))) {
+    // Bigger worlds: the director names a destination and the person travels toward it.
+    const step = travelAction(tc, id, dest);
+    if (step.transit) agent.transit = step.transit;
+    else if (agent.transit) delete agent.transit;
+    dest = step.moveTo;
+  }
+  const moved = dest && dest !== agent.locationId;
+  if (moved) agent.locationId = dest;
   // The activity decides (an event like "watches Tobias sleep" must not put the watcher to sleep).
   const cls = moved && !act.activity ? 'wander' : classifyActivity(act.activity || act.event);
-  applyEffects(agent, cls, tc.minutes);
-  agent.asleep = cls === 'sleep';
+  applyEffects(agent, cls, tc.minutes, tc.needs);
+  agent.asleep = cls === 'sleep' && !(tc.scale && tc.scale.sleep === false);
   agent.activityId = cls;
-  agent.activity = act.activity || (moved ? `walking to ${placeOf(w, act.moveTo, { midSentence: false })}` : agent.activity);
+  agent.activity = act.activity || (moved ? `walking to ${placeOf(w, dest, { midSentence: false })}` : agent.activity);
   if (act.mood) agent.mood = act.mood;
   const fallback = moved
-    ? fillLine(ACT.wander.lines[0], { name, place: placeOf(w, act.moveTo) })
+    ? fillLine(ACT.wander.lines[0], { name, place: placeOf(w, dest) })
     : act.activity ? `${name} ${act.activity.replace(/[.!]+$/, '')}.` : '';
   const text = act.event || fallback;
   record(tc, moved ? 'move' : 'action', { actorId: id, locationId: agent.locationId, text }, act.importance);
@@ -260,10 +280,11 @@ export async function directorStep(tc, batch) {
   const vars = {
     world: worldLine(tc.project),
     time: tc.label,
-    places: placesLine(w, sim),
+    places: placesLine(w, sim, tc.visibleLocs || null),
     state: digestFor(w, sim, batch, { touch: true, t: tc.t }),
     recent: recentLines(w, sim.log.slice(-12)) || '(nothing yet)',
-    directorNote: sim.settings.directorNote ? `DIRECTOR'S NOTE: ${String(sim.settings.directorNote).trim()}` : ''
+    directorNote: sim.settings.directorNote ? `DIRECTOR'S NOTE: ${String(sim.settings.directorNote).trim()}` : '',
+    scaleBrief: [tc.scale && tc.scale.director ? String(tc.scale.director) : '', tc.worldNote || ''].filter(Boolean).join('\n')
   };
   const res = await callModel(tc, 'sim.tick', vars);
   if (res.skipped) return result;

@@ -109,22 +109,58 @@ MIME_TYPES = {
     '.webm': 'video/webm', '.mp4': 'video/mp4',
 }
 
-# (name, port, path[, (identify path, required JSON key)]). Without an identify step any HTTP
-# answer counts as up; with one, the identify path must answer 200 with a JSON object holding
-# the key (ComfyUI is told apart from other servers by GET /system_stats -> {"system": ...}).
-LOCAL_SERVERS = (
-    ('LM Studio', 1234, '/v1'),
-    ('Ollama', 11434, '/v1'),
-    ('KoboldCpp', 5001, '/v1'),
-    ('text-generation-webui', 5000, '/v1'),
-    ('SwarmUI', 7801, '/'),
-    ('Stable Diffusion WebUI', 7860, '/'),
-    ('ComfyUI', 8188, '/', ('/system_stats', 'system')),
-    ('ComfyUI (SwarmUI backend)', 7821, '/', ('/system_stats', 'system')),
+# Every local server Story Forge knows, in one table read by `doctor`, `capabilities` and
+# GET /api/detect. Fields:
+#   id        detector name (DETECTORS below) and the row's identity
+#   kind      text | image | voice
+#   name      shown to people (doctor and capabilities print it; the first eight names are a contract)
+#   port      the project's default port on 127.0.0.1
+#   path      the base path a client is configured with ('/v1' for OpenAI-compatible servers)
+#   identify  None: any HTTP answer counts as up (doctor); else (path, key): GET path must answer
+#             200 with a JSON object holding key, or a JSON list when key is '[]'
+#   provider  the Story Forge text template (PROVIDER_TEMPLATES) or image provider id it maps to
+#   source    where the default port comes from: 'sillytavern' (seen as the default in the
+#             SillyTavern source), 'table' (Story Forge's own tested table), 'docs' (the project's
+#             documentation only, not seen answering on a real machine yet)
+# /api/detect never trusts a port alone: every detector checks a fingerprint path first.
+SERVER_TABLE: tuple[dict[str, Any], ...] = (
+    {'id': 'lmstudio', 'kind': 'text', 'name': 'LM Studio', 'port': 1234, 'path': '/v1', 'identify': None,
+     'provider': 'lmstudio', 'source': 'sillytavern'},
+    {'id': 'ollama', 'kind': 'text', 'name': 'Ollama', 'port': 11434, 'path': '/v1', 'identify': None,
+     'provider': 'ollama', 'source': 'sillytavern'},
+    {'id': 'koboldcpp', 'kind': 'text', 'name': 'KoboldCpp', 'port': 5001, 'path': '/v1', 'identify': None,
+     'provider': 'koboldcpp', 'source': 'sillytavern'},
+    {'id': 'textgen', 'kind': 'text', 'name': 'text-generation-webui', 'port': 5000, 'path': '/v1', 'identify': None,
+     'provider': 'textgen', 'source': 'sillytavern'},
+    {'id': 'swarmui', 'kind': 'image', 'name': 'SwarmUI', 'port': 7801, 'path': '/', 'identify': None,
+     'provider': 'swarmui', 'source': 'table'},
+    {'id': 'a1111', 'kind': 'image', 'name': 'Stable Diffusion WebUI', 'port': 7860, 'path': '/', 'identify': None,
+     'provider': 'a1111', 'source': 'sillytavern'},
+    {'id': 'comfyui', 'kind': 'image', 'name': 'ComfyUI', 'port': 8188, 'path': '/',
+     'identify': ('/system_stats', 'system'), 'provider': 'comfyui', 'source': 'sillytavern'},
+    {'id': 'comfyui', 'kind': 'image', 'name': 'ComfyUI (SwarmUI backend)', 'port': 7821, 'path': '/',
+     'identify': ('/system_stats', 'system'), 'provider': 'comfyui', 'source': 'table'},
+    {'id': 'llamacpp', 'kind': 'text', 'name': 'llama.cpp server', 'port': 8080, 'path': '/v1',
+     'identify': ('/props', 'default_generation_settings'), 'provider': 'llamacpp', 'source': 'sillytavern'},
+    {'id': 'tabby', 'kind': 'text', 'name': 'TabbyAPI', 'port': 5000, 'path': '/v1',
+     'identify': ('/v1/model', 'id'), 'provider': 'tabby', 'source': 'sillytavern'},
+    {'id': 'vllm', 'kind': 'text', 'name': 'vLLM', 'port': 8000, 'path': '/v1',
+     'identify': ('/version', 'version'), 'provider': 'custom', 'source': 'sillytavern'},
+    {'id': 'kokoro', 'kind': 'voice', 'name': 'Kokoro-FastAPI', 'port': 8880, 'path': '/v1',
+     'identify': ('/v1/audio/voices', 'voices'), 'provider': 'kokoro', 'source': 'docs'},
+    {'id': 'alltalk', 'kind': 'voice', 'name': 'AllTalk TTS', 'port': 7851, 'path': '/',
+     'identify': ('/api/voices', 'voices'), 'provider': 'alltalk', 'source': 'sillytavern'},
+    {'id': 'xtts', 'kind': 'voice', 'name': 'XTTS API server', 'port': 8020, 'path': '/',
+     'identify': ('/speakers_list', '[]'), 'provider': 'xtts', 'source': 'sillytavern'},
 )
-LOCAL_SERVER_KINDS = {'LM Studio': 'text', 'Ollama': 'text', 'KoboldCpp': 'text', 'text-generation-webui': 'text',
-                      'SwarmUI': 'image', 'Stable Diffusion WebUI': 'image', 'ComfyUI': 'image',
-                      'ComfyUI (SwarmUI backend)': 'image'}
+SOURCE_NOTES = {'sillytavern': 'default port as set in the SillyTavern source',
+                'table': "default port from Story Forge's tested table",
+                'docs': 'from documentation, unverified'}
+# (name, port, path[, (identify path, key)]): the doctor's view of SERVER_TABLE (kept as tuples for
+# callers of the 0.2.0 shape; local_target and probe_local read them).
+LOCAL_SERVERS = tuple((row['name'], row['port'], row['path'], row['identify']) if row['identify']
+                      else (row['name'], row['port'], row['path']) for row in SERVER_TABLE)
+LOCAL_SERVER_KINDS = {row['name']: row['kind'] for row in SERVER_TABLE}
 ONLINE_TARGETS = (
     ('openrouter.ai', 'https://openrouter.ai/'),
     ('aihorde.net', 'https://aihorde.net/api/v2/status/heartbeat'),
@@ -341,6 +377,13 @@ class StoryForgeServer(ThreadingHTTPServer):
         self.max_body = max_body
         self.console = console
         self.version = read_version(self.app_dir)
+        # GET /api/detect and /api/st/*: the defaults, replaceable by tests (a table of fake servers
+        # on port 0, a temp home folder, a small file cap).
+        self.detect_table: Iterable[dict[str, Any]] | None = None
+        self.detect_total = DETECT_TOTAL
+        self.st_home: Path | None = None
+        self.st_beside: Path | None = None
+        self.st_max_file = ST_MAX_FILE
         import logging
         import logging.handlers
         self.logger = logging.getLogger(f'storyforge.server.{id(self)}')
@@ -477,7 +520,7 @@ class StoryForgeHandler(BaseHTTPRequestHandler):
             if is_proxy:
                 return self._proxy(path, query)
             if path == '/api' or path.startswith('/api/'):
-                return self._api(path)
+                return self._api(path, query)
             return self._static(path)
         except (ConnectionError, TimeoutError):
             self.close_connection = True
@@ -502,6 +545,13 @@ class StoryForgeHandler(BaseHTTPRequestHandler):
             return True
         port = self.server.port
         return origin.strip().lower() in (f'http://localhost:{port}', f'http://127.0.0.1:{port}')
+
+    def _private_ok(self) -> bool:
+        """Extra guard for the endpoints that read this machine (detect, the SillyTavern folder): a
+        present Origin must be ours, and a browser's Sec-Fetch-Site must say same-origin (or none:
+        the address typed by hand), so a cross-site <img> or link cannot trigger them."""
+        site = (self.headers.get('Sec-Fetch-Site') or '').strip().lower()
+        return self._origin_ok() and site in ('', 'same-origin', 'none')
 
     def _read_body(self) -> bytes | None:
         """Read the request body; on error send the response and return None."""
@@ -582,7 +632,7 @@ class StoryForgeHandler(BaseHTTPRequestHandler):
             shutil.copyfileobj(handle, self.wfile, 65536)
 
     # api -------------------------------------------------------------------
-    def _api(self, path: str) -> None:
+    def _api(self, path: str, query: str = '') -> None:
         method = self.command
         if path == '/api/ping':
             if method not in ('GET', 'HEAD'):
@@ -590,6 +640,14 @@ class StoryForgeHandler(BaseHTTPRequestHandler):
             return self._send_json(200, {'app': 'storyforge', 'version': self.server.version,
                                          'store': True, 'proxy': True,
                                          'library': str(self.server.library.root)})
+        if path in ('/api/detect', '/api/st/find', '/api/st/scan', '/api/st/file'):
+            if method not in ('GET', 'HEAD'):
+                return self._error(405, 'method_not_allowed', 'use GET', {'Allow': 'GET, HEAD'})
+            if not self._private_ok():
+                return self._error(403, 'bad_origin', 'cross-site request refused')
+            if path == '/api/detect':
+                return self._detect()
+            return self._sillytavern(path, query)
         parts = path.rstrip('/').split('/')  # ['', 'api', 'store', coll, id]
         if len(parts) in (4, 5) and parts[2] == 'store':
             coll = parts[3]
@@ -632,6 +690,34 @@ class StoryForgeHandler(BaseHTTPRequestHandler):
                 return self._error(404, 'not_found', f'{coll}/{doc_id} not found')
             return self._send_json(200, {'ok': True, 'id': doc_id})
         return self._error(405, 'method_not_allowed', 'use GET, PUT or DELETE', {'Allow': 'GET, HEAD, PUT, DELETE'})
+
+    # detect and the SillyTavern folder ---------------------------------------
+    def _detect(self) -> None:
+        started = time.perf_counter()
+        table = self.server.detect_table
+        extra = configured_servers(self.server.library.root, table)
+        servers = detect_servers(table, extra, total=self.server.detect_total)
+        return self._send_json(200, {'app': 'storyforge', 'ok': True, 'ms': round((time.perf_counter() - started) * 1000),
+                                     'servers': servers})
+
+    def _sillytavern(self, path: str, query: str) -> None:
+        from urllib.parse import parse_qs
+        try:
+            params = {k: v[0] for k, v in parse_qs(query, keep_blank_values=True, max_num_fields=8).items()}
+        except ValueError:
+            return self._error(400, 'bad_request', 'too many query fields')
+        try:
+            if path == '/api/st/find':
+                return self._send_json(200, {'found': st_suggest(self.server.st_home, self.server.st_beside)})
+            root = st_root(params.get('path', ''))
+            if path == '/api/st/scan':
+                return self._send_json(200, st_scan(root))
+            data, ctype = st_read(root, params.get('rel', ''), self.server.st_max_file)
+            return self._send_bytes(200, data, ctype)
+        except StError as exc:
+            return self._error(exc.status, exc.code, str(exc))
+        except (OSError, ValueError):  # never echo an OS message: it carries the full path
+            return self._error(404, 'not_found', 'the folder could not be read')
 
     # proxy -----------------------------------------------------------------
     def _proxy(self, path: str, query: str) -> None:
@@ -815,7 +901,8 @@ def library_writable(path: Path) -> bool:
 
 
 def probe_identify(port: int, path: str, key: str, timeout: float = 2.0) -> bool:
-    """True when GET <path> on 127.0.0.1:<port> answers 200 with a JSON object holding <key>."""
+    """True when GET <path> on 127.0.0.1:<port> answers 200 with a JSON object holding <key>
+    (or with a JSON list when key is '[]')."""
     conn = http.client.HTTPConnection(BIND_HOST, port, timeout=timeout)
     try:
         conn.request('GET', path, headers={'User-Agent': 'StoryForge-doctor', 'Accept': 'application/json'})
@@ -823,6 +910,8 @@ def probe_identify(port: int, path: str, key: str, timeout: float = 2.0) -> bool
         if resp.status != 200:
             return False
         data = json.loads(resp.read(1024 * 1024).decode('utf-8'))
+        if key == '[]':
+            return isinstance(data, list)
         return isinstance(data, dict) and key in data
     except (OSError, ValueError, http.client.HTTPException):
         return False
@@ -843,6 +932,582 @@ def probe_local(target: Iterable[Any], timeout: float = 2.0) -> bool:
     if identify:
         return probe_identify(port, identify[0], identify[1], timeout)
     return probe_http(BIND_HOST, port, '/', timeout)[0]
+
+
+# --------------------------------------------------------------------------- detect (GET /api/detect)
+# Bounded by construction: only 127.0.0.1, only the ports in SERVER_TABLE plus loopback ports the
+# user configured in the stored settings, only fixed GET/POST paths, short timeouts per socket and
+# one total cap for the whole run.
+
+DETECT_CONNECT_TIMEOUT = 0.6
+DETECT_HTTP_TIMEOUT = 2.5
+DETECT_TOTAL = 6.0
+DETECT_READ_LIMIT = 8 * 1024 * 1024
+DETECT_EXTRA_MAX = 8
+DETECT_MODELS_MAX = 500
+
+
+def _port_open(port: int, timeout: float = DETECT_CONNECT_TIMEOUT) -> bool:
+    try:
+        with socket.create_connection((BIND_HOST, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _call(port: int, method: str, path: str, body: Any = None, timeout: float = DETECT_HTTP_TIMEOUT) -> tuple[int, Any]:
+    """(status, JSON value or text) of one request to 127.0.0.1:<port>; (0, None) when it fails."""
+    conn = http.client.HTTPConnection(BIND_HOST, port, timeout=timeout)
+    try:
+        data = json.dumps(body).encode('utf-8') if body is not None else None
+        headers = {'User-Agent': 'StoryForge-detect', 'Accept': 'application/json'}
+        if data is not None:
+            headers['Content-Type'] = 'application/json'
+        conn.request(method, path, body=data, headers=headers)
+        resp = conn.getresponse()
+        raw = resp.read(DETECT_READ_LIMIT + 1)
+        if len(raw) > DETECT_READ_LIMIT:
+            return resp.status, None
+        text = raw.decode('utf-8', errors='replace')
+        try:
+            return resp.status, json.loads(text)
+        except ValueError:
+            return resp.status, text
+    except (OSError, http.client.HTTPException, ValueError):
+        return 0, None
+    finally:
+        conn.close()
+
+
+def _pos_int(value: Any) -> int | None:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
+
+
+def _ids(items: Any, *keys: str) -> list[str]:
+    out: list[str] = []
+    for item in items if isinstance(items, list) else []:
+        value = item if isinstance(item, str) else next(
+            (item.get(k) for k in keys if isinstance(item, dict) and item.get(k)), None)
+        if value and str(value) not in out:
+            out.append(str(value))
+    return out
+
+
+def _openai_entries(port: int, prefix: str = '/v1') -> list[dict[str, Any]] | None:
+    """Entries of GET <prefix>/models ({data: [...]} or {models: [...]}), None when it is not that list."""
+    status, data = _call(port, 'GET', prefix.rstrip('/') + '/models')
+    if status != 200 or not isinstance(data, dict):
+        return None
+    items = data.get('data') if isinstance(data.get('data'), list) else data.get('models')
+    if not isinstance(items, list):
+        return None
+    return [m if isinstance(m, dict) else {'id': m} for m in items if isinstance(m, (dict, str))]
+
+
+def _detect_openai(port: int, row: dict[str, Any]) -> dict[str, Any]:
+    entries = _openai_entries(port, row.get('path') or '/v1')
+    if entries is None:
+        return {'ok': False}
+    return {'ok': True, 'models': _ids(entries, 'id', 'name', 'model')}
+
+
+def _detect_lmstudio(port: int, row: dict[str, Any]) -> dict[str, Any]:
+    status, native = _call(port, 'GET', '/api/v0/models')  # LM Studio's own list says which model is loaded
+    if status == 200 and isinstance(native, dict) and isinstance(native.get('data'), list):
+        models, loaded, context = [], None, None
+        for item in native['data']:
+            if not isinstance(item, dict) or not item.get('id') or item.get('type') == 'embeddings':
+                continue
+            models.append(str(item['id']))
+            if item.get('state') == 'loaded' and loaded is None:
+                loaded = str(item['id'])
+                context = _pos_int(item.get('loaded_context_length')) or _pos_int(item.get('max_context_length'))
+        return {'ok': True, 'models': models, 'loadedModel': loaded, 'context': context}
+    return _detect_openai(port, row)
+
+
+def _detect_ollama(port: int, row: dict[str, Any]) -> dict[str, Any]:
+    status, ver = _call(port, 'GET', '/api/version')
+    if status != 200 or not isinstance(ver, dict) or 'version' not in ver:
+        return {'ok': False}
+    _status, tags = _call(port, 'GET', '/api/tags')
+    _status, running = _call(port, 'GET', '/api/ps')
+    first = next((m for m in (running.get('models') or [] if isinstance(running, dict) else [])
+                  if isinstance(m, dict) and (m.get('name') or m.get('model'))), None)
+    return {'ok': True, 'version': str(ver['version']),
+            'models': _ids(tags.get('models') if isinstance(tags, dict) else [], 'name', 'model'),
+            'loadedModel': str(first.get('name') or first.get('model')) if first else None,
+            'context': _pos_int(first.get('context_length')) if first else None}
+
+
+def _detect_koboldcpp(port: int, row: dict[str, Any]) -> dict[str, Any]:
+    status, ver = _call(port, 'GET', '/api/extra/version')
+    if status != 200 or not isinstance(ver, dict) or str(ver.get('result', '')).lower() != 'koboldcpp':
+        return {'ok': False}
+    _status, model = _call(port, 'GET', '/api/v1/model')
+    _status, ctx = _call(port, 'GET', '/api/extra/true_max_context_length')
+    entries = _openai_entries(port, '/v1') or []
+    loaded = str(model['result']) if isinstance(model, dict) and model.get('result') else None
+    return {'ok': True, 'version': str(ver.get('version') or '') or None,
+            'models': _ids(entries, 'id') or ([loaded] if loaded else []), 'loadedModel': loaded,
+            'context': _pos_int(ctx.get('value')) if isinstance(ctx, dict) else None}
+
+
+def _detect_textgen(port: int, row: dict[str, Any]) -> dict[str, Any]:
+    status, info = _call(port, 'GET', '/v1/internal/model/info')
+    if status != 200 or not isinstance(info, dict) or 'model_name' not in info:
+        return {'ok': False}
+    name = info.get('model_name')
+    loaded = str(name) if name not in (None, '', 'None') else None
+    return {'ok': True, 'models': _ids(_openai_entries(port, '/v1') or [], 'id'), 'loadedModel': loaded}
+
+
+def _detect_tabby(port: int, row: dict[str, Any]) -> dict[str, Any]:
+    status, info = _call(port, 'GET', '/v1/model')
+    if status == 200 and isinstance(info, dict) and info.get('id'):
+        params = info.get('parameters') if isinstance(info.get('parameters'), dict) else {}
+        return {'ok': True, 'models': _ids(_openai_entries(port, '/v1') or [], 'id') or [str(info['id'])],
+                'loadedModel': str(info['id']), 'context': _pos_int(params.get('max_seq_len'))}
+    if status in (401, 403):
+        # TabbyAPI asks for its key on every route; text-generation-webui answers its own info route.
+        if _call(port, 'GET', '/v1/internal/model/info')[0] != 200:
+            return {'ok': True, 'needsKey': True, 'note': 'answers, but wants its API key (api_tokens.yml)'}
+    return {'ok': False}
+
+
+def _detect_llamacpp(port: int, row: dict[str, Any]) -> dict[str, Any]:
+    status, props = _call(port, 'GET', '/props')
+    if status != 200 or not isinstance(props, dict) or not isinstance(props.get('default_generation_settings'), dict):
+        return {'ok': False}
+    ids = _ids(_openai_entries(port, '/v1') or [], 'id')
+    path = str(props.get('model_path') or '')
+    loaded = ids[0] if ids else (path.replace('\\', '/').rsplit('/', 1)[-1] or None)
+    return {'ok': True, 'models': ids or ([loaded] if loaded else []), 'loadedModel': loaded,
+            'context': _pos_int(props['default_generation_settings'].get('n_ctx')) or _pos_int(props.get('n_ctx')),
+            'version': str(props['build_info']) if props.get('build_info') else None}
+
+
+def _detect_vllm(port: int, row: dict[str, Any]) -> dict[str, Any]:
+    status, ver = _call(port, 'GET', '/version')
+    if status != 200 or not isinstance(ver, dict) or 'version' not in ver:
+        return {'ok': False}
+    entries = _openai_entries(port, '/v1') or []
+    if not any(e.get('owned_by') == 'vllm' for e in entries):
+        return {'ok': False}  # port 8000 is a common default; only vLLM's own model list counts
+    ids = _ids(entries, 'id')
+    return {'ok': True, 'version': str(ver['version']), 'models': ids, 'loadedModel': ids[0] if ids else None,
+            'context': _pos_int(entries[0].get('max_model_len')) if entries else None}
+
+
+def _detect_swarmui(port: int, row: dict[str, Any]) -> dict[str, Any]:
+    status, session = _call(port, 'POST', '/API/GetNewSession', {})
+    if status != 200 or not isinstance(session, dict) or not session.get('session_id'):
+        return {'ok': False}
+    _status, listed = _call(port, 'POST', '/API/ListModels', {
+        'session_id': session['session_id'], 'path': '', 'depth': 10, 'subtype': 'Stable-Diffusion',
+        'sortBy': 'Name', 'allowRemote': True})
+    files = [f for f in (listed.get('files') or [] if isinstance(listed, dict) else []) if isinstance(f, dict)]
+    loaded = next((str(f['name']) for f in files if f.get('loaded') and f.get('name')), None)
+    return {'ok': True, 'version': str(session.get('version') or '') or None, 'models': _ids(files, 'name'),
+            'loadedModel': loaded}
+
+
+def _detect_a1111(port: int, row: dict[str, Any]) -> dict[str, Any]:
+    status, listed = _call(port, 'GET', '/sdapi/v1/sd-models')
+    if status == 200 and isinstance(listed, list):
+        _status, options = _call(port, 'GET', '/sdapi/v1/options')
+        current = options.get('sd_model_checkpoint') if isinstance(options, dict) else None
+        return {'ok': True, 'models': _ids(listed, 'title', 'model_name'), 'loadedModel': str(current) if current else None}
+    if status == 404 and _call(port, 'GET', '/')[0] == 200:
+        return {'ok': False, 'note': 'answers, but its API is off: start it with --api'}
+    return {'ok': False}
+
+
+def _detect_comfyui(port: int, row: dict[str, Any]) -> dict[str, Any]:
+    status, stats = _call(port, 'GET', '/system_stats')
+    if status != 200 or not isinstance(stats, dict) or not isinstance(stats.get('system'), dict):
+        return {'ok': False}
+    _status, checkpoints = _call(port, 'GET', '/models/checkpoints')
+    _status, diffusion = _call(port, 'GET', '/models/diffusion_models')
+    return {'ok': True, 'version': str(stats['system'].get('comfyui_version') or '') or None,
+            'models': _ids(checkpoints, 'name'), 'diffusionModels': len(_ids(diffusion, 'name'))}
+
+
+def _detect_voice_list(path: str, key: str | None) -> Callable[[int, dict[str, Any]], dict[str, Any]]:
+    def detect(port: int, row: dict[str, Any]) -> dict[str, Any]:
+        status, data = _call(port, 'GET', path)
+        voices = data if key is None else (data.get(key) if isinstance(data, dict) else None)
+        if status != 200 or not isinstance(voices, list):
+            return {'ok': False}
+        return {'ok': True, 'models': _ids(voices, 'name', 'id', 'voice_id')}
+    return detect
+
+
+DETECTORS: dict[str, Callable[[int, dict[str, Any]], dict[str, Any]]] = {
+    'openai': _detect_openai, 'lmstudio': _detect_lmstudio, 'ollama': _detect_ollama,
+    'koboldcpp': _detect_koboldcpp, 'textgen': _detect_textgen, 'tabby': _detect_tabby,
+    'llamacpp': _detect_llamacpp, 'vllm': _detect_vllm, 'swarmui': _detect_swarmui, 'a1111': _detect_a1111,
+    'comfyui': _detect_comfyui, 'kokoro': _detect_voice_list('/v1/audio/voices', 'voices'),
+    'alltalk': _detect_voice_list('/api/voices', 'voices'), 'xtts': _detect_voice_list('/speakers_list', None),
+}
+
+
+def server_url(row: dict[str, Any]) -> str:
+    path = str(row.get('path') or '/').rstrip('/')
+    return f"http://{BIND_HOST}:{row['port']}{path}"
+
+
+def _detect_base(row: dict[str, Any]) -> dict[str, Any]:
+    return {'id': row['id'], 'kind': row['kind'], 'name': row['name'], 'url': server_url(row), 'port': row['port'],
+            'provider': row.get('provider'), 'source': row.get('source', 'table'), 'ok': False, 'models': [],
+            'loadedModel': None, 'version': None, 'context': None}
+
+
+def detect_one(row: dict[str, Any]) -> dict[str, Any]:
+    """Probe one table row: closed port, someone else on the port, or the program with what it offers."""
+    out = _detect_base(row)
+    if not _port_open(int(row['port'])):
+        out['note'] = 'not running'
+        return out
+    try:
+        found = DETECTORS.get(row['id'], _detect_openai)(int(row['port']), row)
+    except Exception as exc:  # a detector bug must not hide the other servers
+        found = {'ok': False, 'note': f'could not read its answer ({type(exc).__name__})'}
+    out.update({k: v for k, v in found.items() if v is not None})
+    out['models'] = list(out.get('models') or [])[:DETECT_MODELS_MAX]
+    if not out['ok'] and not out.get('note'):
+        out['note'] = 'something else answers on this port'
+    return out
+
+
+def configured_servers(library_root: Path | str | None, table: Iterable[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Extra rows for loopback servers the user set up on a port the table does not know: text
+    providers (OpenAI-compatible) and the local picture servers, read from the stored settings."""
+    if library_root is None:
+        return []
+    try:
+        doc = json.loads((Path(library_root) / 'settings' / 'app.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(doc, dict):
+        return []
+    known = {int(row['port']) for row in (SERVER_TABLE if table is None else table)}
+    names = {row['id']: row['name'] for row in SERVER_TABLE}
+    candidates: list[tuple[str, str, str, str, str]] = []  # (detector, kind, name, base url, provider)
+    for provider in doc.get('providers') if isinstance(doc.get('providers'), list) else []:
+        if isinstance(provider, dict) and isinstance(provider.get('baseUrl'), str):
+            candidates.append(('openai', 'text', str(provider.get('name') or 'Your server'), provider['baseUrl'],
+                               str(provider.get('id') or 'custom')))
+    images = doc.get('imageProviders') if isinstance(doc.get('imageProviders'), dict) else {}
+    for pid in ('swarmui', 'comfyui', 'a1111'):
+        conf = images.get(pid)
+        if isinstance(conf, dict) and isinstance(conf.get('baseUrl'), str):
+            candidates.append((pid, 'image', names.get(pid, pid), conf['baseUrl'], pid))
+    out: list[dict[str, Any]] = []
+    for detector, kind, name, base, provider in candidates:
+        try:
+            parts = urlsplit(base.strip())
+            port = parts.port
+        except ValueError:
+            continue
+        if parts.scheme != 'http' or (parts.hostname or '') not in LOOPBACK_HOSTS or not port or port in known:
+            continue
+        known.add(port)
+        out.append({'id': detector, 'kind': kind, 'name': name[:60], 'port': port,
+                    'path': (parts.path or '/') if kind == 'text' else '/', 'identify': None,
+                    'provider': provider, 'source': 'settings'})
+        if len(out) >= DETECT_EXTRA_MAX:
+            break
+    return out
+
+
+def detect_servers(table: Iterable[dict[str, Any]] | None = None, extra: Iterable[dict[str, Any]] = (),
+                   total: float = DETECT_TOTAL) -> list[dict[str, Any]]:
+    """Every row probed in parallel; a row still running when `total` seconds are up is reported
+    as not answering in time (its sockets time out on their own shortly after)."""
+    import concurrent.futures
+    rows = [dict(row) for row in (SERVER_TABLE if table is None else table)] + [dict(row) for row in extra]
+    if not rows:
+        return []
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=min(32, len(rows)))
+    try:
+        futures = [pool.submit(detect_one, row) for row in rows]
+        done, _pending = concurrent.futures.wait(futures, timeout=total)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)  # never wait past the cap
+    out = []
+    for row, future in zip(rows, futures):
+        if future in done and future.exception() is None:
+            out.append(future.result())
+        else:
+            item = _detect_base(row)
+            item['note'] = 'did not answer in time'
+            out.append(item)
+    return out
+
+
+# --------------------------------------------------------------------------- SillyTavern folder (read-only)
+# GET /api/st/find, /api/st/scan?path=..., /api/st/file?path=...&rel=... Nothing is ever written
+# into the folder. A read is allowed only inside a user folder's known subfolders, after a realpath
+# check (no traversal, no symlink out of the subfolder), for allow-listed extensions and sizes.
+# settings.json is served only as a projection with the personas and world selections in it;
+# secrets.json and everything else at the user root are never readable.
+
+ST_FOLDERS = ('characters', 'worlds', 'chats', 'group chats', 'groups', 'User Avatars', 'OpenAI Settings',
+              'TextGen Settings', 'instruct', 'context', 'sysprompt', 'QuickReplies', 'backgrounds')
+ST_NESTED = ('chats',)  # chats/<character>/<file>.jsonl; every other folder is flat
+ST_EXTENSIONS = {'.png', '.json', '.jsonl', '.webp', '.jpg', '.jpeg', '.txt'}
+ST_MIME = {'.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+           '.json': 'application/json; charset=utf-8', '.jsonl': 'application/x-ndjson; charset=utf-8',
+           '.txt': 'text/plain; charset=utf-8'}
+# A picture read here comes back to the library as a base64 data URL (4/3 bigger), which must still
+# fit one store PUT (MAX_BODY).
+ST_MAX_FILE = 40 * 1024 * 1024
+ST_LIST_MAX = 5000
+ST_PATH_MAX = 1024
+
+
+class StError(Exception):
+    def __init__(self, status: int, code: str, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.code = code
+
+
+def _st_shaped(folder: Path) -> bool:
+    """A SillyTavern install: data/<user>/characters (1.12+) or public/characters (older)."""
+    try:
+        if (folder / 'public' / 'characters').is_dir():
+            return True
+        data = folder / 'data'
+        if data.is_dir():
+            with os.scandir(data) as entries:
+                for entry in entries:
+                    if (entry.is_dir(follow_symlinks=False) and not entry.name.startswith(('_', '.'))
+                            and (Path(entry.path) / 'characters').is_dir()):
+                        return True
+    except OSError:
+        return False
+    return False
+
+
+def st_root(path_text: str) -> Path:
+    """The SillyTavern folder for a pasted path (the folder itself, its data folder or a user
+    folder inside it are accepted). Raises StError for anything else."""
+    text = (path_text or '').strip().strip('"').strip()
+    if not text:
+        raise StError(400, 'bad_path', 'name the SillyTavern folder')
+    if len(text) > ST_PATH_MAX or '\x00' in text:
+        raise StError(400, 'bad_path', 'that is not a folder path')
+    if text.startswith(('\\\\', '//')):
+        raise StError(400, 'bad_path', 'network and device paths are not read; copy the folder to this PC')
+    path = Path(os.path.expanduser(text))
+    if not path.is_absolute():
+        raise StError(400, 'bad_path', 'give the full path of the folder, for example the one with Start.bat in it')
+    try:
+        real = Path(os.path.realpath(path))
+        is_dir = real.is_dir()
+    except (OSError, ValueError):
+        is_dir = False
+    if not is_dir:
+        raise StError(404, 'not_found', 'that folder does not exist')
+    for candidate in (real, real.parent, real.parent.parent):
+        if _st_shaped(candidate):
+            return candidate
+    raise StError(404, 'not_sillytavern', 'that folder does not look like SillyTavern (no data/<user>/characters '
+                                          'or public/characters in it)')
+
+
+def st_users(root: Path) -> list[tuple[str, Path]]:
+    """User folders: data/<user> with a characters folder, plus 'public' for an older install."""
+    users: list[tuple[str, Path]] = []
+    data = root / 'data'
+    try:
+        if data.is_dir():
+            with os.scandir(data) as entries:
+                for entry in sorted(entries, key=lambda e: e.name.lower()):
+                    if (entry.is_dir(follow_symlinks=False) and not entry.name.startswith(('_', '.'))
+                            and (Path(entry.path) / 'characters').is_dir()):
+                        users.append((entry.name, Path(entry.path)))
+    except OSError:
+        pass
+    if (root / 'public' / 'characters').is_dir() and not any(name == 'public' for name, _ in users):
+        users.append(('public', root / 'public'))
+    return users
+
+
+def _st_linked(entry: os.DirEntry) -> bool:
+    """A symlink or (Windows) a junction: the scan never follows either out of the folder."""
+    if entry.is_symlink() or (hasattr(entry, 'is_junction') and entry.is_junction()):
+        return True
+    try:  # Python 3.10/3.11 have no is_junction: a junction resolves somewhere else
+        parent = os.path.realpath(os.path.dirname(entry.path))
+        return os.path.normcase(os.path.realpath(entry.path)) != os.path.normcase(os.path.join(parent, entry.name))
+    except OSError:
+        return True
+
+
+def _st_files(folder: Path) -> list[dict[str, Any]]:
+    files: list[dict[str, Any]] = []
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if len(files) >= ST_LIST_MAX:
+                    break
+                if entry.name.startswith('.') or not entry.is_file(follow_symlinks=False):
+                    continue
+                if os.path.splitext(entry.name)[1].lower() not in ST_EXTENSIONS:
+                    continue
+                stat = entry.stat(follow_symlinks=False)
+                files.append({'name': entry.name, 'size': stat.st_size,
+                              'modified': datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(timespec='seconds')})
+    except OSError:
+        return []
+    return sorted(files, key=lambda f: f['name'].lower())
+
+
+def st_scan(root: Path) -> dict[str, Any]:
+    """Counts and lists (name, size, modified) per kind and per user folder. Symlinks are skipped."""
+    users = []
+    for name, folder in st_users(root):
+        kinds: dict[str, Any] = {}
+        for kind in ST_FOLDERS:
+            sub = folder / kind
+            if not sub.is_dir() or sub.is_symlink():
+                kinds[kind] = {'count': 0, 'files': []}
+                continue
+            if kind in ST_NESTED:
+                groups = []
+                try:
+                    with os.scandir(sub) as entries:
+                        dirs = sorted((e for e in entries if e.is_dir(follow_symlinks=False) and not e.name.startswith('.')
+                                       and not _st_linked(e)), key=lambda e: e.name.lower())
+                except OSError:
+                    dirs = []
+                for entry in dirs[:ST_LIST_MAX]:
+                    files = [f for f in _st_files(Path(entry.path)) if f['name'].lower().endswith('.jsonl')]
+                    if files:
+                        groups.append({'name': entry.name, 'files': files})
+                kinds[kind] = {'count': sum(len(g['files']) for g in groups), 'folders': groups}
+            else:
+                files = _st_files(sub)
+                kinds[kind] = {'count': len(files), 'files': files}
+        settings = folder / 'settings.json'
+        users.append({'name': name, 'settings': settings.is_file() and not settings.is_symlink(), 'kinds': kinds})
+    return {'root': str(root), 'users': users, 'limits': {'file': ST_MAX_FILE, 'list': ST_LIST_MAX}}
+
+
+def st_personas(data: Any) -> dict[str, Any]:
+    """The part of a SillyTavern settings.json Story Forge imports: personas, their descriptions,
+    the default persona and the world info selections. Nothing else leaves the file."""
+    data = data if isinstance(data, dict) else {}
+    power = data.get('power_user') if isinstance(data.get('power_user'), dict) else {}
+    wis = data.get('world_info_settings') if isinstance(data.get('world_info_settings'), dict) else {}
+    wi = wis.get('world_info') if isinstance(wis.get('world_info'), dict) else {}
+
+    def strings(value: Any) -> dict[str, str]:
+        return {str(k): str(v) for k, v in value.items() if isinstance(v, (str, int, float))} if isinstance(value, dict) else {}
+
+    descriptions = {}
+    raw = power.get('persona_descriptions') if isinstance(power.get('persona_descriptions'), dict) else {}
+    for avatar, item in raw.items():
+        if isinstance(item, dict):
+            descriptions[str(avatar)] = {k: item[k] for k in ('description', 'position', 'depth', 'role', 'lorebook', 'title')
+                                         if isinstance(item.get(k), (str, int, float))}
+    char_lore = []
+    for item in wis.get('charLore') if isinstance(wis.get('charLore'), list) else []:
+        if isinstance(item, dict) and isinstance(item.get('name'), str):
+            char_lore.append({'name': item['name'], 'extraBooks': [str(b) for b in item.get('extraBooks') or []
+                                                                  if isinstance(b, str)]})
+    return {
+        'personas': strings(power.get('personas')),
+        'persona_descriptions': descriptions,
+        'default_persona': power.get('default_persona') if isinstance(power.get('default_persona'), str) else None,
+        'world_info': {'globalSelect': [str(x) for x in wi.get('globalSelect') or [] if isinstance(x, str)]
+                       if isinstance(wi.get('globalSelect'), list) else [],
+                       'charLore': char_lore},
+    }
+
+
+def _st_rel_parts(rel: str) -> list[str]:
+    if not rel or len(rel) > ST_PATH_MAX or any(ch in rel for ch in ('\x00', '\\', ':')) or rel.startswith('/'):
+        raise StError(400, 'bad_path', 'invalid file path')
+    parts = rel.split('/')
+    if any(not p or p in ('.', '..') or p.startswith('.') for p in parts):
+        raise StError(400, 'bad_path', 'invalid file path')
+    return parts
+
+
+def st_read(root: Path, rel: str, max_size: int = ST_MAX_FILE) -> tuple[bytes, str]:
+    """(bytes, content type) of one file: <user>/<known folder>/<file> (chats one level deeper), or
+    <user>/settings.json as the persona projection. Raises StError."""
+    parts = _st_rel_parts(rel)
+    users = dict(st_users(root))
+    if parts[0] not in users:
+        raise StError(404, 'not_found', 'no such user folder')
+    folder = users[parts[0]]
+    if parts[1:] == ['settings.json']:
+        settings = folder / 'settings.json'
+        try:
+            if settings.is_symlink() or not settings.is_file():
+                raise StError(404, 'not_found', 'this user folder has no settings.json')
+            if settings.stat().st_size > max_size:
+                raise StError(413, 'too_large', 'settings.json is too large')
+            data = json.loads(settings.read_text(encoding='utf-8-sig'))
+        except (OSError, ValueError):
+            raise StError(404, 'not_found', 'settings.json could not be read') from None
+        return json_bytes(st_personas(data)), 'application/json; charset=utf-8'
+    if len(parts) < 3 or parts[1] not in ST_FOLDERS or len(parts) > (4 if parts[1] in ST_NESTED else 3):
+        raise StError(403, 'bad_path', 'only files in the known SillyTavern folders can be read')
+    ext = os.path.splitext(parts[-1])[1].lower()
+    if ext not in ST_EXTENSIONS:
+        raise StError(415, 'bad_type', f'files of type {ext or "(none)"} are not read')
+    try:
+        base = Path(os.path.realpath(folder / parts[1]))
+        target = Path(os.path.realpath(base.joinpath(*parts[2:])))
+        if target == base or not target.is_relative_to(base) or not target.is_file():
+            raise StError(404, 'not_found', 'file not found')
+        size = target.stat().st_size
+        if size > max_size:
+            raise StError(413, 'too_large', f'the file is larger than {max_size // (1024 * 1024)} MB')
+        with target.open('rb') as handle:
+            data = handle.read(max_size + 1)
+    except (OSError, ValueError):
+        raise StError(404, 'not_found', 'the file could not be read') from None
+    if len(data) > max_size:
+        raise StError(413, 'too_large', 'the file grew while it was read')
+    return data, ST_MIME[ext]
+
+
+def st_suggest(home: Path | None = None, beside: Path | None = None) -> list[dict[str, Any]]:
+    """SillyTavern folders in the usual places: under the home folder (and its Documents, Desktop,
+    Downloads) and next to the Story Forge folder."""
+    home = home if home is not None else Path(os.path.expanduser('~'))
+    beside = beside if beside is not None else REPO_ROOT.parent
+    names = ('SillyTavern', 'SillyTavern-Launcher/SillyTavern', 'SillyTavern-release', 'SillyTavern-staging')
+    places = [home, home / 'Documents', home / 'Desktop', home / 'Downloads', beside]
+    seen: set[str] = set()
+    found = []
+    for place in places:
+        for name in names:
+            candidate = place / name
+            try:
+                if not candidate.is_dir() or not _st_shaped(candidate):
+                    continue
+                real = os.path.realpath(candidate)
+            except OSError:
+                continue
+            if os.path.normcase(real) in seen:
+                continue
+            seen.add(os.path.normcase(real))
+            users = st_users(Path(real))
+            found.append({'path': real, 'users': [u for u, _ in users],
+                          'characters': sum(len(_st_files(p / 'characters')) for _, p in users)})
+    return found
 
 
 def find_node() -> str | None:
@@ -1062,7 +1727,8 @@ def format_doctor(report: dict[str, Any]) -> str:
              f"  library  {report['library']['path']} ({'writable' if report['library']['writable'] else 'NOT writable'})",
              f"  port     {report['port']['number']} {report['port']['state']}"]
     for item in report['local']:
-        lines.append(f"  local    {item['name']:<26} {item['url']:<28} {'up' if item['up'] else 'down'}")
+        kind = LOCAL_SERVER_KINDS.get(item['name'], '')
+        lines.append(f"  local    {kind:<5} {item['name']:<26} {item['url']:<28} {'up' if item['up'] else 'down'}")
     if report['online'] is None:
         lines.append('  online   not checked (use --online)')
     else:
@@ -1298,6 +1964,10 @@ FORMATS = (
     ('import', 'card-png', 'SillyTavern character card PNG (chara / ccv3)', 'codex', 'js/core/cards.js', 'cardFromPng'),
     ('import', 'worldinfo', 'SillyTavern world info (lorebook) JSON', 'codex', 'js/core/cards-lore.js', 'importWorldInfo'),
     ('import', 'st-preset', 'SillyTavern chat-completion preset JSON', 'presets', 'js/core/cards-lore.js', 'importSTPreset'),
+    ('import', 'st-folder', 'A whole SillyTavern folder: characters, lorebooks, personas, groups, presets, chats',
+     'home', 'js/core/st-import.js', 'runStImport'),
+    ('import', 'st-files', 'Dropped SillyTavern files (PNG, JSON, JSONL) as one import', 'home', 'js/core/st-import.js',
+     'scanStFiles'),
     ('import', 'preset-json', 'Story Forge preset JSON', 'presets', 'js/ui/presets-io.js', 'importPresetJson'),
     ('import', 'project-json', 'Story Forge project JSON', 'home', 'js/core/exporters.js', 'projectFromJson'),
     ('export', 'markdown', 'Markdown', 'write', 'js/core/exporters.js', 'storyToMarkdown'),
@@ -1328,14 +1998,40 @@ def parse_formats(app: Path | str = DEFAULT_APP_DIR) -> dict[str, list[dict[str,
     return out
 
 
+_TABLE_BY_NAME = {row['name']: row for row in SERVER_TABLE}
+
+
+def _server_facts(name: str) -> dict[str, Any]:
+    row = _TABLE_BY_NAME.get(name) or {}
+    source = row.get('source')
+    return {'id': row.get('id'), 'provider': row.get('provider'), 'source': source,
+            'source_note': SOURCE_NOTES.get(source or '', '')}
+
+
 def probe_local_servers(targets: Iterable[Iterable[Any]] | None = None) -> list[dict[str, Any]]:
     import concurrent.futures
     rows = [local_target(t) for t in (LOCAL_SERVERS if targets is None else targets)]
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(rows))) as pool:
         futures = [pool.submit(probe_local, row, 2.0) for row in rows]
         return [{'name': name, 'kind': LOCAL_SERVER_KINDS.get(name, 'other'), 'url': f'http://{BIND_HOST}:{port}{path}',
-                 'identify': identify[0] if identify else None, 'up': fut.result()}
+                 'identify': identify[0] if identify else None, 'up': fut.result(), **_server_facts(name)}
                 for (name, port, path, identify), fut in zip(rows, futures)]
+
+
+# The launcher's HTTP routes (docs/SERVER.md lists them with their checks; capabilities prints this).
+API_ENDPOINTS = (
+    {'path': '/api/ping', 'methods': 'GET', 'summary': 'version, library folder and what the launcher offers'},
+    {'path': '/api/store/<collection>[/<id>]', 'methods': 'GET, PUT, DELETE', 'summary': 'the library on disk'},
+    {'path': '/api/proxy/<scheme>/<host>/<path>', 'methods': 'any',
+     'summary': 'streamed pass-through to loopback and allow-listed hosts'},
+    {'path': '/api/detect', 'methods': 'GET',
+     'summary': 'which local text, picture and voice servers answer, with their models'},
+    {'path': '/api/st/find', 'methods': 'GET', 'summary': 'SillyTavern folders in the usual places'},
+    {'path': '/api/st/scan?path=<folder>', 'methods': 'GET',
+     'summary': 'what a SillyTavern folder holds, per user and kind (read-only)'},
+    {'path': '/api/st/file?path=<folder>&rel=<user>/<kind>/<file>', 'methods': 'GET',
+     'summary': 'one file from a known SillyTavern subfolder (read-only)'},
+)
 
 
 def describe_parser(parser: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -1393,8 +2089,11 @@ def capabilities_report(app: Path | str = DEFAULT_APP_DIR, probe: bool = True) -
         'formats': parse_formats(app),
         'local_servers': probe_local_servers() if probe else [
             {'name': name, 'kind': LOCAL_SERVER_KINDS.get(name, 'other'), 'url': f'http://{BIND_HOST}:{port}{path}',
-             'identify': identify[0] if identify else None, 'up': None}
+             'identify': identify[0] if identify else None, 'up': None, **_server_facts(name)}
             for name, port, path, identify in (local_target(t) for t in LOCAL_SERVERS)],
+        'endpoints': [dict(e) for e in API_ENDPOINTS],
+        # SillyTavern folders in the usual places (not looked for with --no-probe).
+        'sillytavern': {'found': st_suggest() if probe else None},
         'url': f'http://localhost:{DEFAULT_PORT}/',
         'warnings': warnings,
     }
@@ -1413,7 +2112,11 @@ def format_capabilities(report: dict[str, Any]) -> str:
     lines.append('Export:    ' + ', '.join(f['id'] for f in report['formats']['export']))
     for item in report['local_servers']:
         state = 'not probed' if item['up'] is None else ('up' if item['up'] else 'down')
-        lines.append(f"  local {item['kind']:<5} {item['name']:<26} {item['url']:<28} {state}")
+        note = ' (port from documentation, unverified)' if item.get('source') == 'docs' else ''
+        lines.append(f"  local {item['kind']:<5} {item['name']:<26} {item['url']:<28} {state}{note}")
+    lines.append('Endpoints: ' + ', '.join(e['path'].split('?')[0] for e in report.get('endpoints', [])))
+    for item in (report.get('sillytavern') or {}).get('found') or []:
+        lines.append(f"  SillyTavern found: {item['path']} ({item['characters']} characters)")
     for warning in report['warnings']:
         lines.append(f'warning: {warning}')
     return '\n'.join(lines)
@@ -1455,6 +2158,24 @@ ROUTES: tuple[dict[str, Any], ...] = (
     {'id': 'codex', 'summary': 'characters, places, factions, items and lore', 'view': 'codex',
      'keywords': ('codex', 'character', 'place', 'faction', 'item', 'lore', 'portrait', 'expression sheet'),
      'doc': 'README.md', 'first_step': 'Open the story, then Codex; create an entry by hand, from one line or from a picture.'},
+    {'id': 'setup', 'summary': 'set everything up in one minute and see what works (words, pictures, voice)',
+     'view': 'settings', 'query': 'tab=models',
+     'keywords': ('set up', 'setup', 'first run', 'get started', 'getting started', 'set up pictures',
+                  'set up images', 'set up voice', 'set up a model', 'is it working', 'what is working',
+                  'what works', 'check everything', 'detect', 'find my servers', 'beginner', 'noob', 'onboarding',
+                  'quick start', 'quickstart'),
+     'doc': 'docs/SETUP.md', 'first_step': 'Open Settings > Models: the Setup box at the top checks words, pictures '
+                                          'and voice and gives one fix per problem. "Check everything again" '
+                                          're-runs it (it finds local servers when the launcher runs).'},
+    {'id': 'import-sillytavern', 'summary': 'bring a whole SillyTavern library over: characters, lorebooks, '
+                                            'personas, groups, presets and chats', 'view': 'home',
+     'query': 'import=sillytavern',
+     'keywords': ('import my sillytavern', 'bring my sillytavern', 'my sillytavern', 'sillytavern folder',
+                  'sillytavern library', 'from sillytavern', 'move from sillytavern', 'migrate', 'sillytavern chat',
+                  'sillytavern persona', 'sillytavern', 'tavern'),
+     'doc': 'docs/SETUP.md', 'first_step': 'On Home press "Bring my SillyTavern" (also in Settings > Models > Setup): pick the '
+                                          'found folder or paste its path, tick what to bring, press Import. '
+                                          'Without the launcher, drop the files instead.'},
     {'id': 'import-card', 'summary': 'import a SillyTavern character card (JSON or PNG)', 'view': 'codex',
      'keywords': ('sillytavern card', 'character card', 'tavern card', 'import card', 'card png', 'chara card',
                   'import a card', 'v2 card', 'v3 card'),

@@ -1,0 +1,13 @@
+{
+  "id": "1700000000000",
+  "name": "Harbour crew",
+  "members": ["Mira Vale.png", "Old Tom.png"],
+  "avatar_url": "",
+  "allow_self_responses": false,
+  "activation_strategy": 0,
+  "generation_mode": 0,
+  "disabled_members": [],
+  "fav": false,
+  "chat_id": "1700000000001",
+  "chats": ["1700000000001"]
+}

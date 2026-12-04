@@ -189,6 +189,29 @@ export const TASKS = {
     format: '["", "", "", ""]',
     shape: [S]
   },
+  // 0.3.0 chat and group chat (core/play*.js, SPEC 6.20).
+  'play.reply': {
+    kind: 'prose', role: 'writer', vars: ['input', 'speaker', 'others', 'words'],
+    instruction: '{{if input}}{{player}} acts:\n{{input}}\n\n{{/if}}Write the next message of {{speaker}} in about {{words}} words, in their own voice: what they say and do, true to who they are and what they want right now. Only {{speaker}} speaks and acts in this message; {{others}} answer in their own messages. Never act, speak, think or decide for {{player}}. Do not start with a name label.'
+  },
+  'play.impersonate': {
+    kind: 'prose', role: 'writer', vars: ['words'],
+    instruction: 'Write the next message of {{player}} in about {{words}} words, exactly as {{player}} would say and do it: in character, in the first person, true to who {{player}} is and what they want in this scene. Only {{player}} speaks and acts; write nothing for anyone else and nothing about how they react.'
+  },
+  'play.extend': {
+    kind: 'prose', role: 'writer', vars: ['speaker', 'words'],
+    instruction: 'The last message, by {{speaker}}, stops early. Continue it from exactly where it stops, in about {{words}} words, in the same voice. Do not repeat or restate anything already written; write only what comes next.'
+  },
+  'play.director': {
+    kind: 'text', role: 'utility', context: 'none', rated: true, params: { max_tokens: 24, temperature: 0.3 },
+    vars: ['members', 'last', 'recent'],
+    instruction: 'You decide who speaks next in a group roleplay chat with {{player}}. Members: {{members}}.\nThe last one to speak was {{last}}.\n\nRECENT CHAT:\n{{recent}}\n\nAnswer with exactly one name from the members: the one who would most naturally speak next. Answer PLAYER instead when the scene now waits for {{player}} to act or answer. Only the name or PLAYER.'
+  },
+  'play.expression': {
+    kind: 'text', role: 'utility', context: 'none', rated: true, params: { max_tokens: 12, temperature: 0 },
+    vars: ['speaker', 'expressions', 'text'],
+    instruction: 'Which facial expression shows on {{speaker}} at the end of this message? Choose one of: {{expressions}}.\n\nMESSAGE:\n{{text}}\n\nAnswer with that one word only.'
+  },
 
   // ---------- visual novel ----------
   'vn.script': {
@@ -216,6 +239,14 @@ export const TASKS = {
     format: '{"prompt": "", "negative": "what must not appear"}',
     shape: { prompt: S, negative: S }
   },
+  // Look check (core/images-check.js): two pictures, the reference first. One short JSON answer.
+  'look.check': {
+    kind: 'json', role: 'vision', context: 'none', rated: false, params: { max_tokens: 160, temperature: 0 },
+    vars: ['identity'],
+    instruction: 'The first picture is the reference of a character; the second is a new picture that should show the same person. Their fixed look: {{identity}}\nCompare only the body, not clothes, pose, expression, framing or background. For each point answer true when the second picture matches the first, false when it clearly does not.',
+    format: '{"hairColour": true, "eyeColour": true, "hairLength": true, "skinTone": true, "marks": true}',
+    shape: { hairColour: 'boolean', eyeColour: 'boolean', hairLength: 'boolean', skinTone: 'boolean', marks: 'boolean' }
+  },
 
   // ---------- living world ----------
   'sim.setup': {
@@ -227,8 +258,8 @@ export const TASKS = {
   },
   'sim.tick': {
     kind: 'json', role: 'utility', context: 'none', rated: true, params: { max_tokens: 900, temperature: 0.95 },
-    vars: ['world', 'time', 'state', 'recent', 'directorNote', 'places'],
-    instruction: 'You are the director of a living world. Decide what each character does in the next stretch of time. They act on their own needs, goals, moods, secrets and feelings about each other; they are not waiting for a protagonist. Let small things happen and now and then something that changes a relationship or a plan. People in the same place may talk; people elsewhere cannot know what they did not witness.\n\nWORLD: {{world}}\nTIME: {{time}}\nPLACES: {{places}}\n{{directorNote}}\nCHARACTERS NOW:\n{{state}}\n\nRECENT EVENTS:\n{{recent}}\n\nReturn one entry per character, in any order.',
+    vars: ['world', 'time', 'state', 'recent', 'directorNote', 'places', 'scaleBrief'],
+    instruction: 'You are the director of a living world. Decide what each character does in the next stretch of time. They act on their own needs, goals, moods, secrets and feelings about each other; they are not waiting for a protagonist. Let small things happen and now and then something that changes a relationship or a plan. People in the same place may talk; people elsewhere cannot know what they did not witness.\n\nWORLD: {{world}}\n{{scaleBrief}}\nTIME: {{time}}\nPLACES: {{places}}\n{{directorNote}}\nCHARACTERS NOW:\n{{state}}\n\nRECENT EVENTS:\n{{recent}}\n\nReturn one entry per character, in any order.',
     format: '{"actions": [{"name": "character", "moveTo": "a place name, or empty to stay", "activity": "what they are doing, present tense, under 12 words", "event": "one vivid sentence of what an onlooker would see", "say": "a line spoken aloud, or empty", "to": "who it is said to, or empty", "mood": "one or two words", "thought": "a private thought, one sentence", "importance": 3}], "worldEvent": "something that happens in the world itself, or empty"}',
     shape: { actions: [{ name: S, moveTo: S, activity: S, event: S, say: S, to: S, mood: S, thought: S, importance: 'number' }], worldEvent: S }
   },
@@ -256,6 +287,34 @@ export const TASKS = {
   'sim.novelise': {
     kind: 'prose', role: 'writer', vars: ['events', 'focus', 'words'],
     instruction: 'Turn these events from the living world into a story scene of about {{words}} words. {{focus}}\nDramatise, do not list: choose a viewpoint, stage the moments, use the dialogue that was spoken, keep the order of events and invent only connective detail.\n\nEVENTS:\n{{events}}'
+  },
+  'sim.society': {
+    kind: 'json', role: 'utility', context: 'none', rated: true, params: { max_tokens: 700, temperature: 0.95 },
+    vars: ['world', 'time', 'scaleBrief', 'factions', 'crowds', 'recent', 'directorNote'],
+    instruction: 'You run the powers of a living world: factions, rulers, guilds, gangs, churches, nations. Decide one move for each faction this turn, from its resources, goals and how it stands with the others. They scheme, trade, betray, marry their heirs off, tax, crush dissent, go to war and make peace; nothing is off limits. Add one thing that happens to the world itself when it fits.\n\nWORLD: {{world}}\n{{scaleBrief}}\nTIME: {{time}}\n{{directorNote}}\nFACTIONS (resources 0-100; stances toward the others):\n{{factions}}\n\nPLACES AND THEIR PEOPLE:\n{{crowds}}\n\nRECENT EVENTS:\n{{recent}}',
+    format: '{"decisions": [{"faction": "name", "action": "tax | festival | recruit | stockpile | build | preach | crackdown | trade | alliance | scheme | raid | declare_war | make_peace | your own word", "target": "another faction, or empty", "text": "one vivid sentence of what they do", "treasury": 0, "food": 0, "force": 0, "influence": 0}], "event": {"text": "something that happens in the world now, or empty", "place": "a known place, or empty for everywhere", "importance": 6}}',
+    shape: { decisions: [{ faction: S, action: S, target: S, text: S, treasury: 'number', food: 'number', force: 'number', influence: 'number' }], event: { text: S, place: S, importance: 'number' } }
+  },
+  'sim.reply': {
+    kind: 'json', role: 'writer', context: 'none', rated: true, params: { max_tokens: 400, temperature: 1.0 },
+    vars: ['world', 'time', 'place', 'character', 'player', 'said', 'history'],
+    instruction: '{{player}} is living in this world as one of its people and speaks to a character. Answer as that character, in their own voice, from what they want, feel and remember. They can agree, flirt, lie, refuse, threaten or walk away; never break the fiction.\n\nWORLD: {{world}}\nTIME AND PLACE: {{time}}, {{place}}\n\nTHE CHARACTER:\n{{character}}\n\nSO FAR BETWEEN THEM:\n{{history}}\n\n{{player}} SAYS: {{said}}',
+    format: '{"reply": "what they say back", "action": "what they do while saying it, or empty", "affinity": 0, "trust": 0, "attraction": 0, "memory": "what they will remember about this, one sentence", "importance": 5}',
+    shape: { reply: S, action: S, affinity: 'number', trust: 'number', attraction: 'number', memory: S, importance: 'number' }
+  },
+  'sim.suggest': {
+    kind: 'json', role: 'utility', context: 'none', rated: true, params: { max_tokens: 400, temperature: 1.0 },
+    vars: ['world', 'time', 'player', 'situation', 'options'],
+    instruction: 'Suggest four things {{player}} could do next in this living world: specific, tempting and different from each other (one bold, one tender or sensual, one sly, one safe).\n\nWORLD: {{world}}\nTIME: {{time}}\nWHERE AND WITH WHOM: {{situation}}\nPLACES AND PEOPLE IN REACH: {{options}}',
+    format: '[{"label": "short button text", "kind": "go | talk | do | wait", "target": "a place or person, or empty", "text": "what they say or do"}]',
+    shape: [{ label: S, kind: S, target: S, text: S }]
+  },
+  'sim.newcomer': {
+    kind: 'json', role: 'utility', context: 'none', rated: true, params: { max_tokens: 600, temperature: 1.05 },
+    vars: ['world', 'kind', 'hint', 'places', 'factions'],
+    instruction: 'Invent a newcomer for this living world: a {{kind}}. {{hint}}\nGive them wants, a secret and a reason to stir things up. Every person is an adult.\n\nWORLD: {{world}}\nPLACES: {{places}}\nFACTIONS: {{factions}}',
+    format: '{"name": "", "summary": "one or two sentences", "occupation": "", "age": "a number, 18 or over", "appearance": "", "visual": "comma-separated image tags", "personality": "", "goal": "what they want now", "home": "a known place", "faction": "a known faction, or empty", "secrets": "", "methods": "for a faction: how it gets its way"}',
+    shape: { name: S, summary: S, occupation: S, age: S, appearance: S, visual: S, personality: S, goal: S, home: S, faction: S, secrets: S, methods: S }
   }
 };
 

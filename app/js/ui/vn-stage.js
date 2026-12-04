@@ -2,37 +2,15 @@
 // center / right (speaker bright, others dimmed), a full-stage CG layer, a cue caption, the glass
 // text box with name plate and a timer-based typewriter, the choice list and the "What happens
 // next?" panel. CSS transitions only; no animation-frame waits (headless self-test runs on timers).
+// Busts are talking portraits (0.3.0, ui/talking.js): everyone blinks, the speaker's mouth moves
+// while the line types or is read aloud (Narration on), and expression changes cross-fade.
 
 import { h, clear, onCleanup, Button, TextInput, Spinner } from './kit.js';
 import { stageAt } from '../core/vn.js';
 import { getEntry } from '../core/schema.js';
 import { LivingFrame } from './media.js';
 import { spriteFor } from './vn-logic.js';
-
-/**
- * True when a picture has no see-through corners: a portrait with its own background, which the
- * stage shows with soft edges. A cut-out sprite (transparent background) is shown as it is.
- */
-function isOpaque(url) {
-  return new Promise((resolve) => {
-    if (!url) { resolve(false); return; }
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const c = document.createElement('canvas');
-        c.width = 8; c.height = 8;
-        const g = c.getContext('2d');
-        g.drawImage(img, 0, 0, 8, 8);
-        const d = g.getImageData(0, 0, 8, 8).data;
-        resolve(d[3] > 250 && d[7 * 4 + 3] > 250);
-      } catch {
-        resolve(false);
-      }
-    };
-    img.onerror = () => resolve(false);
-    img.src = url;
-  });
-}
+import { talkingPortrait, pictureInfo, cachedPictureInfo } from './talking.js';
 import { initialOf } from './play-logic.js';
 
 const FADE_MS = 220;
@@ -94,6 +72,7 @@ export function createStage(app, ctl) {
     shown = full.length;
     textEl.textContent = full;
     box.classList.add('is-done');
+    if (!reading) mouth(talker, false);
     ctl.onShown?.(currentLine());
   }
 
@@ -104,6 +83,7 @@ export function createStage(app, ctl) {
     if (instant || instantText() || !text) { finishLine(); return; }
     shown = 0;
     textEl.textContent = '';
+    mouth(talker, true);
     const cps = 48;
     const started = Date.now();
     timer = setInterval(() => {
@@ -128,20 +108,35 @@ export function createStage(app, ctl) {
     bg.set({ assetId: st.bg.assetId, hint: [place, st.bg.visual, loc && loc.fields && loc.fields.atmosphere].filter(Boolean).join(' ') });
   }
 
+  // A portrait with its own background (opaque corners) gets soft edges (`is-framed`). The check is
+  // cached per picture (pictureInfo), so a bust seen before is framed at once instead of flashing
+  // a hard rectangle first; a new one is checked before its portrait layer fades in.
+  function frameCheck(rec, assetId) {
+    const known = cachedPictureInfo(assetId);
+    if (known) { rec.el.classList.toggle('is-framed', !!known.opaque); return; }
+    pictureInfo(app, { assetId }).then((info) => { if (rec.assetId === assetId) rec.el.classList.toggle('is-framed', !!(info && info.opaque)); }, () => {});
+  }
+
   function buildBust(c) {
     const entry = c.charId ? getEntry(project, c.charId) : null;
     const wrap = h('div.vn-bust', { dataset: { pos: c.position || 'center' } });
-    const rec = { el: wrap, frame: null, assetId: null, name: c.name };
+    const rec = { el: wrap, portrait: null, assetId: null, name: c.name };
     const fill = (assetId) => {
       if (rec.assetId === assetId && wrap.firstChild) return;
       rec.assetId = assetId;
-      if (rec.frame) { rec.frame.destroy(); rec.frame = null; }
+      if (assetId && rec.portrait) {
+        // Another expression: the portrait cross-fades to it.
+        frameCheck(rec, assetId);
+        rec.portrait.setAsset(assetId);
+        return;
+      }
+      if (rec.portrait) { rec.portrait.destroy(); rec.portrait = null; }
       clear(wrap);
       if (assetId) {
-        rec.frame = LivingFrame(app, { assetId, living: false, interactive: false, fit: 'contain', label: c.name, class: 'vn-bust-img' });
-        wrap.appendChild(rec.frame.el);
-        wrap.classList.remove('is-framed');
-        Promise.resolve(app.asset(assetId)).then(isOpaque).then((opaque) => { if (rec.assetId === assetId) wrap.classList.toggle('is-framed', opaque); }, () => {});
+        rec.portrait = talkingPortrait(app, entry, { assetId, fit: 'contain', align: 'bottom', label: c.name, class: 'vn-bust-img' });
+        wrap.appendChild(rec.portrait.el);
+        if (!cachedPictureInfo(assetId)) wrap.classList.remove('is-framed');
+        frameCheck(rec, assetId);
       } else {
         wrap.classList.remove('is-framed');
         wrap.appendChild(h('div.vn-sil', null, h('span.vn-sil-initial', null, initialOf(c.name)), h('span.vn-sil-name', null, c.name)));
@@ -149,12 +144,45 @@ export function createStage(app, ctl) {
     };
     rec.fill = fill;
     rec.entry = entry;
-    onCleanup(wrap, () => rec.frame && rec.frame.destroy());
+    onCleanup(wrap, () => rec.portrait && rec.portrait.destroy());
     return rec;
+  }
+
+  // ---- the speaker's mouth: while the line types, and while it is read aloud ----
+  let talker = null;   // the bust whose line is showing
+  let reading = false; // the line is being read aloud
+  let voiceRun = 0;
+  const mouth = (rec, on) => { if (rec && rec.portrait) rec.portrait.setSpeaking(on); };
+  function setTalker(rec) {
+    if (talker && talker !== rec) mouth(talker, false);
+    talker = rec || null;
+  }
+  function stopReading() {
+    if (!reading) return;
+    reading = false;
+    voiceRun++;
+    if (typeof app.stopSpeaking === 'function') app.stopSpeaking();
+  }
+  function readAloud(text, sayLine) {
+    if (!app.settings.ui.tts || typeof app.speak !== 'function' || !text) return;
+    const run = ++voiceRun;
+    const rec = sayLine ? talker : null;
+    reading = true;
+    Promise.resolve(app.speak(text, {
+      entry: rec ? rec.entry || null : null, split: sayLine ? 'one' : '',
+      onStart: () => { if (run === voiceRun) mouth(rec, true); },
+      onLevel: (v) => { if (run === voiceRun && rec && rec.portrait) rec.portrait.setLevel(v); },
+      onEnd: () => {
+        if (run !== voiceRun) return;
+        reading = false;
+        if (!timer) mouth(rec, false);
+      }
+    })).catch(() => { if (run === voiceRun) { reading = false; if (!timer) mouth(rec, false); } });
   }
 
   function setCast(st, line) {
     const sayLine = line && line.type === 'say';
+    let speakingRec = null;
     const seen = new Set();
     for (const c of st.cast) {
       const key = c.charId || `name:${c.name}`;
@@ -174,6 +202,7 @@ export function createStage(app, ctl) {
       rec.el.dataset.expression = c.expression || 'neutral';
       rec.el.classList.toggle('is-speaking', !!c.speaking);
       rec.el.classList.toggle('is-dim', sayLine && !c.speaking);
+      if (sayLine && c.speaking) speakingRec = rec;
     }
     for (const [key, rec] of busts) {
       if (seen.has(key)) continue;
@@ -183,6 +212,7 @@ export function createStage(app, ctl) {
       gone.classList.add('is-leaving');
       setTimeout(() => { clear(gone); gone.remove(); }, FADE_MS);
     }
+    return speakingRec;
   }
 
   function setCg(line) {
@@ -202,7 +232,7 @@ export function createStage(app, ctl) {
     const line = scene.lines.length ? st.line : null;
     current = line;
     setBackground(st);
-    setCast(st, line);
+    const speakingRec = setCast(st, line);
     setCg(line);
     const isChoice = !!line && line.type === 'choice';
     const open = isChoice && !Number.isInteger(line.chosen);
@@ -215,8 +245,12 @@ export function createStage(app, ctl) {
     box.hidden = !hasText && !(isChoice && !open);
     const sameLine = line && line.id === lastLineId;
     lastLineId = line ? line.id : null;
+    if (!sameLine) { stopReading(); setTalker(speakingRec); }
     if (isChoice && !open) typeText(`You chose: ${line.text}`, true);
-    else if (hasText) { if (!sameLine || instant) typeText(line.text, instant || sameLine); }
+    else if (hasText) {
+      if (!sameLine || instant) typeText(line.text, instant || sameLine);
+      if (!sameLine) readAloud(line.text, line.type === 'say');
+    }
     else { stopTyping(); full = ''; textEl.textContent = ''; ctl.onShown?.(line); }
     // Choices.
     clear(choices);
@@ -255,6 +289,7 @@ export function createStage(app, ctl) {
     clearDirection: () => direction.setValue(''),
     destroy: () => {
       stopTyping();
+      stopReading();
       clearTimeout(cueTimer);
       bg.destroy();
       cg.destroy();

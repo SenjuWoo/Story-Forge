@@ -5,7 +5,7 @@ import { STARTERS, NEEDS } from '../../data/index.js';
 import { projectFromStarter } from '../../core/forge.js';
 import { simTime } from '../../core/sim.js';
 
-const S = { id: null, charId: null };
+const S = { id: null, charId: null, countryId: null };
 const P = (app) => app.project.get();
 const sim = (app) => P(app).sim;
 const all = (sel) => [...document.querySelectorAll(sel)];
@@ -218,6 +218,143 @@ export const steps = [
       expect(P(app).sim && P(app).sim.stats.ticks === ticks && simTime(P(app).sim).t === t, 'clock and ticks survive the reload');
       expect(P(app).sim.log.length === logLen, 'the event log survives');
       await waitFor(() => all('.world-ev').length > 0);
+    }
+  },
+  // ---- 0.3.0: scales, roles, nested places, the timeline ----
+  {
+    name: 'role switch: Watch hides the god tools, Live in it takes a turn, Play god brings them back',
+    async run(app, { go, click, waitFor, expect }) {
+      await go(`#/p/${S.id}/world`);
+      await setMode(waitFor, 'rules');
+      await waitFor('.world-role');
+      await clickText(waitFor, '.world-role [role="radio"]', 'Watch');
+      await waitFor(() => sim(app).role === 'watch' && document.querySelector('.world-god-event').hidden);
+      expect(!document.querySelector('.world-god-novel').hidden, 'novelise stays in Watch');
+      const name = P(app).codex.find((e) => e.id === S.charId).name;
+      await clickText(waitFor, '.world-role [role="radio"]', 'Live in it');
+      await clickText(waitFor, '.sf-menu-item', name);
+      await waitFor(() => sim(app).role === 'live' && sim(app).playerId === S.charId);
+      await waitFor(() => (document.querySelector('.world-player-name') || {}).textContent);
+      expect(!/\bnull\b|undefined/.test(document.querySelector('.world-player').textContent), 'no stray null text in your panel');
+      const ticks0 = sim(app).stats.ticks;
+      await clickText(waitFor, '.world-player-opt', 'Wait');
+      await waitFor(() => sim(app).stats.ticks === ticks0 + 1 && app.tasks.get().length === 0);
+      expect(sim(app).role === 'live', 'still living it after the turn');
+      await clickText(waitFor, '.world-role [role="radio"]', 'Play god');
+      await waitFor(() => sim(app).role === 'god' && !document.querySelector('.world-god-event').hidden);
+      await click('[role="tab"][id$="-tab-feed"]');
+    }
+  },
+  {
+    name: 'timeline: save a checkpoint, step on, rewind brings the clock back',
+    async run(app, { go, click, waitFor, expect }) {
+      await go(`#/p/${S.id}/world`);
+      await setMode(waitFor, 'rules');
+      await click('[role="tab"][id$="-tab-time"]');
+      const newest = () => { const list = sim(app).checkpoints || []; return list.length ? list[list.length - 1] : null; };
+      const before = newest() ? newest().id : null;
+      await click('.world-cp-save');
+      await waitFor(() => newest() && newest().id !== before && newest().kind === 'manual');
+      const cp = newest();
+      const t0 = simTime(sim(app)).t;
+      await click('.world-step');
+      await waitFor(() => simTime(sim(app)).t > t0 && app.tasks.get().length === 0);
+      await waitFor(`.world-cp[data-cp-id="${cp.id}"] .world-cp-rewind`);
+      await click(`.world-cp[data-cp-id="${cp.id}"] .world-cp-rewind`);
+      await clickText(waitFor, '.sf-modal-foot button', 'Rewind');
+      await waitFor(() => simTime(sim(app)).t === t0);
+      expect(sim(app).log.some((e) => e.type === 'system' && e.text.startsWith('Time runs back')), 'the rewind is in the feed');
+      expect(sim(app).checkpoints[sim(app).checkpoints.length - 1].id === cp.id, 'later checkpoints are forgotten');
+      await click('[role="tab"][id$="-tab-feed"]');
+    }
+  },
+  {
+    name: 'powers, free text in Live, and the world switcher: fork, new world, open, delete',
+    async run(app, { go, click, type, waitFor, expect }) {
+      await go(`#/p/${S.id}/world`);
+      await setMode(waitFor, 'rules');
+      // Powers -> Weather -> Storm.
+      await click('.world-god-more');
+      await clickText(waitFor, '.sf-menu-item', 'Weather');
+      const sel = await waitFor(() => document.querySelector('.world-god-dialog select'));
+      sel.selectedIndex = [...sel.options].findIndex((o) => o.text === 'Storm');
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await clickText(waitFor, '.sf-modal-foot button', 'Do it');
+      await waitFor(() => sim(app).weather && sim(app).weather.id === 'storm' && app.tasks.get().length === 0);
+      expect(sim(app).log.some((e) => e.type === 'user' && /storm/i.test(e.text)), 'the weather change is in the feed');
+      // Live in it: a free-text move is one turn; Suggest gives moves.
+      await clickText(waitFor, '.world-role [role="radio"]', 'Live in it');
+      await waitFor(() => sim(app).role === 'live');
+      await waitFor('.world-player-input');
+      const ticks0 = sim(app).stats.ticks;
+      await type('.world-player-input', 'looks out of the window at the weather');
+      await click('.world-player-send');
+      await waitFor(() => sim(app).stats.ticks === ticks0 + 1 && app.tasks.get().length === 0);
+      await click('.world-player-suggest');
+      await waitFor(() => app.tasks.get().length === 0 && all('.world-player-opt').length > 0);
+      await clickText(waitFor, '.world-role [role="radio"]', 'Play god');
+      await waitFor(() => sim(app).role === 'god');
+      // Fork, then a new world shows the start screen with both to open.
+      const original = sim(app).id;
+      await click('.world-worlds');
+      await clickText(waitFor, '.sf-menu-item', 'Fork this world');
+      await waitFor(() => sim(app) && sim(app).id !== original && (P(app).sims || []).some((s) => s.id === original));
+      const fork = sim(app).id;
+      await click('.world-worlds');
+      await clickText(waitFor, '.sf-menu-item', 'New world');
+      await waitFor(() => P(app).sim === null && all('.world-open').length === 2);
+      await click('.world-open');
+      await waitFor(() => P(app).sim && P(app).sim.id === fork);
+      await waitFor('.world-node');
+      // Delete the fork: the original world comes back.
+      await click('.world-worlds');
+      await clickText(waitFor, '.sf-menu-item', 'Delete this world');
+      await clickText(waitFor, '.sf-modal-foot button', 'Delete');
+      await waitFor(() => P(app).sim && P(app).sim.id === original);
+      expect(!(P(app).sims || []).some((s) => s.id === fork), 'the fork is gone');
+      await waitFor('.world-node');
+    }
+  },
+  {
+    name: 'scale picker: a country starter starts at country scale on the calendar',
+    async run(app, { go, click, waitFor, expect }) {
+      const starter = STARTERS.find((s) => s.scale === 'country');
+      expect(!!starter, 'a country starter ships');
+      const p = await app.addProject(projectFromStarter(starter));
+      S.countryId = p.id;
+      await go(`#/p/${p.id}/world`);
+      await waitFor('.world-scale-card[data-scale="country"][aria-pressed="true"]');
+      expect(all('.world-scale-card').length === 5, 'five scales to pick from');
+      await click('.world-scale-card[data-scale="house"]');
+      await waitFor('.world-scale-card[data-scale="house"][aria-pressed="true"]');
+      await click('.world-scale-card[data-scale="country"]');
+      await waitFor('.world-scale-card[data-scale="country"][aria-pressed="true"]');
+      await click('.world-begin');
+      await waitFor(() => P(app).sim);
+      expect(sim(app).scale === 'country', 'the world runs at country scale');
+      expect(sim(app).tickMinutes === 1440, 'a day per tick by default');
+      await waitFor('.world-node');
+      expect(/^Year 1, /.test(document.querySelector('.world-time-label').textContent), 'the clock shows the calendar');
+      expect(!document.querySelector('.world-crumbs').hidden, 'a nested world shows the breadcrumb');
+    }
+  },
+  {
+    name: 'zoom: a place opens its inside with a breadcrumb, and the breadcrumb goes back',
+    async run(app, { go, click, waitFor, expect }) {
+      await go(`#/p/${S.countryId}/world`);
+      await waitFor('.world-node-zoom');
+      const top = all('.world-node').length;
+      const btn = document.querySelector('.world-node-zoom');
+      const id = btn.dataset.locId;
+      const place = P(app).codex.find((e) => e.id === id);
+      const inside = P(app).codex.filter((e) => e.type === 'location' && e.fields && e.fields.parentId === id).length;
+      btn.click();
+      await waitFor(() => sim(app).focusId === id);
+      await waitFor(() => (document.querySelector('.world-crumb[aria-current]') || {}).textContent === place.name);
+      await waitFor(() => all('.world-node').length === inside);
+      await click('.world-crumb[data-id=""]');
+      await waitFor(() => sim(app).focusId === null && all('.world-node').length === top);
+      expect(document.querySelector('.world-crumb[aria-current]').textContent === 'Everywhere', 'back at the top level');
     }
   }
 ];

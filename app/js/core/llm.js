@@ -553,3 +553,65 @@ export async function listModels(provider, { signal } = {}) {
   const list = Array.isArray(json) ? json : (json && (json.data || json.models)) || [];
   return Array.isArray(list) ? list.filter(Boolean).map((m) => mapModel(m, provider)).filter((m) => m.id) : [];
 }
+
+async function postJson(provider, path, body, signal) {
+  let res;
+  try {
+    res = await doFetch(urlFor(provider, path), {
+      method: 'POST', headers: buildHeaders(provider, keyFor(provider), { json: true }), body: JSON.stringify(body), signal
+    });
+  } catch (err) {
+    if ((signal && signal.aborted) || isAbortError(err)) throw new LLMError('aborted');
+    throw new LLMError('network', undefined, { providerMessage: err && err.message ? err.message : '', cause: err });
+  }
+  const text = await readBodyText(res);
+  if (signal && signal.aborted) throw new LLMError('aborted');
+  if (!res.ok) return { ok: false, status: res.status, error: classifyHttpError(res.status, text, res.headers) };
+  try {
+    return { ok: true, json: JSON.parse(text) };
+  } catch {
+    throw new LLMError('server', 'The embeddings answer is not JSON', { status: res.status, providerMessage: text.slice(0, 200) });
+  }
+}
+
+/**
+ * Embedding vectors for texts (POST {baseUrl}/embeddings, OpenAI shape `{ model, input }` ->
+ * `data[].embedding`). A local OpenAI-compatible server whose base ends in /v1 and has no
+ * /embeddings route is tried once more on its native `api/embed` (Ollama: `{ embeddings }`). A mock
+ * provider answers through its `embed(request)` function; a mock without one, and AI Horde, have no
+ * embeddings and reject with LLMError('bad_request').
+ * @param {{ provider: object, model?: string, input: string[], signal?: AbortSignal }} request
+ * @returns {Promise<{ vectors: number[][], model: string }>}
+ */
+export async function embed({ provider, model = '', input, signal } = {}) {
+  if (!provider) throw new LLMError('bad_request', 'No provider selected');
+  const texts = (Array.isArray(input) ? input : [input]).map((t) => String(t ?? ''));
+  if (signal && signal.aborted) throw new LLMError('aborted');
+  if (provider.kind === 'horde') throw new LLMError('bad_request', 'AI Horde has no embeddings route');
+  if (provider.kind === 'mock') {
+    if (typeof provider.embed !== 'function') throw new LLMError('bad_request', 'This test provider has no embeddings');
+    const r = await provider.embed({ model, input: texts, signal });
+    const vectors = Array.isArray(r) ? r : (r && r.vectors) || [];
+    return { vectors, model: (r && r.model) || model || 'mock' };
+  }
+  if (!provider.baseUrl) throw new LLMError('bad_request', 'The provider has no base URL');
+  const body = model ? { model, input: texts } : { input: texts };
+  const r = await postJson(provider, 'embeddings', body, signal);
+  if (!r.ok && r.status === 404 && /\/v1\/?$/.test(String(provider.baseUrl))) {
+    const native = { ...provider, baseUrl: String(provider.baseUrl).replace(/\/v1\/?$/, '') };
+    const n = await postJson(native, 'api/embed', body, signal);
+    if (n.ok && Array.isArray(n.json && n.json.embeddings)) {
+      return { vectors: n.json.embeddings, model: (n.json && n.json.model) || model };
+    }
+  }
+  if (!r.ok) throw r.error;
+  const data = Array.isArray(r.json && r.json.data) ? r.json.data : null;
+  if (!data) throw new LLMError('server', 'The embeddings answer has no data list');
+  const vectors = new Array(texts.length).fill(null);
+  data.forEach((d, i) => {
+    const at = Number.isInteger(d && d.index) ? d.index : i;
+    if (at >= 0 && at < vectors.length) vectors[at] = d && Array.isArray(d.embedding) ? d.embedding : null;
+  });
+  if (vectors.some((v) => !v)) throw new LLMError('server', 'The embeddings answer is missing vectors');
+  return { vectors, model: String((r.json && r.json.model) || model || '') };
+}

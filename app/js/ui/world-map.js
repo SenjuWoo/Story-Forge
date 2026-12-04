@@ -9,22 +9,38 @@ import {
   NODE, NODE_COMPACT, layoutGraph, graphEdges, graphBounds, fitView, zoomAt, tokenSlots, tokenRows, tokenPoint,
   initials, hueFor, moodTone, hash32
 } from './world-model.js';
+import { mapLevel } from '../core/sim-view.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const DRAG_PX = 5;
 
-const locsOf = (p) => (p.codex || []).filter((e) => e && e.type === 'location' && e.enabled !== false);
+const allLocs = (p) => (p.codex || []).filter((e) => e && e.type === 'location' && e.enabled !== false);
 const charsOf = (p) => (p.codex || []).filter((e) => e && e.type === 'character' && e.enabled !== false);
-const signature = (locs) => locs.map((l) => `${l.id}:${(l.fields.links || []).join(',')}`).join(';');
+const signature = (locs, levelId) => `${levelId || ''}|${locs.map((l) => `${l.id}:${(l.fields.links || []).join(',')}`).join(';')}`;
+
+/**
+ * The map level for a project: the engine's view of nested places when a world runs, else every
+ * place (a flat world and the 0.2.0 map are the same thing).
+ */
+function levelOf(project) {
+  if (project && project.sim) {
+    try { return mapLevel(project); } catch { /* fall through to the flat view */ }
+  }
+  return { nested: false, levelId: null, crumbs: [], places: allLocs(project || {}), inner: {}, holders: null, onLevel: [], elsewhere: 0, dormant: [] };
+}
 
 /**
  * Build the map.
  * @param {object} app
  * @param {{ getProject: () => object, onPlace: (id: string) => void, onAgent: (id: string) => void,
- *   insets?: () => ({ left: number, top: number, right: number, bottom: number }) }} opts  insets: room kept free for overlays
+ *   onZoom?: (placeId: string|null) => void,
+ *   insets?: () => ({ left: number, top: number, right: number, bottom: number }) }} opts  insets: room kept free for overlays;
+ *   onZoom: open a place's inside (nested worlds) or go back up the breadcrumb (null = the top level)
  * @returns {{ el: HTMLElement, update(): void, rebuild(): void, fit(): void, select(sel: { place?: string|null, agent?: string|null }): void, destroy(): void }}
  */
-export function createWorldMap(app, { getProject, onPlace, onAgent, insets = null }) {
+export function createWorldMap(app, { getProject, onPlace, onAgent, onZoom = () => {}, insets = null }) {
+  let level = levelOf(getProject());
+  const locsOf = () => level.places;
   const frames = [];
   const nodes = new Map();   // locId -> { el, frame, countEl }
   const tokens = new Map();  // charId -> { el, frame, key }
@@ -53,7 +69,31 @@ export function createWorldMap(app, { getProject, onPlace, onAgent, insets = nul
     zoomBtn('plus', 'Zoom in', () => zoomBy(1.2)),
     zoomBtn('−', 'Zoom out', () => zoomBy(1 / 1.2)),
     zoomBtn('maximize', 'Fit the map', () => { userMoved = false; fit(); }));
-  const el = h('div.world-map', { tabindex: '-1', 'aria-label': 'Map of the world' }, h('div.world-tint', { 'aria-hidden': 'true' }), stage, empty, controls);
+  // Breadcrumb of a nested world: the top level, then each place zoomed into.
+  const crumbs = h('nav.world-crumbs', { 'aria-label': 'Where the map is', hidden: true });
+  const el = h('div.world-map', { tabindex: '-1', 'aria-label': 'Map of the world' }, h('div.world-tint', { 'aria-hidden': 'true' }), stage, empty, crumbs, controls);
+
+  const drawCrumbs = () => {
+    clear(crumbs);
+    crumbs.hidden = !level.nested;
+    if (!level.nested) return;
+    const project = getProject();
+    const names = (ids) => ids.map((id) => ((project.codex || []).find((e) => e.id === id) || {}).name).filter(Boolean);
+    const crumb = (id, label, current) => h('button.world-crumb', {
+      type: 'button', dataset: { id: id || '' }, 'aria-current': current ? 'location' : null, disabled: current,
+      onClick: () => onZoom(id || null)
+    }, label);
+    const list = [crumb(null, 'Everywhere', !level.levelId)];
+    for (const [i, c] of level.crumbs.entries()) {
+      list.push(h('span.world-crumb-sep', { 'aria-hidden': 'true' }, icon('chevron-right', { size: 12 })));
+      list.push(crumb(c.id, c.name, i === level.crumbs.length - 1));
+    }
+    crumbs.append(...list);
+    const bits = [];
+    if (level.onLevel.length) bits.push(`${names(level.onLevel).join(', ')} ${level.onLevel.length === 1 ? 'is' : 'are'} here`);
+    if (level.elsewhere) bits.push(`${level.elsewhere} elsewhere`);
+    if (bits.length) crumbs.appendChild(h('span.world-crumb-note', null, bits.join(' · ')));
+  };
 
   const applyView = () => {
     stage.style.transform = `translate(${view.tx}px, ${view.ty}px) scale(${view.scale})`;
@@ -137,8 +177,15 @@ export function createWorldMap(app, { getProject, onPlace, onAgent, insets = nul
     }
     const countEl = h('span.world-node-count');
     const hit = h('button.world-node-hit', { type: 'button', 'aria-label': `Open ${loc.name}` });
+    const inner = level.inner[loc.id] || 0;
+    // A place with places inside it gets a zoom-in: the map opens its inside (and, at country and
+    // world scale, that is where named people are detailed).
+    const zoomIn = inner ? h('button.world-node-zoom', {
+      type: 'button', dataset: { locId: loc.id }, 'aria-label': `Go inside ${loc.name} (${inner} place${inner === 1 ? '' : 's'})`, 'data-tip': `Go inside: ${inner} place${inner === 1 ? '' : 's'}`,
+      onClick: (e) => { e.stopPropagation(); onZoom(loc.id); }
+    }, icon('layers', { size: 14 }), h('span', null, String(inner))) : null;
     const node = h('div.world-node', {
-      dataset: { locId: loc.id },
+      dataset: { locId: loc.id, inner: String(inner) },
       style: { '--hue': String(hueFor(loc.id)), width: `${G.w}px` }
     },
     thumb,
@@ -146,7 +193,7 @@ export function createWorldMap(app, { getProject, onPlace, onAgent, insets = nul
       h('div.world-node-name', null, loc.name || 'Unnamed place'),
       h('div.world-node-kind', null, (loc.fields && loc.fields.kind) || 'place', countEl)),
     h('div.world-node-people', { 'aria-hidden': 'true' }),
-    hit);
+    hit, zoomIn);
     wireNodeDrag(node, hit, loc.id);
     hit.addEventListener('click', () => {
       if (Date.now() - suppressClick < 350) return;
@@ -182,11 +229,15 @@ export function createWorldMap(app, { getProject, onPlace, onAgent, insets = nul
     if (!sim) return;
     const chars = charsOf(project);
     const byLoc = new Map();
+    const dormant = new Set(level.dormant || []);
     for (const c of chars) {
       const a = sim.agents[c.id];
-      if (!a || !a.locationId || !pos.has(a.locationId)) continue;
-      if (!byLoc.has(a.locationId)) byLoc.set(a.locationId, []);
-      byLoc.get(a.locationId).push(c);
+      if (!a || a.dead || !a.locationId) continue;
+      // Nested worlds: a person shows on the card at this level that holds where they are.
+      const at = level.holders ? level.holders[c.id] : a.locationId;
+      if (!at || !pos.has(at)) continue;
+      if (!byLoc.has(at)) byLoc.set(at, []);
+      byLoc.get(at).push(c);
     }
     const seen = new Set();
     for (const [locId, list] of byLoc) {
@@ -202,8 +253,11 @@ export function createWorldMap(app, { getProject, onPlace, onAgent, insets = nul
         t.el.dataset.mood = moodTone(a.mood);
         t.el.dataset.loc = locId;
         t.el.classList.toggle('is-asleep', !!a.asleep);
+        t.el.classList.toggle('is-dormant', dormant.has(c.id));
+        t.el.classList.toggle('is-player', sim.role === 'live' && sim.playerId === c.id);
         t.el.setAttribute('aria-pressed', String(selected.agent === c.id));
-        const label = `${c.name}: ${a.asleep ? 'asleep' : (a.activity || 'here')}${a.mood ? `, ${a.mood}` : ''}`;
+        const where = locId !== a.locationId ? ` (${((project.codex || []).find((e) => e.id === a.locationId) || {}).name || 'inside'})` : '';
+        const label = `${c.name}: ${a.asleep ? 'asleep' : dormant.has(c.id) ? 'living out of view' : (a.activity || 'here')}${a.mood ? `, ${a.mood}` : ''}${where}`;
         t.el.setAttribute('aria-label', label);
         t.el.dataset.tip = label;
         seen.add(c.id);
@@ -228,7 +282,8 @@ export function createWorldMap(app, { getProject, onPlace, onAgent, insets = nul
   /** (Re)build cards, edges and the layout from the codex. */
   const rebuild = () => {
     const project = getProject();
-    const locs = locsOf(project);
+    level = levelOf(project);
+    const locs = locsOf();
     for (const f of frames.splice(0)) f.destroy();
     for (const n of nodes.values()) n.el.remove();
     for (const t of tokens.values()) t.el.remove();
@@ -236,7 +291,8 @@ export function createWorldMap(app, { getProject, onPlace, onAgent, insets = nul
     tokens.clear();
     clear(nodeLayer);
     clear(tokenLayer);
-    sig = signature(locs);
+    sig = signature(locs, level.levelId);
+    drawCrumbs();
     G = (el.clientWidth || 1000) < 560 ? NODE_COMPACT : NODE;
     el.classList.toggle('is-compact', G === NODE_COMPACT);
     el.style.setProperty('--node-thumb', `${G.thumb}px`);
@@ -249,7 +305,7 @@ export function createWorldMap(app, { getProject, onPlace, onAgent, insets = nul
     const scaled = k === 1 ? locs : locs.map((l) => ({ id: l.id, fields: { links: l.fields.links, x: l.fields.x == null ? null : l.fields.x * k, y: l.fields.y == null ? null : l.fields.y * k } }));
     pos = layoutGraph(scaled, { seed: (project.sim && project.sim.seed) || 1, aspect: aspect(), node: G });
     empty.hidden = locs.length > 0;
-    if (!locs.length) empty.textContent = 'No places in the codex yet.';
+    if (!locs.length) empty.textContent = level.nested ? 'Nothing inside this place.' : 'No places in the codex yet.';
     for (const loc of locs) buildNode(loc);
     drawEdges();
     update();
@@ -257,9 +313,15 @@ export function createWorldMap(app, { getProject, onPlace, onAgent, insets = nul
   };
 
   const maybeRebuild = () => {
-    const locs = locsOf(getProject());
-    if (signature(locs) !== sig) rebuild();
-    else update();
+    const was = level.levelId;
+    level = levelOf(getProject());
+    if (signature(locsOf(), level.levelId) !== sig) {
+      if (was !== level.levelId) userMoved = false; // a new level is fitted to the view
+      rebuild();
+      return;
+    }
+    drawCrumbs();
+    update();
   };
 
   // ---------- drag a card ----------
@@ -318,7 +380,7 @@ export function createWorldMap(app, { getProject, onPlace, onAgent, insets = nul
   let pan = null;
   let pinch = null;
   el.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.world-node-hit, .world-token, .world-zoombar')) return;
+    if (e.target.closest('.world-node-hit, .world-node-zoom, .world-token, .world-zoombar, .world-crumbs')) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     if (pointers.size === 1) pan = { x: e.clientX, y: e.clientY, tx: view.tx, ty: view.ty };

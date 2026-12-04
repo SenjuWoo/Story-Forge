@@ -69,8 +69,10 @@
 .play-you { font-size: 12px; color: var(--text-faint); white-space: nowrap; }
 
 /* Stage ------------------------------------------------------------------------------------- */
-.play-stage { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-columns: minmax(0, 1fr); min-height: 0; }
-.play-empty { grid-row: 1 / -1; display: grid; place-items: center; padding: var(--s-6); }
+.play-stage { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.play-stage > * { flex: none; }
+.play-stage > .play-log, .play-stage > .play-theatre, .play-stage > .play-empty { flex: 1 1 auto; min-height: 0; }
+.play-empty { display: grid; place-items: center; padding: var(--s-6); }
 .play-banner {
   position: relative; height: clamp(88px, 15vh, 160px); overflow: hidden; border-bottom: 1px solid var(--line);
   -webkit-mask-image: linear-gradient(180deg, var(--text) 55%, transparent); mask-image: linear-gradient(180deg, var(--text) 55%, transparent);
@@ -235,4 +237,216 @@
 @media (max-width: 719.98px) {
   .play-suggest { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; padding-right: 36px; scrollbar-width: none; }
   .play-chip { flex: none; white-space: nowrap; }
+}
+
+/* 0.3.0: chat and group chat ============================================================== */
+
+/* Message marks: hidden from the model, checkpoints, written before an earlier message changed */
+.play-msg-mark {
+  padding: 0 6px; border: 1px dashed var(--line-strong); border-radius: var(--r-pill);
+  font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint);
+}
+.play-msg-mark--cp { border-style: solid; border-color: var(--accent-ring); color: var(--accent-text); }
+.play-msg.is-hidden .play-msg-text, .play-msg.is-hidden .play-avatar { opacity: .42; }
+.play-msg.is-hidden .play-msg-text { text-decoration: line-through 1px var(--line-strong); }
+.play-msg-stale {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; width: fit-content; padding: 3px 10px;
+  border: 1px solid var(--line); border-left: 2px solid var(--warn); border-radius: var(--r-1);
+  background: var(--surface-1); font-family: var(--font-ui); font-size: 12px; color: var(--text-dim);
+}
+.play-msg-stale button {
+  padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; cursor: pointer;
+}
+.play-msg-stale button:hover { text-decoration: underline; }
+.play-editor-note { margin-right: auto; align-self: center; font-size: 11.5px; color: var(--text-faint); }
+.play-typing { margin-left: 10px; font-family: var(--font-ui); font-size: 12px; color: var(--text-faint); }
+
+/* A line the app put in (the time, a roll) */
+.play-msg--system { align-self: center; align-items: center; gap: 4px; max-width: 90%; }
+.play-system-text {
+  padding: 2px 12px; border: 1px solid var(--line); border-radius: var(--r-pill);
+  font-family: var(--font-ui); font-size: 12px; color: var(--text-faint);
+}
+.play-system-x { opacity: 0; transition: opacity var(--t-fast) var(--ease); }
+.play-msg--system:hover .play-system-x, .play-system-x:focus-visible { opacity: 1; }
+
+/* A face speaking: the mouth moves when it has talk frames, the ring breathes either way */
+.play-avatar.is-speaking { border-color: var(--accent-ring); box-shadow: 0 0 0 2px var(--accent-soft); animation: play-speak 1.4s var(--ease) infinite; }
+@keyframes play-speak { 50% { box-shadow: 0 0 0 5px var(--accent-soft); } }
+@media (prefers-reduced-motion: reduce) { .play-avatar.is-speaking { animation: none; } }
+.play-avatar .media-frames { position: absolute; inset: 0; }
+.play-avatar .media-frames-img { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* Member bar (chat) */
+.play-cast--chat { gap: 4px; }
+.play-members { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.play-member-wrap { display: contents; }
+.play-member {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 2px;
+  border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface-1);
+  color: var(--text-dim); font: inherit; font-size: 12.5px; cursor: pointer;
+  transition: border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
+}
+.play-member .play-avatar { width: 28px; height: 28px; }
+.play-member .play-avatar-initial { font-size: 13px; }
+.play-member:hover:not(:disabled) { border-color: var(--accent-ring); color: var(--text); }
+.play-member:disabled { cursor: progress; }
+.play-member.is-muted { opacity: .55; }
+.play-member.is-muted .play-member-name { text-decoration: line-through 1px; }
+.play-member-name { max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.play-member-muted { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
+.play-member[draggable="true"] { cursor: grab; }
+.play-order-chip {
+  padding: 2px 10px; border: 1px dashed var(--line-strong); border-radius: var(--r-pill); background: none;
+  color: var(--text-faint); font: inherit; font-size: 11.5px; cursor: pointer;
+}
+.play-order-chip:hover { color: var(--text); border-color: var(--accent-ring); }
+button.play-you { border: 0; background: none; padding: 2px 4px; font: inherit; font-size: 12px; cursor: pointer; }
+button.play-you:hover { color: var(--accent-text); }
+
+/* Lines between the conversation and the composer */
+.play-notices { display: flex; flex-direction: column; gap: 4px; padding: 0 var(--s-4); }
+.play-notices:empty { display: none; }
+.play-notice {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s-3); width: 100%;
+  max-width: calc(var(--read-measure) + 3.5em); margin: 0 auto; padding: 6px 12px;
+  border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface-1);
+  font-size: 12.5px; color: var(--text-dim);
+}
+.play-notice > span:first-child { flex: 1 1 auto; min-width: 0; }
+.play-notice button:not(.sf-btn):not(.sf-iconbtn) { padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; cursor: pointer; }
+.play-notice button:not(.sf-btn):not(.sf-iconbtn):hover { text-decoration: underline; }
+.play-failed { border-left: 2px solid var(--danger); }
+.play-temp { border-left: 2px solid var(--warn); }
+.play-moved, .play-auto { border-left: 2px solid var(--accent-ring); }
+
+/* Quick replies */
+.play-qr-wrap { max-width: calc(var(--read-measure) + 3.5em); margin: 0 auto; }
+.play-qr { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; padding-bottom: var(--s-2); }
+@media (max-width: 719.98px) { .play-qr { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; } }
+.play-qr::-webkit-scrollbar { display: none; }
+.play-qr-btn {
+  flex: none; max-width: 28ch; padding: 3px 12px; border: 1px solid var(--line); border-radius: var(--r-pill);
+  background: transparent; color: var(--text-dim); font: inherit; font-size: 12.5px; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  transition: border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.play-qr-btn:hover:not(:disabled) { border-color: var(--accent-ring); color: var(--text); }
+.play-qr-btn:disabled { opacity: .5; cursor: default; }
+.play-qr-edit { flex: none; opacity: .6; }
+.play-qr-edit:hover { opacity: 1; }
+.play-qr-editor { display: flex; flex-direction: column; gap: var(--s-3); }
+.play-qr-rows { display: flex; flex-direction: column; gap: var(--s-2); }
+.play-qr-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto auto auto; align-items: center; gap: var(--s-2); }
+.play-qr-editor-foot { display: flex; gap: var(--s-2); }
+
+/* Slash command autocomplete (sits above the input) */
+.play-inputwrap { position: relative; }
+.play-slash {
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 5; max-height: 260px; overflow-y: auto;
+  display: flex; flex-direction: column; padding: 4px; border: 1px solid var(--line-strong); border-radius: var(--r-2);
+  background: var(--surface-2); box-shadow: var(--shadow-pop); font-family: var(--font-ui);
+}
+.play-slash[hidden] { display: none; }
+.play-slash-item {
+  display: grid; grid-template-columns: auto auto 1fr; align-items: baseline; gap: 8px; padding: 6px 10px;
+  border: 0; border-radius: var(--r-1); background: none; color: var(--text-dim); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.play-slash-item.is-on, .play-slash-item:hover { background: var(--surface-3); color: var(--text); }
+.play-slash-name { font-family: var(--font-mono); color: var(--accent-text); }
+.play-slash-args { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-faint); }
+.play-slash-help { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); font-size: 12px; }
+.play-help { margin: 0; white-space: pre-wrap; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.7; color: var(--text-dim); }
+
+/* Chats panel: search, groups by member, branches under their parent */
+.play-sessions-acts { display: flex; align-items: center; gap: 2px; }
+.play-chats { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.play-chat-search { margin: 0 var(--s-3) var(--s-2); width: auto; }
+.sf-drawer .play-chat-search { margin: var(--s-3) 0 0; }
+.play-chat-group { display: flex; flex-direction: column; gap: 2px; }
+.play-chat-group + .play-chat-group { margin-top: var(--s-3); }
+.play-chat-group-head {
+  padding: 4px 12px; font-size: 10.5px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: var(--text-faint);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.play-session.is-branch { margin-left: calc(var(--depth, 1) * 12px); }
+.play-session.is-branch .play-session-hit { padding-top: 7px; padding-bottom: 7px; }
+
+/* Stage layout: the chat as a visual novel */
+.play-theatre { position: relative; overflow: hidden; background: var(--bg); }
+.play-theatre[hidden] { display: none; }
+.play-theatre-bg { position: absolute; inset: 0; height: 100%; opacity: .9; }
+.play-theatre:not(.has-bg) .play-theatre-bg { display: none; }
+.play-theatre:not(.has-bg) { background: radial-gradient(ellipse at 50% 30%, var(--surface-2), var(--bg) 70%); }
+.play-theatre-actors {
+  position: absolute; inset: 0 0 0 0; display: flex; align-items: flex-end; justify-content: center; gap: 0;
+  padding: 0 4%; pointer-events: none;
+}
+.play-theatre-actor {
+  position: relative; flex: 0 1 calc(100% / var(--actors, 1)); max-width: 40%; height: 82%;
+  transition: opacity var(--t-med) var(--ease), filter var(--t-med) var(--ease), transform var(--t-med) var(--ease);
+}
+.play-theatre-actors.has-speaker .play-theatre-actor:not(.is-on) { opacity: .55; filter: brightness(.6) saturate(.7); }
+.play-theatre-actor.is-on { transform: translateY(-1.5%); z-index: 1; }
+.play-sprite {
+  position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; background: none; overflow: visible;
+}
+.play-sprite.is-speaking { box-shadow: none; animation: none; }
+.play-sprite .media-frame, .play-sprite .media-frames { position: absolute; inset: 0; height: 100%; background: transparent; }
+.play-theatre-box {
+  position: absolute; left: 50%; bottom: var(--s-4); transform: translateX(-50%); z-index: 2;
+  width: min(calc(100% - 2 * var(--s-4)), 880px); max-height: 42%; overflow-y: auto;
+  padding: var(--s-3) var(--s-5) var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-3);
+  background: var(--glass); -webkit-backdrop-filter: blur(var(--blur-glass)); backdrop-filter: blur(var(--blur-glass));
+  cursor: pointer; outline: none;
+}
+.play-theatre-box:focus-visible { border-color: var(--accent-ring); }
+.play-theatre-name { min-height: 1em; margin-bottom: 4px; font-size: 11.5px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: var(--accent-text); }
+.play-theatre-text { max-width: none; margin: 0; font-family: var(--font-read); font-size: var(--read-size); }
+.play-theatre-text > p { margin: 0 0 .6em; }
+.play-theatre-text.is-player { font-style: italic; color: var(--text-dim); }
+.play-theatre-foot { display: flex; align-items: center; gap: var(--s-2); margin-top: 4px; font-size: 11.5px; color: var(--text-faint); }
+.play-theatre-count { font-variant-numeric: tabular-nums; }
+.play-theatre-tap { margin-left: auto; }
+.play-theatre-box.at-end .play-theatre-tap { visibility: hidden; }
+
+/* Chat settings, notes, personas */
+.play-set { display: flex; flex-direction: column; gap: var(--s-5); }
+.play-set-sec { display: flex; flex-direction: column; gap: var(--s-3); }
+.play-set-sec h3, .play-note-sec h3 { font-size: 10.5px; font-weight: 650; letter-spacing: .16em; text-transform: uppercase; color: var(--text-faint); }
+.play-set-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--text-faint); }
+.play-set-order { width: fit-content; max-width: 100%; flex-wrap: wrap; }
+.play-set-members { display: flex; flex-direction: column; gap: var(--s-2); }
+.play-set-member { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(90px, 1.2fr) auto auto auto; align-items: center; gap: var(--s-2); }
+.play-set-member-name { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.play-set-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); }
+.play-note { display: flex; flex-direction: column; gap: var(--s-5); }
+.play-note-fields { display: flex; flex-direction: column; gap: var(--s-3); }
+.play-note-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--s-3); }
+.play-note-sec { display: flex; flex-direction: column; gap: var(--s-3); padding-top: var(--s-4); border-top: 1px solid var(--line); }
+.play-personas-wrap { display: flex; flex-direction: column; gap: var(--s-4); }
+.play-personas { display: flex; flex-direction: column; gap: var(--s-3); }
+.play-persona {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--s-3);
+  padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface-1);
+}
+.play-persona.is-active { border-color: var(--accent-ring); background: var(--accent-soft); }
+.play-persona-face { padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; }
+.play-persona-main { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.play-persona-row { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.play-persona-actions { display: flex; flex-direction: column; align-items: flex-end; gap: var(--s-2); }
+.play-personas-add { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+
+@media (max-width: 719.98px) {
+  .play-member { padding-right: 4px; }
+  .play-member-name, .play-order-chip { display: none; }
+  .play-notices { padding: 0 var(--s-2); }
+  .play-theatre-box { bottom: var(--s-2); width: calc(100% - 2 * var(--s-2)); padding: var(--s-2) var(--s-3); max-height: 46%; }
+  .play-theatre-text { font-size: calc(var(--read-size) - 2px); }
+  .play-theatre-actor { max-width: 60%; height: 70%; }
+  .play-set-member { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+  .play-set-member .play-set-talk { grid-column: 1 / -1; }
+  .play-qr-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .play-persona { grid-template-columns: auto minmax(0, 1fr); }
+  .play-persona-actions { grid-column: 1 / -1; flex-direction: row; justify-content: flex-end; }
 }

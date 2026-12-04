@@ -10,8 +10,21 @@ import { starterArt, artSlug, STARTER_ART_BASE } from '../app/js/data/starter-ar
 
 const app = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'app');
 
+// Starters marked `art: false` (0.3.0: the house and country worlds) ship no pictures and no folder;
+// they open with the letter placeholders.
+const ILLUSTRATED = STARTERS.filter((s) => s.art !== false);
+
+test('starters without art have no pictures and no folder', () => {
+  for (const s of STARTERS.filter((x) => x.art === false)) {
+    const art = starterArt(s);
+    assert.equal(art.cover, null);
+    assert.deepEqual([art.cast, art.sprites, art.places].map((m) => Object.keys(m).length), [0, 0, 0]);
+    assert.ok(!fs.existsSync(path.join(app, STARTER_ART_BASE, s.id)), `${s.id}: no picture folder`);
+  }
+});
+
 test('every starter character, place and cover has its picture', () => {
-  for (const s of STARTERS) {
+  for (const s of ILLUSTRATED) {
     const art = starterArt(s);
     const files = [art.cover, ...Object.values(art.cast), ...Object.values(art.sprites), ...Object.values(art.places)];
     assert.equal(Object.keys(art.sprites).length, s.cast.length);
@@ -27,7 +40,7 @@ test('every starter character, place and cover has its picture', () => {
     const onDisk = fs.readdirSync(path.join(app, STARTER_ART_BASE, s.id)).sort();
     assert.deepEqual(onDisk, files.map((f) => path.basename(f)).sort(), `${s.id}: folder matches the data`);
   }
-  assert.deepEqual(fs.readdirSync(path.join(app, STARTER_ART_BASE)).sort(), STARTERS.map((s) => s.id).sort());
+  assert.deepEqual(fs.readdirSync(path.join(app, STARTER_ART_BASE)).sort(), ILLUSTRATED.map((s) => s.id).sort());
 });
 
 test('picture names come from the entry name', () => {

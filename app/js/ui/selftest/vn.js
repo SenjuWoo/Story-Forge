@@ -98,6 +98,43 @@ export const steps = [
     }
   },
   {
+    name: 'busts are talking portraits: each reports a tier, the speaker moves its mouth while the line types',
+    async run(app, { go, click, waitFor, expect }) {
+      const p = app.project.get();
+      const { importImage } = await import('../media.js');
+      const { tinyPicture } = await import('../manga-demo.js');
+      let n = 0;
+      for (const c of (p.codex || []).filter((e) => e.type === 'character')) {
+        if (c.imageAssetId) continue;
+        c.imageAssetId = (await importImage(app, tinyPicture(++n, 96), { gallery: false })).id;
+      }
+      await app.saveProject({ now: true });
+      const s = scene(app);
+      s.cursor = 0;
+      await go(`#/p/${pid}/codex`);
+      await openScene(app, go, waitFor);
+      const ui = app.settings.ui;
+      const keep = { reduceMotion: ui.reduceMotion, typewriter: ui.typewriter, tts: ui.tts };
+      try {
+        // Advance until a line is typing and a bust with a picture speaks it.
+        ui.reduceMotion = false; ui.typewriter = true; ui.tts = false;
+        let talking = null;
+        for (let i = 0; i < 40 && !talking; i++) {
+          await click('.vn-stage');
+          talking = document.querySelector('.vn-bust.is-speaking .talking.is-speaking');
+        }
+        const busts = [...document.querySelectorAll('.vn-bust .talking')];
+        expect(busts.length >= 1, 'busts mount through the talking portrait');
+        await waitFor(() => busts.every((b) => b.dataset.tier)).catch(() => { throw new Error('a bust never reported a tier'); });
+        expect(busts.every((b) => ['A', 'B', 'C'].includes(b.dataset.tier)), `tiers: ${busts.map((b) => b.dataset.tier).join(', ')}`);
+        expect(talking, 'the speaker\'s mouth moves while the line types');
+        await waitFor(() => !talking.classList.contains('is-speaking')).catch(() => { throw new Error('the mouth kept moving after the line was shown'); });
+      } finally {
+        Object.assign(ui, keep);
+      }
+    }
+  },
+  {
     name: 'buildVnPlayerHtml makes a self-contained document',
     async run(app, { expect }) {
       const p = app.project.get();

@@ -9,6 +9,8 @@ import {
   promptDialog, toast, icon
 } from './kit.js';
 import { intervene, worldEvent, novelise, simTime } from '../core/sim.js';
+import { timeSkip } from '../core/sim-god.js';
+import { skipOptions } from '../core/sim-view.js';
 import { newChapter } from '../core/schema.js';
 import { NEEDS } from '../data/index.js';
 import { formatRoute } from './router.js';
@@ -79,16 +81,27 @@ export async function surprise(v, { hint = '' } = {}) {
   return ev;
 }
 
-/** Skip-ahead menu: 1 hour, until morning, 1 day (rules mode, fast). */
+/**
+ * Skip-ahead menu at the world's scale. Short spans (an hour, until morning, a day) run as fast
+ * rules ticks with progress; longer ones (a week up to ten years) are a time skip that saves a
+ * checkpoint first and ends with a summary line in the feed.
+ */
 export function skipMenu(v, anchor) {
   const sim = v.getProject().sim;
   if (!sim) return null;
-  const go = (kind, label) => v.runner.skip(skipTicks(kind, v.getProject().sim), label);
-  return Menu(anchor, [
-    { label: 'One hour', icon: 'clock', hint: `${skipTicks('hour', sim)} ticks`, onClick: () => go('hour', 'Skipping an hour') },
-    { label: 'Until morning', icon: 'sun', hint: `${skipTicks('morning', sim)} ticks`, onClick: () => go('morning', 'Skipping to the morning') },
-    { label: 'One day', icon: 'skip', hint: `${skipTicks('day', sim)} ticks`, onClick: () => go('day', 'Skipping a day') }
-  ], { label: 'Skip ahead', minWidth: 220 });
+  const ICONS = { hour: 'clock', morning: 'sun', day: 'skip' };
+  const TASK = { hour: 'Skipping an hour', morning: 'Skipping to the morning', day: 'Skipping a day', week: 'Skipping a week', month: 'Skipping a month', season: 'Skipping a season', year: 'Skipping a year', decade: 'Skipping ten years' };
+  const items = skipOptions(sim).map((o) => {
+    const ticks = o.ticks === null ? skipTicks(o.id, sim) : o.ticks;
+    const label = TASK[o.id] || `Skipping ${o.label.toLowerCase()}`;
+    return {
+      label: o.label, icon: ICONS[o.id] || 'skip', hint: `${ticks} tick${ticks === 1 ? '' : 's'}${o.fast ? '' : ' · summary'}`,
+      onClick: () => (o.fast
+        ? v.runner.skip(o.ticks === null ? skipTicks(o.id, v.getProject().sim) : o.ticks, label)
+        : v.runner.act(label, (signal) => timeSkip(v.getProject(), { ticks, signal })))
+    };
+  });
+  return Menu(anchor, items, { label: 'Skip ahead', minWidth: 240 });
 }
 
 /** "Why did they do that?" from the event's minute: the director's thought, the plan, the pressing need. */

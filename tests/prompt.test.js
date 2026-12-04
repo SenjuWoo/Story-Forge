@@ -262,3 +262,18 @@ test('buildDigest fits its budget', () => {
   assert.ok(d.length / 3.6 <= 301, `digest ${d.length} chars`);
   assert.ok(buildDigest(p).includes('Characters:'));
 });
+
+test('0.3.0 report: lore with reasons, recall, card, banned words; prompt.js re-exports the card helpers', async () => {
+  const mod = await import('../app/js/core/prompt.js');
+  for (const n of ['greetingsFor', 'cardFields', 'characterValues']) assert.equal(typeof mod[n], 'function', n);
+  const { p } = sample();
+  p.settings.customDirective = 'No clichés.{{banned "shiver"}}';
+  const { report } = buildProse({ project: p, taskId: 'write.continue', contextTokens: 32000 });
+  assert.ok(Array.isArray(report.loreDetail) && report.loreDetail.every((r) => typeof r.why === 'string'));
+  assert.equal(report.loreDetail.find((r) => r.name === 'Fog Rule').why, 'always in context');
+  assert.equal(report.loreDetail.find((r) => r.name === 'Ward Law').reason, 'no-match');
+  assert.deepEqual(report.banned, ['shiver']);
+  assert.equal(report.card, null, 'no explicit lead character');
+  assert.equal(report.recallMode, 'keywords');
+  assert.ok(Array.isArray(report.recall));
+});

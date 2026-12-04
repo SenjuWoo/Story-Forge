@@ -1,0 +1,28 @@
+{
+  "entries": {
+    "0": {
+      "uid": 0,
+      "key": ["breakwater"],
+      "keysecondary": [],
+      "comment": "The breakwater",
+      "content": "A mile of black stone that the sea climbs over every winter.",
+      "constant": false,
+      "selective": true,
+      "order": 100,
+      "position": 0,
+      "disable": false
+    },
+    "1": {
+      "uid": 1,
+      "key": ["lighthouse"],
+      "keysecondary": [],
+      "comment": "The lighthouse",
+      "content": "Dark for eleven years. Everyone still watches it.",
+      "constant": false,
+      "selective": true,
+      "order": 90,
+      "position": 0,
+      "disable": false
+    }
+  }
+}

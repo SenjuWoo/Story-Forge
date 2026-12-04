@@ -7,8 +7,8 @@ where this page adds detail, the code in `app/js/ui/` matches this page.
 
 Files: `app/index.html`, `app/js/ui/{main,app,shell,shell-data,shell-topbar,shell-palette,
 shell-models,shell-inspector,router,errors,oauth,selftest}.js`, `app/js/ui/views/{home,onboarding,
-settings,placeholder}.js`, `app/js/ui/settings-{models,ui,data}.js`,
-`app/css/{shell,view-home,view-settings}.css`.
+settings,placeholder}.js`, `app/js/ui/settings-{models,ui,data}.js`, `app/js/ui/setup.js`,
+`app/css/{shell,view-home,view-settings,setup}.css`.
 
 ## 1. Boot
 
@@ -21,8 +21,9 @@ settings,placeholder}.js`, `app/js/ui/settings-{models,ui,data}.js`,
 4. `configureLLM({ proxyBase: isLauncher ? '/api/proxy' : null, getKey })`, then
    `ctx.proxyBase`, `ctx.getKey` and `ctx.fetchImpl` are set for the image engine.
 5. `createApp(...)` builds `app` (also `globalThis.storyforge` for devtools).
-6. OpenRouter sign-in return (`?code=`) is finished, `mountShell()` renders, onboarding opens
-   when `settings.onboarded` is false, URL hooks run, and `?selftest=1` runs the self-test.
+6. OpenRouter sign-in return (`?code=`) is finished, `mountShell()` renders, the first-run screen
+   (`views/onboarding.js`, see "Setup and first run" below) opens when `settings.onboarded` is
+   false, URL hooks run, and `?selftest=1` runs the self-test.
 
 A boot failure shows a plain message with Reload and an offline-demo link, never a blank page.
 
@@ -215,10 +216,52 @@ app.saveProject();
   `accent`, `typewriter`, `reduceMotion`, `livingImages`, `soundscape`, `tts`, `ttsVoice`,
   `immersive`. Read `app.settings.ui.reduceMotion`, not `app.settings.reduceMotion` (LIVING.md
   shows the wrong path). `<html data-reduce-motion="true">` is set too.
-- `app.speak(text, { voice, rate })`: `Promise<boolean>`, chunked speech synthesis with
-  `settings.ui.ttsVoice`. `app.stopSpeaking()` cancels.
+- `app.speak(text, { voice, rate, entry, split, onLevel, onStart, onEnd, signal })`:
+  `Promise<boolean>` (true when it finished). With `entry`, quoted dialogue is read in that
+  character's voice and the rest in the narrator's (`split: 'one'` reads all of it in the entry's
+  voice). The browser voices or the speech server read it sentence by sentence. `onLevel(0..1)`
+  drives a talking portrait's mouth. `voice` and `rate` still set a browser voice for the narrator, as
+  older callers expect. `app.stopSpeaking()` cancels. Also `app.listVoices(engine)`,
+  `app.refreshServerVoices()`, `app.findVoiceServers()`, `app.speechSettings()`. Voices,
+  servers and `micButton(app, { onText, onPartial, lang, label, class })` from `ui/voice.js`:
+  `docs/VOICE.md`. Settings: `settings.speech`, `settings.speechProviders` (no key there).
 - `app.modelLabel(role = 'writer')`: `Promise<string>`, e.g. "Offline demo",
   "OpenRouter - deepseek/...", "openrouter/free", "AI Horde - 12 community models".
+
+### Setup and first run (`app/js/ui/setup.js`, SPEC 6.21)
+
+- `setupStatus(app)`: what works right now, from the settings and the last check, with no network:
+  `{ words, pictures, voice, problems, checkedAt }`. Each area is
+  `{ area, ok, state: 'ok'|'unchecked'|'problem'|'off', label, fix }`; `problems` is
+  `[{ area, server?, message, fix }]`, one plain fix each. Any view may read it (a status dot, a
+  hint); it never changes anything.
+- `runSetupCheck(app, { signal, apply, pictures, detect, onLines, userChose, prove })`:
+  `Promise<{ detect, plan, lines, stopped }>`. After `signal` aborts nothing more is applied,
+  nothing is recorded as failed and `settings.setup` is not written (a candidate already in place
+  stays, unproven); `userChose()` true ends the words part without touching the writer again.
+  Plans are merged into `app.settings` in place (nested objects and the providers list keep their
+  identity; providers are only appended). `prove: { text, picture }` replaces the proofs
+  (self-test). Asks the launcher what runs (`GET api/detect` through `app.ctx.fetchImpl`, skipped
+  without the launcher), makes the plan (`core/setup.js makePlan`), applies it only when `apply`
+  is true, proves the words with one short line and, for a picture server on this PC (or every
+  service with `pictures: 'all'`), one small picture. `onLines` gets the live state of the three
+  lines. Records `settings.setup = { at, text: { ok, cause? }, picture?: { ok, cause? }, plan: {
+  problems } }`. `detect` replaces the launcher call (self-test).
+- `SetupChecklist({ lines, onChange, onUse })`: the three lines (`.setup-line[data-area]` with
+  `data-state`), each with `.setup-change`; `.setup-use` appears when a working program was found
+  for a line that fails.
+- `setupSection(app)`: the Setup box at the top of Settings > Models (`.setup-box`, button
+  `.setup-check` "Check everything again", `.setup-problems`, `.setup-st`). Never applies a plan.
+- `openStImport(app, { files?, onDone? })`: the "Bring my SillyTavern" sheet (`.st-modal`, steps
+  `.st-step[data-step="where"|"what"|"run"|"done"]`, primary button `.st-run`). With `files` it
+  starts from those (the same core as the launcher route). Home's `.home-st` and `#/home?import=sillytavern` open it.
+- `showOnboarding(app, { detect?, apply?, prove? })`: the first-run screen. It applies the plan on
+  a real first run only (no `settings.setup` yet, the writer still the shipped AI Horde default,
+  not `?demo=1` or `?selftest=1`); otherwise it shows what it finds and proves what is set. Start
+  and Skip stop a running check; a route picked under Words > Change wins. Selectors: `.onb`,
+  `.onb .setup-line[data-area]`, `.onb-route[data-route]` (behind Words > Change),
+  `.onb-more-change` (rating, style, theme), `.onb-st-open`, `.onb-recheck`, `.onb-start`,
+  `.onb-skip`.
 
 ### Shell hooks
 
@@ -238,6 +281,9 @@ app.saveProject();
 | `presets:changed` | presets or `null`. Emitted by a library import, which replaces `app.presets` (and `ctx.presets`) with a new object; emit it yourself after you change presets. Always read `app.presets` at use time, never keep a reference from `mount`. |
 | `route` | route |
 | `view:ready` | `{ name, state }` |
+| `play:reply` | `{ sessionId, messages }`: new replies in Play (the sound hook; emitted by the Play view). |
+| `marks:changed` | `{ assetId, marks }`: a picture's face marks were saved or removed ("Mark the face"); talking portraits of that picture rebuild. |
+| `voices:changed` | `{ engine }`: the speech server's voice list was read again. |
 
 ### Commands: `app.commands.register({ id, title, hint, icon, run, when }) -> dispose`
 
@@ -267,7 +313,7 @@ offline demo, import, export, close story and the four themes.
 ## 6. Self-test
 
 `?selftest=1` boots on a memory store with the offline demo writer, then runs step files in this
-order: `shell, forge, write, play, vn, manga, world, codex, presets, gallery` from
+order: `shell, forge, write, play, vn, manga, world, codex, presets, gallery, setup` from
 `app/js/ui/selftest/<name>.js`. A missing file (404) is listed under `skipped`. The verdict is
 written to `<pre id="selftest-result">` as JSON
 `{ ok, passed, failed: [{ step, error }], skipped, steps, ms }` and shown in an overlay.
@@ -311,7 +357,14 @@ Rules: steps share one app and run in order, so start each step with `go()` and 
 it needs. A step fails on any uncaught error or unhandled rejection during it, and on a view that
 mounted with `data-view-state="error"` when the step checks for it. Avoid
 `requestAnimationFrame` and `transitionend` waits (headless virtual time); the self-test sets
-`reduceMotion`, turns off the typewriter and living images.
+`reduceMotion`, turns off the typewriter and living images. A step that needs motion (the talking
+bust step in `selftest/vn.js`) turns it on for itself and restores the settings in `finally`.
+
+Steps for talking portraits and voices: `shell` "settings: the Voices section renders"; `gallery`
+"look lock: a picture with blink and talk frames plays them" (Blink and talk shows a `.media-frames.talking[data-tier]` with a canvas, the Talk
+switch sets `is-speaking`, "Mark the face" is offered) and "talking portrait: marks on a picture beat
+face finding"; `vn` "busts are talking portraits" (every bust has a tier, the speaker's mouth moves
+while its line types and stops after).
 
 Useful selectors: `#view[data-view][data-view-state]`, rail buttons `[data-rail="<name>"]`, the
 task Stop button `.shell-task-stop`, save state `.shell-save[data-state]`, palette
@@ -327,16 +380,17 @@ All are query parameters before the hash (`/?demo=1&seed=1#/home`).
 | `only=shell,write` | With `selftest=1`: run only those step files (`python tests/e2e/smoke.py --url-extra "only=shell,write"`). |
 | `demo=1` | Memory store and the offline demo writer, onboarding skipped. Nothing is saved. |
 | `seed=1` | With `demo=1`: adds the first starter world to the library. |
-| `open=onboarding` | With `demo=1`: shows onboarding step 1. |
+| `open=onboarding` | With `demo=1`: shows the first-run screen (it checks, never applies). |
 | `open=palette \| settings \| models \| switch \| inspector \| project` | Opens that surface after boot. `project` opens the first project on `tab` (default `write`). |
 | `tab=<name>` | Settings tab for `open=settings`, or the project view for `open=project`. |
 | `theme=oled\|dusk\|ember\|paper` | Theme for this load. It changes the live settings, so on a real library the next settings save keeps it. The paint mirror is not written while the flag is present. |
 | `motion=off` | Reduce motion for this load, same rules as `theme`. |
 | `debug=1` | Uncaught errors also show as toasts. |
+| `shot=play-new \| play-chat \| play-stage` | With `demo=1&seed=1&open=project&tab=play`: the new-session dialog, a group chat of three, the same chat in the Stage layout. |
 
 Screenshot recipes used for visual QA (1440x900 unless noted):
 
-- `/?demo=1&open=onboarding&motion=off` onboarding step 1
+- `/?demo=1&open=onboarding&motion=off` the first-run screen
 - `/?demo=1&seed=1&motion=off` Home with the starters and one project
 - `/?demo=1&open=models&motion=off` Settings, Models tab
 - `/?demo=1&seed=1&open=palette&motion=off` command palette
@@ -354,4 +408,68 @@ Every view uses these instead of calling `images.js`, `living.js` and `soundscap
 | `importImage(app, fileOrDataUrl, { caption, link, project, gallery = true })` | A picture from the user (drop, paste, file picker) becomes an asset, scaled to 1600 px. Resolves `{ id, dataUrl, width, height }`. |
 | `addToGallery(project, { assetId, caption, prompt, link })` | Gallery item, newest first. |
 | `LivingFrame(app, { assetId, src, preset, hint, fit, interactive, ratio, label, class, living })` | `{ el, set({ assetId, src, preset, hint }), snapshot(), pause(), resume(), destroy() }`. Shows an asset as a living image (a plain picture when living images are off), a soft placeholder when empty. Fills its parent, or pass `ratio` (`'16 / 9'`). `hint` (a prompt or scene text) picks the motion preset when `preset` is not given. Call `destroy()` in `unmount`. |
+| `FramePlayer(app, { base, blink, talk, fit, label, class, entry })` | `{ el, portrait, talk(on), setLevel(v), pulse(text), destroy() }`. A picture with painted blink and talk frames, now a thin wrapper over `talkingPortrait` (`ui/talking.js`, `docs/LIVING.md` "Talking portraits"). |
 | `ambience(app)` | The app's one soundscape: `play(ambienceId)`, `stop()`, `toggle(ambienceId)`, `on`, `current`. `play` does nothing while `settings.ui.soundscape` is off. Ambience ids come from the genre (`GENRES[].ambience`) or a living preset's `particles`. |
+
+## 9. Codex lore controls (`app/js/ui/codex-lore.js`)
+
+The codex edits the 0.3.0 lore, card and recall data (SPEC 6.17) in plain words. Every control
+writes straight into the project and saves; nothing here builds a prompt.
+
+| Export | What it is |
+| --- | --- |
+| `LoreSection(project, entry, onChange)` | The "When this is used" sheet section (`data-section="when"`) of a lore, place, faction or item entry: also-needs words and their logic, where it goes (`POSITION_OPTIONS`; depth and role appear for "Inside the story", the outlet name for an outlet), chance, who it belongs to (whole story, a character, one chat, the reader's persona) and a folded `details.cx-lore-adv` with the advanced switches. Each hint names the SillyTavern term. Writes `entry.lore` sparse: a value equal to the default is removed. |
+| `CardInstructions(project, entry, onChange)` | The "Card instructions" section (`data-section="card"`) of a character: their system prompt, post-history instructions and character note with its depth and role, through `setCardField`. |
+| `openLoreRules(app, project)` | Drawer (`.cx-lore-drawer`): project lore settings, "Use the card's own instructions" (`project.settings.cardPrompts`) and recall (off / keywords / meaning, share of the context, pieces, embedding model). |
+| `openDataBank(app, project)` | Drawer (`.cx-bank-drawer`): notes recall can search (`project.memory.documents`): new note, add text files, rename, scope (whole story, a character, one chat), remove. |
+
+The codex "more" menu and the command palette open both drawers (`codex.lore.rules`,
+`codex.databank`). The context inspector (`shell-inspector.js`) lists the lore that went in and
+why, what stayed out and why (folded), the lead's card instructions, the recalled pieces with
+their scores, and banned words.
+
+## 10. World view (`app/js/ui/views/world.js`)
+
+The living world at every scale (SPEC 6.12, 6.18). The engine (`core/sim*.js`) does all the
+thinking; the view reads it through `core/sim-view.js` and changes it only through the runner
+(`world-runner.js`: one lock, so nothing lands inside a tick that is later rolled back).
+
+| Part | File | What it is |
+| --- | --- | --- |
+| Start screen | `views/world.js` | Your worlds (parked worlds with Open, `.world-open`), the cast, the scale picker (`ScalePicker`, `.world-scale-card[data-scale]` with the scale's one-line description; a starter's `scale` is preselected), the mode cards, then seed (the first number input in `.world-start-opts`), time per tick (the scale's choices) and the call cap. "Bring the world to life" (`.world-begin`) calls `createWorld`, which parks a world that is still active. |
+| Clock bar | `views/world.js`, `world-modes.js` | Time (the calendar at country and world scale), Play/Step/speed, Model/Rules (`.world-mode`), the role switch (`RoleSwitch`, `.world-role`: Watch / Live in it / Play god, always visible; Live asks who you are when nobody is chosen yet) and the world switcher (`WorldSwitcher`, `.world-worlds`: switch, new world, rename, fork, delete), the call meter. |
+| Map | `world-map.js` | A flat world shows every place (0.2.0). A nested world shows one level: a place with places inside gets a zoom-in (`.world-node-zoom`) that sets `sim.focusId` (`setFocus`), a breadcrumb (`.world-crumbs`, "Everywhere" first) goes back up and says who stands on the level place itself and how many are elsewhere. People appear on the card at this level that holds where they are; dormant people are dimmed, the player is ringed. |
+| God tools | `views/world.js`, `world-god.js`, `world-tools.js` | Shown in Play god only (Novelise stays in every role): World event, Surprise, Powers (`godMenu`: weather, season, bless, curse, lift, disaster, plague, festival, any event row, war, peace, meet, feel, kill, revive, newcomer, new faction, fork; each a small form that calls `godAct`), Skip ahead (`skipOptions`: fast rules ticks for an hour to a day, a time skip with a summary for a week to a year), Reset (drops the active world; parked worlds stay). |
+| Side panels | `views/world.js`, `world-panels.js` | Tabs Feed, Character (labelled Person when the Society tab shows, so six tabs fit), Place, Society (city scale and up, or wherever factions act: resources as meters, stances, holdings, crowds, ongoing states), Time (`.world-cp-save`, checkpoints newest first, `.world-cp-rewind` in Play god), You (the player's turn in Live in it: what they see, `.world-player-opt` moves, free text `.world-player-input` with "Do it", Suggest; outside Live a button to start). Switching into Live opens You. |
+
+Runner additions: `runner.act(label, fn)` pauses the loop and runs `fn(signal)` under the lock as an
+`app.task` with Stop, then saves and redraws (player turns, god tools, time skips). In Live in it
+Play keeps ticking and the player simply waits; a turn is one tick around the player.
+
+Self-test steps (`selftest/world.js`) cover the role switch (Watch hides the god tools, a Live turn
+ticks once, Play god brings them back), save and rewind on the timeline, the scale picker on the
+country starter, and zooming into a place and back out by the breadcrumb.
+
+## 11. Play view (`app/js/ui/views/play.js`)
+
+Chat, group chat and adventure (SPEC 7.6, 6.20; the user guide is `docs/CHAT.md`). The view only
+wires parts together; every model call goes through `core/play.js` inside `app.task`.
+
+| Part | Module | What it does |
+| --- | --- | --- |
+| Chats panel | `play-chats.js` | Search every chat (`.play-chat-search`), chats grouped by member (`chatsByMember`, `.play-chat-group`), branches indented under their parent (`.play-session.is-branch`), per chat: rename, pin, duplicate, back to a checkpoint, save as SillyTavern JSONL / text / Markdown, delete. Head: Personas (`.play-personas-btn`), import a `.jsonl` (`.play-import-btn`), New (`.play-new-btn`). Below 1000 px it is a drawer. |
+| Scene bar | `views/play.js`, `play-members.js` | Title, place, who is present: in an adventure the cast chips (`.play-cast-chip`), in a chat the member bar (`.play-member`: tap = speaks now, drag = order, right-click = mute, order, leave; `.play-order-chip` names the turn order) and the outfit menu; who you are; Messages / Stage (`.play-layout-btn`), Notes (`.play-note-btn`), Chat settings (`.play-settings-btn`), soundscape, continuity, More. |
+| Conversation | `play-messages.js` | Keyed message list. Per message: swipe (the right arrow on a reply's last version writes another), `.play-regen` on the last reply, edit as a new version, copy, read aloud, illustrate, and More (`.play-msg-more`): another version, keep writing, branch, checkpoint, hide / show, why this reply, delete one, delete from here. Marks: hidden (`.is-hidden`), checkpoints, stale (`.play-msg-stale` with Fine / Clear all). System lines (`.play-msg--system`). The writing bubble shows the speaker's face, speaking, and "X is writing". |
+| Stage | `play-stage.js` | `.play-theatre`: the scene picture, the members as sprites (`.play-theatre-actor`, the speaker lit), one line in `.play-theatre-box` (tap, Space, Enter or Right = next; Left or `.play-theatre-back` = previous; `.play-theatre-count`). New replies stream into the box. |
+| Faces | `play-portrait.js` | `speakerPortrait` makes every face in Play; `setSpeakingFor(id, on)` while a reply streams or is read aloud. |
+| Lines above the composer | `views/play.js` | Temporary chat with Keep it (`.play-keep`), the scene moved with undo (`.play-moved-undo`), members who could not answer with Try again (`.play-failed-retry`), auto-play countdown with Let me speak (`.play-auto-stop`). |
+| Composer | `views/play.js`, `play-composer.js` | Suggestions (`.play-chip`), quick replies (`.play-qr-btn`, editor behind `.play-qr-edit`), Do / Say / Story, the input with slash autocomplete (`.play-slash`), Write for me (`.play-impersonate`), Suggest, Continue, Send / Stop. |
+| Dialogs | `play-dialogs.js`, `play-members.js`, `play-notes.js` | New session (mode, who, turn order for a group, place, persona, opening, temporary), Who you are, Chat settings drawer (`.play-set-drawer`), Notes (`.play-note-modal`), Personas (`.play-personas-modal`), continuity, manuscript. |
+
+URL: `?session=<id>` opens a session, `?chatWith=<charId>` starts a chat with that character (the
+Codex sheet's "New chat with ..." and Home's story menu link here).
+
+Self-test steps (`selftest/play.js`) cover a new adventure, a Say turn, regenerate and swipe (an
+edit is a version), suggestions, an edit that persists, the continuity ledger, `?session=`, a group
+of three in turn, a new version of a middle message with the stale mark, hide, branch, Write for
+me, the Stage layout and a slash command (and an unknown one that sends nothing).

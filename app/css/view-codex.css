@@ -149,6 +149,18 @@
 .cx-empty-line { font-size: 12.5px; color: var(--text-faint); padding: 2px 0; }
 .cx-row-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 
+/* Lore: "When this is used", advanced switches, lore rules and data bank drawers */
+.cx-lore-adv { border-top: 1px solid var(--line); padding-top: var(--s-3); }
+.cx-lore-adv > summary { cursor: pointer; font-size: 12.5px; color: var(--text-dim); margin-bottom: var(--s-3); }
+.cx-lore-adv > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cx-lore-rules, .cx-bank { display: flex; flex-direction: column; gap: var(--s-5); }
+.cx-drawer-sec { display: flex; flex-direction: column; gap: var(--s-3); }
+.cx-bank-list { display: flex; flex-direction: column; gap: var(--s-4); }
+.cx-bank-item { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-2); }
+.cx-bank-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.cx-bank-head > .sf-input { flex: 1 1 160px; }
+.cx-bank-meta { font-size: 11.5px; }
+
 /* List editor */
 .cx-listfield { display: flex; flex-direction: column; gap: 6px; }
 .cx-listfield-head { display: flex; flex-direction: column; gap: 2px; }
@@ -191,6 +203,26 @@
 .cx-gallery-pick { display: flex; flex-direction: column; gap: 4px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-2); overflow: hidden; background: var(--surface-1); color: var(--text-dim); font: inherit; font-size: 11.5px; cursor: pointer; text-align: left; }
 .cx-gallery-pick:hover { border-color: var(--accent-ring); }
 .cx-gallery-cap { padding: 0 6px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Look lock: portrait-side actions, the "Keeping the look" editor, place variants, sprite scores */
+.cx-look-actions { display: flex; flex-direction: column; gap: 4px; }
+.cx-look-actions .sf-btn { justify-content: flex-start; }
+.cx-look { display: flex; flex-direction: column; gap: var(--s-4); }
+.cx-look-sec { display: flex; flex-direction: column; gap: var(--s-2); }
+.cx-look-head { display: flex; flex-direction: column; gap: 2px; }
+.cx-outfits, .cx-loras { display: flex; flex-direction: column; gap: 6px; }
+.cx-outfit { display: grid; grid-template-columns: minmax(110px, .7fr) minmax(0, 2fr) auto auto; gap: 6px; align-items: start; }
+.cx-lora { display: grid; grid-template-columns: minmax(0, 1fr) 84px auto; gap: 6px; align-items: center; }
+.cx-outfit-add { align-self: flex-start; }
+.cx-ref-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--s-3); }
+.cx-variant-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--s-3); }
+.cx-ref { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.cx-ref-all, .cx-variants-all { align-self: flex-start; }
+.cx-sprite-look {
+  position: absolute; right: 4px; bottom: 4px; padding: 1px 6px; border-radius: var(--r-pill); font-size: 10.5px; font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--bg) 75%, transparent); color: var(--text-dim); pointer-events: none;
+}
+.cx-sprite-look.is-low { color: var(--warn, #e0a040); }
 
 /* Create flow --------------------------------------------------------------------------------- */
 .cx-create { display: flex; flex-direction: column; gap: var(--s-4); padding-top: var(--s-1); }

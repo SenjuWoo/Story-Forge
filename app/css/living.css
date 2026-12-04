@@ -59,6 +59,11 @@
   .living-img { transition: none; will-change: auto; }
 }
 
+/* media.js FramePlayer (a talking portrait since 0.3.0): fills its box. */
+.media-frames { position: relative; width: 100%; height: 100%; overflow: hidden; }
+/* media.js video toggle (gallery viewer): the video fills the same box as the picture. */
+.media-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+
 /* media.js LivingFrame: a positioned box that holds a living image, a still, or a placeholder. */
 .media-frame {
   position: relative;
@@ -87,3 +92,69 @@
 }
 @keyframes media-sheen { from { background-position: 120% 0; } to { background-position: -100% 0; } }
 [data-reduce-motion="true"] .media-frame[data-state="loading"]::after { animation: none; }
+
+/* ---- talking.js: a portrait that blinks, breathes and talks (0.3.0) ---- */
+.talking { position: relative; width: 100%; height: 100%; overflow: hidden; background: transparent; contain: layout paint; }
+.talking-layer { position: absolute; inset: 0; opacity: 0; transition: opacity .26s var(--ease, ease); }
+.talking-layer.is-shown { opacity: 1; }
+.talking-layer.is-instant { transition: none; }
+.talking-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; pointer-events: none; }
+/* Tier C speaking glow: a soft light that follows the voice level (set by talking.js). */
+.talking[data-tier="C"].is-speaking .talking-layer.is-shown { filter: drop-shadow(0 0 calc(var(--talk-level, 0) * 14px) color-mix(in srgb, var(--accent, #ff7a3d) 55%, transparent)); }
+[data-reduce-motion="true"] .talking-layer { transition: none; }
+[data-reduce-motion="true"] .talking.is-speaking .talking-layer.is-shown { filter: none; }
+@media (prefers-reduced-motion: reduce) { .talking-layer { transition: none; } }
+
+/* Visual novel busts are talking portraits: bottom-aligned, soft edges for a portrait with its own background. */
+.vn-bust .talking { position: relative; width: 100%; height: 100%; }
+.vn-bust.is-framed .talking {
+  -webkit-mask-image: radial-gradient(ellipse 56% 60% at 50% 46%, #000 52%, transparent 100%), linear-gradient(to bottom, transparent 0, #000 12%, #000 100%);
+  mask-image: radial-gradient(ellipse 56% 60% at 50% 46%, #000 52%, transparent 100%), linear-gradient(to bottom, transparent 0, #000 12%, #000 100%);
+  -webkit-mask-composite: source-in; mask-composite: intersect;
+}
+
+/* ---- living-panel.js: "Bring this picture to life" in the gallery viewer ---- */
+.gv-life-opt { display: flex; flex-direction: column; gap: 4px; padding: var(--s-2, 8px) 0; }
+.gv-life-opt + .gv-life-opt { border-top: 1px dashed var(--line); }
+.gv-life-opt-head strong { font-weight: 600; font-size: 13.5px; }
+.gv-life-opt-text { margin: 0; font-size: 12.5px; line-height: 1.45; }
+.gv-life-opt-actions { display: flex; flex-wrap: wrap; gap: var(--s-2, 8px); }
+
+/* ---- living-marks.js: "Mark the face" ---- */
+.lm { display: flex; flex-direction: column; gap: var(--s-3, 12px); }
+.lm-help { margin: 0; }
+.lm-row { display: flex; gap: var(--s-4, 16px); align-items: flex-start; flex-wrap: wrap; }
+.lm-stage { position: relative; max-width: 100%; flex: 0 1 auto; border-radius: 8px; overflow: hidden; background: #000; cursor: crosshair; touch-action: none; user-select: none; }
+.lm-img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.lm-box { position: absolute; border: 1.5px dashed color-mix(in srgb, var(--accent, #ff7a3d) 80%, white); border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 1px rgba(0,0,0,.45); }
+.lm-mark { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: grab; display: grid; place-items: center; }
+.lm-mark:focus-visible { outline: 2px solid var(--accent-ring, #fff); outline-offset: 2px; }
+.lm-mark.is-dragging { cursor: grabbing; }
+.lm-mark-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--accent, #ff7a3d); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.6); }
+.lm-mark[data-which="2"] .lm-mark-dot { background: #fff; border-color: var(--accent, #ff7a3d); }
+.lm-side { display: flex; flex-direction: column; gap: var(--s-2, 8px); width: 200px; flex: 1 0 180px; }
+.lm-preview { position: relative; width: 100%; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: #000; }
+.lm-side-actions { display: flex; gap: var(--s-2, 8px); }
+.lm-side-actions .is-active { border-color: var(--accent-ring); color: var(--accent-text); }
+.lm-size { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+
+/* ---- voice.js: the microphone button ---- */
+.voice-mic { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.voice-mic[hidden] { display: none; }
+.voice-mic-dot { width: 10px; height: 10px; border-radius: 50%; background: color-mix(in srgb, var(--text, #fff) 45%, transparent); }
+.voice-mic.is-listening { border-color: var(--accent-ring, #ff7a3d); }
+.voice-mic.is-listening .voice-mic-dot { background: #e5484d; box-shadow: 0 0 0 4px color-mix(in srgb, #e5484d 30%, transparent); animation: voice-mic-pulse 1.1s ease-in-out infinite; }
+@keyframes voice-mic-pulse { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, #e5484d 12%, transparent); } }
+[data-reduce-motion="true"] .voice-mic.is-listening .voice-mic-dot { animation: none; }
+
+/* ---- settings-ui.js: Voices ---- */
+.set-voice-server { display: flex; flex-direction: column; gap: var(--s-2, 8px); padding: var(--s-2, 8px) 0; }
+.set-voice-server[hidden] { display: none; }
+.set-voice-found { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.set-voice-cast { display: flex; flex-direction: column; gap: 6px; }
+.set-voice-char { display: grid; grid-template-columns: minmax(90px, 160px) minmax(0, 1fr) auto; gap: var(--s-2, 8px); align-items: center; }
+.set-voice-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-h3 { font-size: 13px; font-weight: 600; margin: var(--s-3, 12px) 0 var(--s-2, 8px); }
+.set-mic-out { margin: 0; font-style: italic; }
+.set-mic-out.is-partial { opacity: .7; }
+.set-voice-status { margin: 0; font-size: 12.5px; }

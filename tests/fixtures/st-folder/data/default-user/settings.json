@@ -1,0 +1,22 @@
+{
+  "username": "fixture",
+  "api_key_openai": "fixture-value-that-must-not-leave-the-file",
+  "main_api": "openai",
+  "power_user": {
+    "personas": {
+      "user-default.png": "Wren",
+      "user-second.png": "Captain Ash"
+    },
+    "persona_descriptions": {
+      "user-default.png": { "description": "A courier who never asks what is in the box.", "position": 0, "depth": 2, "role": 0, "lorebook": "" },
+      "user-second.png": { "description": "A retired smuggler with a wooden leg.", "position": 0 }
+    },
+    "default_persona": "user-default.png",
+    "custom_css": "body { color: red }"
+  },
+  "world_info_settings": {
+    "world_info": { "globalSelect": ["Global Lore"] },
+    "world_info_depth": 2,
+    "charLore": []
+  }
+}

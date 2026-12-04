@@ -249,9 +249,10 @@ function gradeVec(id) {
  * Make a still picture come alive inside `container`.
  * @param {HTMLElement} container element to fill (should be positioned; the root is absolute inset 0)
  * @param {{ src?: string, preset?: string|object, interactive?: boolean, fit?: 'cover'|'contain',
- *   reduceMotion?: boolean, seed?: number, debug?: number }} [opts]
- * @returns {{ el: HTMLElement, setSource(src: string): Promise<void>, setPreset(p: string|object): void,
- *   pause(): void, resume(): void, destroy(): void,
+ *   reduceMotion?: boolean, seed?: number, debug?: number, depthSrc?: string|null }} [opts]
+ *   depthSrc: a depth map picture (white = near, "Sharper depth") used instead of the estimate.
+ * @returns {{ el: HTMLElement, setSource(src: string, o?: { depth?: string|null }): Promise<void>, setPreset(p: string|object): void,
+ *   setDepth(src: string|null): Promise<boolean>, pause(): void, resume(): void, destroy(): void,
  *   snapshot(opts?: { particles?: boolean }): string|null,
  *   ready: Promise<string>, step(dt?: number): void, setReduceMotion(on: boolean): void,
  *   setDebugView(mode: number): void, getInfo(): object }}
@@ -662,8 +663,34 @@ export function createLivingImage(container, opts = {}) {
     cx.imageSmoothingQuality = 'high';
     cx.drawImage(img, 0, 0, w, h);
     const data = cx.getImageData(0, 0, w, h).data; // throws SecurityError when tainted
-    const a = analyzeImage(data, w, h);
+    let depth = null;
+    if (depthImg && depthImg.naturalWidth) {
+      // Sharper depth: a depth map made by a depth model replaces the heuristic estimate.
+      try {
+        const dk = Math.min(1, 512 / Math.max(depthImg.naturalWidth, depthImg.naturalHeight));
+        const dc = doc.createElement('canvas');
+        dc.width = Math.max(1, Math.round(depthImg.naturalWidth * dk)); dc.height = Math.max(1, Math.round(depthImg.naturalHeight * dk));
+        const dx = dc.getContext('2d', { willReadFrequently: true });
+        dx.drawImage(depthImg, 0, 0, dc.width, dc.height);
+        depth = { data: dx.getImageData(0, 0, dc.width, dc.height).data, width: dc.width, height: dc.height };
+      } catch { depth = null; }
+    }
+    const a = analyzeImage(data, w, h, ANALYSIS_EDGE, { depth });
+    depthUsed = !!a.external;
     return { width: a.width, height: a.height, maps: a.maps, pivot: a.pivot, focus: a.focus, subject: a.subject };
+  }
+
+  // Sharper depth: an optional depth map picture (white = near) used instead of the estimate.
+  let depthImg = null, depthUsed = false;
+  function loadDepth(src) {
+    if (!src) { depthImg = null; return Promise.resolve(false); }
+    return new Promise((resolve) => {
+      const d = new win.Image();
+      if (!/^(data|blob):/i.test(src)) d.crossOrigin = 'anonymous';
+      d.onload = () => { depthImg = d; resolve(true); };
+      d.onerror = () => { depthImg = null; resolve(false); };
+      d.src = src;
+    });
   }
 
   function activate() {
@@ -761,13 +788,21 @@ export function createLivingImage(container, opts = {}) {
 
   measure();
   ensureParticles(true);
-  loadSource(opts.src);
+  if (opts.depthSrc) loadDepth(opts.depthSrc).then(() => { if (!destroyed) loadSource(opts.src); });
+  else loadSource(opts.src);
 
   return {
     el,
     ready,
-    /** Swap the picture (cross-fades through black when animating). */
-    setSource(src) { if (destroyed) return Promise.resolve(); return loadSource(src); },
+    /**
+     * Swap the picture (cross-fades through black when animating). `{ depth }` (a depth map URL,
+     * or null for the estimate) changes the depth map with it; without it the current map stays.
+     */
+    setSource(src, o = {}) {
+      if (destroyed) return Promise.resolve();
+      if (o && 'depth' in o) return loadDepth(o.depth || null).then(() => (destroyed ? undefined : loadSource(src)));
+      return loadSource(src);
+    },
     /** Switch preset by id or object; numbers and grade ease over ~1 s, particles cross-fade. */
     setPreset(presetOrId) {
       if (destroyed) return;
@@ -776,6 +811,16 @@ export function createLivingImage(container, opts = {}) {
       gradeTgt = gradeVec(preset.grade);
       ensureParticles(false);
       kick();
+    },
+    /**
+     * Use a depth map picture (white = near) instead of the estimated depth, or the estimate again
+     * with null. The shown picture is analysed again; resolves true when the map loaded.
+     */
+    async setDepth(src) {
+      if (destroyed) return false;
+      const ok = await loadDepth(src || null);
+      if (!destroyed && img.naturalWidth && mode !== 'loading' && mode !== 'error') activate();
+      return ok;
     },
     pause() { userPaused = true; kick(); },
     resume() { userPaused = false; kick(); },
@@ -800,7 +845,7 @@ export function createLivingImage(container, opts = {}) {
       return {
         mode, webgl: glVersion, contextLost: glLost, logs: logs.slice(), size: [pxW, pxH], css: [cssW, cssH],
         pixelRatio: dprUsed, fps, throttled, frames, rafFrames, running: running(), reduced: reduced(),
-        preset: preset.id, particles: particles ? particles.particles.length : 0,
+        preset: preset.id, particles: particles ? particles.particles.length : 0, depth: depthUsed ? 'map' : 'estimate',
         analysis: analysis ? { width: analysis.width, height: analysis.height, pivot: +analysis.pivot.toFixed(3), focus: analysis.focus.map((v) => +v.toFixed(3)), subject: +analysis.subject.toFixed(3) } : null
       };
     },

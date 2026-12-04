@@ -1,0 +1,16 @@
+{
+  "entries": {
+    "0": {
+      "uid": 0,
+      "key": ["fog"],
+      "keysecondary": [],
+      "comment": "The fog",
+      "content": "The fog comes in off the cold current every evening and stays until the bells.",
+      "constant": true,
+      "selective": false,
+      "order": 50,
+      "position": 0,
+      "disable": false
+    }
+  }
+}

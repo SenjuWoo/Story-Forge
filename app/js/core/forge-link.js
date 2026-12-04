@@ -146,6 +146,31 @@ export function linkLocations(project) {
     }
     if (f.homeId) homes++;
   }
+  // Living world (0.3.0): place parents, people's factions and faction rivals given as names become ids.
+  for (const p of places) {
+    const parent = str(p.fields.parentId);
+    if (parent && !placeIds.has(parent)) {
+      const hit = resolvePlace(parent, p.id);
+      if (hit) p.fields.parentId = hit.id;
+    }
+  }
+  const factions = entriesOfType(project, 'faction');
+  const factionIds = new Set(factions.map((x) => x.id));
+  const resolveFaction = (name, selfId = null) => (factionIds.has(name) ? factions.find((x) => x.id === name) : resolveName(project, name, { types: ['faction'], excludeId: selfId }));
+  for (const c of entriesOfType(project, 'character')) {
+    const raw = str(c.fields.factionId);
+    if (raw && !factionIds.has(raw)) {
+      const hit = resolveFaction(raw);
+      if (hit) c.fields.factionId = hit.id;
+    }
+  }
+  for (const fx of factions) {
+    if (!Array.isArray(fx.fields.rivalIds) || !fx.fields.rivalIds.length) continue;
+    fx.fields.rivalIds = fx.fields.rivalIds.map((r) => {
+      const hit = resolveFaction(str(r), fx.id);
+      return hit && hit.id !== fx.id ? hit.id : str(r);
+    });
+  }
   return { links: links / 2, homes };
 }
 
@@ -167,6 +192,10 @@ export function characterFromSheet(sheet, fallback = {}) {
   const ext = {};
   if (str(s.home)) ext.home = str(s.home);
   if (str(s.work)) ext.work = str(s.work);
+  // Living world (0.3.0): the faction a person belongs to (a name until linkLocations) and their role in it.
+  const faction = {};
+  if (str(s.faction)) faction.factionId = str(s.faction);
+  if (str(s.factionRole)) faction.factionRole = str(s.factionRole);
   return newEntry('character', {
     name, aliases, summary: str(s.summary) || str(fallback.oneLine), tags: strings(s.tags),
     fields: {
@@ -175,7 +204,7 @@ export function characterFromSheet(sheet, fallback = {}) {
       personality: str(s.personality), drives: str(s.drives), secrets: str(s.secrets), backstory: str(s.backstory),
       intimacy: str(s.intimacy), speechSamples: strings(s.speechSamples), scenario: str(s.scenario),
       firstMessage: str(s.firstMessage), alternateGreetings: strings(s.alternateGreetings), goals: strings(s.goals),
-      relations, schedule: str(s.schedule), ext
+      relations, schedule: str(s.schedule), ext, ...faction
     }
   });
 }
@@ -188,12 +217,19 @@ export function characterFromSheet(sheet, fallback = {}) {
  */
 export function locationFromData(data, fallback = {}) {
   const d = data && typeof data === 'object' ? data : {};
+  // Living world (0.3.0): the place this one is inside (a name until linkLocations), who rules it, how many live there.
+  const extra = {};
+  if (str(d.parent)) extra.parentId = str(d.parent);
+  const ext = {};
+  if (str(d.controlledBy)) ext.controlledBy = str(d.controlledBy);
+  if (Number(d.population) > 0) ext.population = Math.round(Number(d.population));
+  if (Object.keys(ext).length) extra.ext = ext;
   return newEntry('location', {
     name: str(d.name) || str(fallback.name) || 'Unnamed place',
     summary: str(d.summary) || str(fallback.oneLine),
     fields: {
       kind: str(d.kind) || str(fallback.kind), description: str(d.description), atmosphere: str(d.atmosphere),
-      visual: str(d.visual), features: strings(d.features), links: strings(d.links)
+      visual: str(d.visual), features: strings(d.features), links: strings(d.links), ...extra
     }
   });
 }
@@ -216,6 +252,13 @@ export function loreFromData(data) {
   const keys = [...new Set(strings(d.keys))].filter((k) => normalizeName(k) !== normalizeName(name));
   const fields = { category };
   if (type === 'item') fields.description = str(d.summary);
+  if (type === 'faction') {
+    // Living world (0.3.0): goals and methods drive its decisions; rivals start hostile (names until linkLocations).
+    if (str(d.goals)) fields.goals = str(d.goals);
+    if (str(d.methods)) fields.methods = str(d.methods);
+    if (strings(d.rivals).length) fields.rivalIds = strings(d.rivals);
+    if (d.start && typeof d.start === 'object') fields.ext = { start: { ...d.start } };
+  }
   return newEntry(type, { name, keys, summary: str(d.summary), body: str(d.body), fields });
 }
 

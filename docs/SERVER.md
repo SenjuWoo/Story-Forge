@@ -39,10 +39,13 @@ With `--json` a command prints one JSON object on stdout and nothing on stderr u
   - `library`: the library folder (or its nearest existing parent) is writable.
   - `port`: the port is free or already serves Story Forge (`free`, `storyforge` or `other`).
 
-  It also lists which local servers answer: LM Studio 1234, Ollama 11434, KoboldCpp 5001,
-  text-generation-webui 5000, SwarmUI 7801, Stable Diffusion WebUI 7860, ComfyUI 8188 and the
-  ComfyUI backend SwarmUI runs on 7821 (2 s parallel probes; ComfyUI only counts when
-  `GET /system_stats` answers its JSON). `--online` also checks openrouter.ai and aihorde.net.
+  It also lists which local servers answer, from the same probe table `/api/detect` uses (see
+  [Local servers](#local-servers)): text (LM Studio 1234, Ollama 11434, KoboldCpp 5001,
+  text-generation-webui 5000, llama.cpp server 8080, TabbyAPI 5000, vLLM 8000), pictures (SwarmUI
+  7801, Stable Diffusion WebUI 7860, ComfyUI 8188 and the ComfyUI backend SwarmUI runs on 7821)
+  and voice (Kokoro-FastAPI 8880, AllTalk 7851, XTTS API server 8020). 2 s parallel probes; a port
+  only counts when its identifying path answers the expected JSON (ComfyUI `GET /system_stats`).
+  The human output shows each server's kind. `--online` also checks openrouter.ai and aihorde.net.
   `--json` prints `ok, health, version, python, app, library, port, local, online, toolchain,
   payload, problems, warnings`; `health` is `{ok, groups: {<group>: {ok, problems, warnings}}}`
   and every problem or warning is `{check, message, fix}`. `problems` and `warnings` are the same
@@ -51,10 +54,15 @@ With `--json` a command prints one JSON object on stdout and nothing on stderr u
   options (from the argument parser), the views (`app/js/ui/router.js`), the text routes
   (`PROVIDER_TEMPLATES`) and image routes (`IMAGE_PROVIDERS`), the import and export formats (each
   backed by the function that implements it), the exit codes, and whether each local server is up
-  (`--no-probe` skips the probes). Anything it cannot read is listed under `warnings`.
+  (`--no-probe` skips the probes). `local_servers` rows carry `id, kind, provider, source` and a
+  `source_note`; a port taken from a project's documentation rather than seen in a running
+  program is marked "(port from documentation, unverified)". `endpoints` lists the HTTP routes
+  (from `API_ENDPOINTS`), and `sillytavern.found` the SillyTavern folders in the usual places
+  (`null` with `--no-probe`). Anything it cannot read is listed under `warnings`.
 - `route "<request>"` maps a plain request ("make a manga page", "import a SillyTavern card",
-  "use my local ComfyUI", "export EPUB") to the view and its URL hash, the doc that matters and
-  the first step. An unknown request exits 0 with the list of things it knows.
+  "use my local ComfyUI", "export EPUB", "set up pictures", "is it working", "import my
+  SillyTavern") to the view and its URL hash, the doc that matters and the first step. An unknown
+  request exits 0 with the list of things it knows.
 - `verify` runs the three test gates (`node --test tests/`, the server suite, the headless
   smoke) in parallel as one table with one verdict; `--quick` skips the browser smoke and says so;
   `--json` ends with a `failures` list of `{check, cause}`. A check that cannot run (no Node, no
@@ -95,12 +103,66 @@ With `--json` a command prints one JSON object on stdout and nothing on stderr u
 | `/api/store/<coll>` | GET | `[{id, title, updatedAt?, kind?, index?}]`, sorted by id. `title = doc.title \|\| doc.name \|\| id`. The other keys appear only when the document has them. |
 | `/api/store/<coll>/<id>` | GET, PUT, DELETE | `coll` must be one of `projects`, `presets`, `assets`, `settings`. `id` must match `^[A-Za-z0-9_-]{1,64}$`. PUT answers `{"ok":true,"id":…}`. |
 | `/api/proxy/<http\|https>/<host[:port]>/<path>?<query>` | any | Streamed pass-through. Details below. |
+| `/api/detect` | GET, HEAD | What runs on this PC: `{"app":"storyforge","ok":true,"ms":…,"servers":[…]}`. Details below. |
+| `/api/st/find` | GET, HEAD | SillyTavern folders in the usual places: `{"found":[{"path","users","characters"}]}`. |
+| `/api/st/scan?path=<folder>` | GET, HEAD | Counts and file lists of one SillyTavern folder (read only). |
+| `/api/st/file?path=<folder>&rel=<user>/<kind>/<file>` | GET, HEAD | One file of it, or `<user>/settings.json` as the persona projection. |
 
 Every error the server generates is JSON: `{"error":{"code":"…","message":"…"}}`. The codes are
-`bad_host`, `bad_origin`, `bad_path`, `not_found`, `app_missing`, `bad_collection`, `bad_id`,
-`bad_json`, `too_large`, `length_required`, `method_not_allowed`, `bad_target`,
-`host_not_allowed`, `redirect_blocked`, `upstream_unreachable`, `upstream_error`,
-`upstream_timeout`, `corrupt_document` and `internal_error`.
+`bad_host`, `bad_origin`, `bad_path`, `bad_request`, `not_found`, `not_sillytavern`, `bad_type`,
+`app_missing`, `bad_collection`, `bad_id`, `bad_json`, `too_large`, `length_required`,
+`method_not_allowed`, `bad_target`, `host_not_allowed`, `redirect_blocked`,
+`upstream_unreachable`, `upstream_error`, `upstream_timeout`, `corrupt_document` and
+`internal_error`.
+
+### Local servers
+
+`GET /api/detect` probes every row of one table (`SERVER_TABLE`, which `doctor` and `capabilities`
+read too) in parallel and answers within about 6 s whatever happens: a closed port costs one
+0.6 s connect attempt, an open one gets 2.5 s per call. Each row of `servers` is:
+
+```
+{ id, kind: "text"|"image"|"voice", name, url, port, provider, source: "sillytavern"|"table"|"docs"|"settings",
+  ok, models: [ids, at most 500], loadedModel, version, context, needsKey?, diffusionModels?, note }
+```
+
+- `ok` is true only when the port answers the server's own identifying call (LM Studio
+  `/api/v0/models`, Ollama `/api/version` (then `/api/tags` and `/api/ps`), KoboldCpp `/api/extra/version`, text-generation-webui
+  `/v1/internal/model/info`, llama.cpp `/props`, TabbyAPI `/v1/model`, vLLM `/version` plus
+  `owned_by: "vllm"`, SwarmUI `GetNewSession` + `ListModels`, Stable Diffusion WebUI
+  `/sdapi/v1/sd-models`, ComfyUI `/system_stats` + `/models/checkpoints`, Kokoro
+  `/v1/audio/voices`, AllTalk `/api/voices`, XTTS `/speakers_list`). Something else on the port
+  gives `note: "something else answers on this port"`; a closed port `"not running"`; a late one
+  `"did not answer in time"`.
+- `loadedModel` is the model in memory when the server says so (LM Studio state, KoboldCpp,
+  text-generation-webui, llama.cpp, TabbyAPI, SwarmUI). `context` is its context length when known.
+- `needsKey: true` when TabbyAPI answers 401/403 (it wants its key). Stable Diffusion WebUI started
+  without `--api` gets `note` saying so.
+- Loopback base URLs saved in `library/settings/app.json` that are not in the table (a second
+  LM Studio on another port) are probed too, at most 8, as `source: "settings"`. Only loopback
+  addresses are ever probed; a saved remote URL is skipped.
+- `source` says where the default port comes from: `sillytavern` (SillyTavern's own connection
+  defaults), `table` (Story Forge's own, seen in a running program), `docs` (the project's
+  documentation only: Kokoro-FastAPI, unverified) or `settings` (a saved address).
+
+### SillyTavern folders (read only)
+
+- `path` must be an absolute local folder path: the SillyTavern folder, its `data` folder or a user
+  folder inside it. Network and device paths (`\\server\...`, `//...`), relative paths and NUL are
+  refused (400 `bad_path`); a folder without `data/<user>/characters` or `public/characters`
+  answers 404 `not_sillytavern`.
+- `scan` answers `{root, users: [{name, settings, kinds: {<kind>: {count, files: [{name, size,
+  modified}]}}}], limits: {file, list}}`. Kinds: `characters`, `worlds`, `chats` (one level of
+  character folders: `folders: [{name, files}]`), `group chats`, `groups`, `User Avatars`,
+  `OpenAI Settings`, `TextGen Settings`, `instruct`, `context`, `sysprompt`, `QuickReplies`,
+  `backgrounds`. Folders starting with `_` or `.` are not users; symlinks and junctions are skipped.
+- `file` reads one file from those folders only: `.png .json .jsonl .webp .jpg .jpeg .txt`
+  (anything else 415 `bad_type`), at most 40 MB (413 `too_large`), resolved with `realpath` and
+  required to stay inside its folder (404 otherwise). `rel=<user>/settings.json` answers only
+  `{personas, persona_descriptions, default_persona, world_info: {globalSelect, charLore}}`;
+  nothing else from that file (keys, API settings) is ever sent. `secrets.json` is never read.
+  Errors never echo the folder path or an OS message.
+- Nothing is written into the SillyTavern folder, ever.
 
 ### Store
 
@@ -158,6 +220,9 @@ Every error the server generates is JSON: `{"error":{"code":"…","message":"…
 - Cross-site guard: for every non-GET/HEAD request and every `/api/proxy` request, an `Origin`
   header, when present, must be `http://localhost:<port>` or `http://127.0.0.1:<port>`.
   Anything else, including `null`, gets 403.
+- `/api/detect` and `/api/st/*` read things on this PC, so they get the same Origin check on GET
+  and also refuse a `Sec-Fetch-Site` other than `same-origin` or `none` (403 `bad_origin`): a page
+  on another site cannot read them, even through a GET. They answer GET and HEAD only.
 - The server sends no CORS headers. Every response closes its connection, so an unread body can
   never be read as a second request.
 - API keys stay in the browser. The server only relays the `Authorization` / `apikey` header of a
@@ -195,6 +260,13 @@ and never open a browser. They cover:
 - chunked and close-delimited streaming: the client must see chunk 1 while the upstream is
   still blocked
 - `version`, `doctor --json` and `serve`, including the port-busy paths and a clean Ctrl+C stop
+- `test_detect.py`: the probe table, every detector against fake servers (TabbyAPI with and
+  without its key, a fingerprint instead of a bare open port), the total time cap, saved servers,
+  and the endpoint with its cross-site refusal
+- `test_st.py`: finding a SillyTavern folder (current and old layout), scan counts, path
+  confinement, the settings projection, the size cap, symlinks and junctions, suggestions, JSON
+  errors that never name the path, the cross-site refusal and a log that never holds the query
+  (a fixture folder in `tests/fixtures/st-folder`, completed with PNGs by `st_fixture.py`)
 
 `tests/server/test_cli.py` covers the doctor groups and exit codes, the ComfyUI probe, capabilities
 against the real modules (cross-checked through Node when it is installed), route, and verify with

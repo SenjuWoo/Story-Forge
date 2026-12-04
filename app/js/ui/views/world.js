@@ -1,15 +1,23 @@
-// World: the living simulation (SPEC 7.6). The story's characters live in the codex places in
-// real time: a map of places with characters as tokens, a clock bar (play, step, speed, mode, call
-// cap), a live event feed, a character inspector and place panel, god tools (world event, surprise,
-// skip ahead, reset), novelise a stretch of time into the manuscript, and "step into them" (Play).
-// The engine (core/sim.js) does all the thinking; this view only drives and draws it.
+// World: the living simulation (SPEC 7.6, 6.18). The story's characters live in the codex places in
+// real time: a map of places with characters as tokens (nested places zoom, with a breadcrumb), a
+// clock bar (play, step, speed, mode, call cap, your role, the world switcher), a live event feed,
+// a character inspector and place panel, society (factions and crowds), the timeline (checkpoints
+// and rewind), the player's turn in "Live in it", god tools (world event, surprise, powers, skip
+// ahead, reset), novelise a stretch of time into the manuscript, and "step into them" (Play).
+// A world has a scale (house, town, city, country, world) picked on the start screen.
+// The engine (core/sim*.js) does all the thinking; this view only drives and draws it.
 
 import {
   h, clear, signal, Button, IconButton, Segmented, Select, TextInput, Toggle, Field, Meter, Tabs, Spinner,
   shortcut, confirmDialog, promptDialog, toast, icon
 } from '../kit.js';
-import { createSim, tickSim, simTime, possess, SimPaused } from '../../core/sim.js';
-import { SIM_DEFAULTS, STARTERS } from '../../data/index.js';
+import { createSim, tickSim, simTime, possess, SimPaused, scaleOf } from '../../core/sim.js';
+import { createWorld, switchWorld, listWorlds } from '../../core/sim-worlds.js';
+import { scaleChoices, setFocus } from '../../core/sim-view.js';
+import { SIM_DEFAULTS, STARTERS, SCALES } from '../../data/index.js';
+import { ScalePicker, RoleSwitch, WorldSwitcher, changeRole } from '../world-modes.js';
+import { createSocietyPanel, createTimelinePanel, createPlayerPanel } from '../world-panels.js';
+import { godMenu } from '../world-god.js';
 import { illustratedStarter } from '../starter-art.js';
 import { LivingFrame } from '../media.js';
 import { formatRoute } from '../router.js';
@@ -64,9 +72,12 @@ export async function mount(el, app, params = {}) {
     parts.feed.sync();
     if (parts.inspector.charId) parts.inspector.refresh();
     if (parts.place.locId) parts.place.refresh();
+    parts.panels();
   };
   const runner = createRunner(app, { getProject, onTick: refresh, onChange: () => tick.set(tick.peek() + 1) });
-  const v = { app, getProject, runner, refresh: () => refresh(), root };
+  const v = { app, getProject, runner, refresh: () => refresh(), root, render: () => render() };
+  v.changeRole = (role, anchor, opts) => changeRole(v, role, anchor, opts);
+  v.onRole = () => refresh();
 
   // ---------- actions ----------
   const inspect = (charId) => {
@@ -126,9 +137,23 @@ export async function mount(el, app, params = {}) {
     if (mode === 'rules' && runner.notice.peek()) runner.clearNotice();
     tick.set(tick.peek() + 1);
   };
+  const zoom = async (placeId) => {
+    const p = getProject();
+    if (!p.sim) return;
+    await runner.lock(() => setFocus(p, placeId));
+    app.saveProject();
+    refresh();
+  };
+  // Tools that change the world work in "Play god" only; elsewhere they say so instead of failing.
+  const isGod = () => !!getProject().sim && getProject().sim.role === 'god';
+  const godGate = (fn) => (...args) => {
+    if (isGod()) return fn(...args);
+    toast('That changes the world. Switch to "Play god" first.', { tone: 'warn' });
+    return null;
+  };
   const reset = async () => {
-    if (!getProject().sim) return;
-    const ok = await confirmDialog({ title: 'Reset the living world?', body: 'Everyone forgets everything that happened, and the clock goes back. Your codex, manuscript and play sessions stay.', confirmLabel: 'Reset', danger: true });
+    if (!getProject().sim || !isGod()) return;
+    const ok = await confirmDialog({ title: 'Reset this world?', body: 'Everyone in it forgets everything that happened, and the clock goes back. Your codex, manuscript, play sessions and other worlds stay.', confirmLabel: 'Reset', danger: true });
     if (!ok) return;
     await runner.pause();
     await runner.lock(() => { getProject().sim = null; });
@@ -145,8 +170,15 @@ export async function mount(el, app, params = {}) {
     const ready = chars.length >= 2 && locs.length >= 1;
     const mode = signal('llm');
     let seed = 1 + (Math.abs(Array.from(p.id).reduce((s, c) => s * 31 + c.charCodeAt(0), 7)) % 9999);
-    let minutes = SIM_DEFAULTS.tickMinutes;
+    // A starter may suggest a scale (a house share, a kingdom); everything else starts as a town.
+    const starter = STARTERS.find((s) => s.id === p.starterId);
+    const scales = scaleChoices();
+    const scale = signal(starter && scales.some((s) => s.id === starter.scale) ? starter.scale : SIM_DEFAULTS.scale);
+    const tickDefault = (id) => (id === SIM_DEFAULTS.scale ? SIM_DEFAULTS.tickMinutes : (scales.find((s) => s.id === id) || scales[1]).tickDefault);
+    let minutes = tickDefault(scale.peek());
     let cap = SIM_DEFAULTS.callCap;
+    const tickOptions = (id) => (scales.find((s) => s.id === id) || scales[1]).ticks.map((t) => ({ value: t.value, label: t.label }));
+    const parkedWorlds = listWorlds(p);
     const frames = [];
     const castCard = (c) => {
       const frame = c.imageAssetId ? LivingFrame(app, { assetId: c.imageAssetId, living: false, interactive: false, label: c.name }) : null;
@@ -162,11 +194,34 @@ export async function mount(el, app, params = {}) {
     }, h('span.world-mode-icon', null, icon(iconName, { size: 18 })), h('strong', null, title), h('span', null, text));
     const begin = async () => {
       const q = getProject();
-      q.sim = createSim(q, { seed, mode: mode.peek() });
-      q.sim.tickMinutes = Math.max(5, Math.min(240, Math.floor(minutes) || SIM_DEFAULTS.tickMinutes));
+      // createWorld parks any world that is still active and names the new one.
+      createWorld(q, { seed, mode: mode.peek(), scale: scale.peek(), tickMinutes: Math.floor(minutes) || tickDefault(scale.peek()) });
       q.sim.settings.callCap = Math.max(1, Math.floor(cap) || SIM_DEFAULTS.callCap);
       await app.saveProject();
       render();
+    };
+    const openWorld = async (id) => {
+      const q = getProject();
+      await runner.lock(() => switchWorld(q, id));
+      await app.saveProject();
+      render();
+    };
+    const minutesSel = Select({ value: minutes, size: 'sm', options: tickOptions(scale.peek()), onChange: (x) => { minutes = Number(x); } });
+    const scaleHint = h('p.world-faint.world-scale-note');
+    const describeScale = (id) => {
+      const s = SCALES.find((x) => x.id === id);
+      const bits = [];
+      if (s && s.actors) bits.push('factions and crowds act');
+      if (s && s.lod) bits.push('only the place in view runs people in detail');
+      if (s && s.sleep === false) bits.push('no day and night: each turn covers whole days or more');
+      scaleHint.textContent = bits.length ? `At this scale ${bits.join('; ')}.` : 'People live minute by minute: work, meals, sleep, talk.';
+    };
+    describeScale(scale.peek());
+    const onScale = (id) => {
+      minutes = tickDefault(id);
+      minutesSel.setOptions(tickOptions(id));
+      minutesSel.setValue(minutes);
+      describeScale(id);
     };
     const screen = h('div.world-start', null,
       h('header.world-start-hero', null,
@@ -183,6 +238,16 @@ export async function mount(el, app, params = {}) {
           h('span', null, `A living world needs at least 2 characters and 1 place. ${chars.length < 2 ? `Add ${2 - chars.length} more character${2 - chars.length > 1 ? 's' : ''}` : ''}${chars.length < 2 && !locs.length ? ' and ' : ''}${!locs.length ? 'add a place' : ''}.`),
           chars.length < 2 ? h('a.world-start-link', { href: formatRoute('codex', p.id, { query: { new: 'character' } }) }, 'New character') : null,
           !locs.length ? h('a.world-start-link', { href: formatRoute('codex', p.id, { query: { new: 'location' } }) }, 'New place') : null)),
+      parkedWorlds.length ? h('section.world-start-sec.world-start-worlds', null,
+        h('h2.world-start-h', null, 'Your worlds', h('span.world-faint', null, ` ${parkedWorlds.length}`)),
+        h('ul.world-world-list', null, parkedWorlds.map((wd) => h('li.world-world', null,
+          h('span.world-world-name', null, wd.name),
+          h('span.world-faint', null, `${(SCALES.find((s) => s.id === wd.scale) || { name: wd.scale }).name} · day ${wd.day} · ${wd.people} alive`),
+          Button({ label: 'Open', icon: 'play', size: 'sm', class: 'world-open', onClick: () => openWorld(wd.id) }))))) : null,
+      h('section.world-start-sec', null,
+        h('h2.world-start-h', null, 'How big is it'),
+        ScalePicker({ value: scale, onChange: onScale }),
+        scaleHint),
       h('section.world-start-sec', null,
         h('h2.world-start-h', null, 'How should it think'),
         h('div.world-modes', null,
@@ -190,7 +255,7 @@ export async function mount(el, app, params = {}) {
           modeCard('rules', 'Rules only', 'Free and instant: needs, schedules and small talk, no model at all.', 'cpu')),
         h('div.world-start-opts', null,
           Field({ label: 'Seed', hint: 'Same seed, same world.' }, TextInput({ type: 'number', value: String(seed), size: 'sm', onInput: (x) => { seed = Number(x) || 1; } })),
-          Field({ label: 'Minutes per tick' }, Select({ value: minutes, size: 'sm', options: [10, 15, 30, 60].map((n) => ({ value: n, label: `${n} min` })), onChange: (x) => { minutes = Number(x); } })),
+          Field({ label: 'Time per tick' }, minutesSel),
           Field({ label: 'Model call cap', hint: 'The world pauses and asks when it is reached.' }, TextInput({ type: 'number', value: String(cap), size: 'sm', onInput: (x) => { cap = Number(x) || SIM_DEFAULTS.callCap; } })))),
       h('div.world-start-go', null,
         Button({ label: 'Bring the world to life', icon: 'play', variant: 'primary', size: 'lg', class: 'world-begin', disabled: !ready, onClick: begin })));
@@ -205,22 +270,32 @@ export async function mount(el, app, params = {}) {
     let god = null;
     const insets = () => {
       const g = god && god.isConnected ? god.getBoundingClientRect() : { width: 0, height: 0 };
+      // Room under the breadcrumb of a nested world.
+      const crumbs = map && map.el.querySelector('.world-crumbs:not([hidden])') ? 36 : 0;
       return root.clientWidth <= 720 || (map && map.el.clientWidth < 560)
-        ? { left: g.width + 14, top: 10, right: 46, bottom: 10 }
-        : { left: g.width + 30, top: 24, right: 58, bottom: 24 };
+        ? { left: g.width + 14, top: 10 + crumbs, right: 46, bottom: 10 }
+        : { left: g.width + 30, top: 24 + crumbs, right: 58, bottom: 24 };
     };
-    const map = createWorldMap(app, { getProject, onPlace: showPlace, onAgent: inspect, insets });
+    const map = createWorldMap(app, { getProject, onPlace: showPlace, onAgent: inspect, onZoom: zoom, insets });
+    const role = signal(sim().role || 'god');
+    const society = createSocietyPanel(app, { getProject });
+    const timeline = createTimelinePanel(v);
+    const player = createPlayerPanel(v);
+    const roleSwitch = RoleSwitch(v);
+    const worlds = WorldSwitcher(v);
+    // Factions and crowds have a tab at city scale and up, or wherever factions already act.
+    const showSociety = !!scaleOf(sim()).actors || Object.keys(sim().factions || {}).length > 0;
     const onWhy = (ev) => whyDialog(v, ev);
     const feed = createFeed(app, { getProject, onAgent: inspect, onPlace: showPlace, onWhy, onNoveliseFrom: (t) => openNovelise(v, { fromT: t }) });
     const inspector = createInspector(app, {
       getProject, onAgent: inspect, onPlace: showPlace, onWhy,
       actions: {
-        whisper: (id) => whisper(v, id), move: (id, anchor) => moveMenu(v, id, anchor), need: (id, n) => needDialog(v, id, n),
-        goal: (id) => giveGoal(v, id), possess: stepInto
+        whisper: godGate((id) => whisper(v, id)), move: godGate((id, anchor) => moveMenu(v, id, anchor)), need: godGate((id, n) => needDialog(v, id, n)),
+        goal: godGate((id) => giveGoal(v, id)), possess: stepInto
       }
     });
     const place = createPlacePanel(app, {
-      getProject, onAgent: inspect, onHappen: (id) => openWorldEvent(v, { locationId: id }), onWatch: watchPlace,
+      getProject, onAgent: inspect, onHappen: godGate((id) => openWorldEvent(v, { locationId: id })), onWatch: watchPlace,
       onPainted: () => { map.rebuild(); place.refresh(); }
     });
 
@@ -240,6 +315,7 @@ export async function mount(el, app, params = {}) {
         Segmented({ value: runner.speed, size: 'sm', ariaLabel: 'Speed', options: SPEEDS.map((s) => ({ value: s.id, label: s.label, title: `${Math.round(60000 / s.ms)} ticks a minute` })) })),
       h('div.world-modebox', null,
         Segmented({ value: mode, size: 'sm', ariaLabel: 'Who decides', class: 'world-mode', onChange: setMode, options: [{ value: 'llm', label: 'Model', icon: 'sparkles', title: 'The writing model directs (about one call per tick)' }, { value: 'rules', label: 'Rules', icon: 'cpu', title: 'Rules only: free and instant' }] })),
+      h('div.world-rolebox', null, roleSwitch, worlds),
       h('div.world-calls', null, calls,
         IconButton({ icon: 'plus', title: 'Raise the call cap', size: 'sm', tipPos: 'left', class: 'world-raise', onClick: raiseCap }),
         IconButton({ icon: 'info', title: 'World stats', size: 'sm', tipPos: 'left', class: 'world-stats-btn', onClick: (e) => statsPopover(v, e.currentTarget) })));
@@ -248,6 +324,9 @@ export async function mount(el, app, params = {}) {
       if (!s) return;
       calls.setValue(s.stats.llmCalls, s.settings.callCap);
       if (mode.peek() !== s.settings.mode) mode.set(s.settings.mode);
+      if (role.peek() !== s.role) role.set(s.role);
+      roleSwitch.sync();
+      worlds.sync();
     };
 
     const notice = () => {
@@ -274,14 +353,25 @@ export async function mount(el, app, params = {}) {
       if (n && n.code === 'rate_limit') countdown.set(Math.max(0, Math.ceil((n.until - Date.now()) / 1000)));
     }, 500);
 
-    const godBtn = (iconName, label, cls, fn, extra = {}) => Button({ label, icon: iconName, size: 'sm', variant: 'quiet', class: `world-god-btn ${cls}`, onClick: fn, ...extra });
-    god = h('div.world-god', { role: 'toolbar', 'aria-label': 'God tools' },
-      h('span.world-god-label', null, 'God tools'),
-      godBtn('zap', 'World event', 'world-god-event', () => openWorldEvent(v)),
-      godBtn('sparkles', 'Surprise', 'world-god-surprise', () => surprise(v), { title: 'The model invents something that happens now (one call)' }),
-      godBtn('skip', 'Skip ahead', 'world-god-skip', (e) => skipMenu(v, e.currentTarget), { disabled: () => !!runner.skipping.get() }),
+    const roleWatchers = [];
+    const godBtn = (iconName, label, cls, fn, { hidden, ...extra } = {}) => {
+      const b = Button({ label, icon: iconName, size: 'sm', variant: 'quiet', class: `world-god-btn ${cls}`, onClick: fn, ...extra });
+      if (hidden) {
+        b.hidden = hidden();
+        roleWatchers.push(role.subscribe(() => { b.hidden = hidden(); }));
+      }
+      return b;
+    };
+    // God tools change the world: only in "Play god". Novelise reads it, so it stays in every role.
+    const godOnly = () => role.get() !== 'god';
+    god = h('div.world-god', { role: 'toolbar', 'aria-label': 'God tools', dataset: { role: () => role.get() } },
+      h('span.world-god-label', null, () => (role.get() === 'god' ? 'God tools' : role.get() === 'live' ? 'Living it' : 'Watching')),
+      godBtn('zap', 'World event', 'world-god-event', () => openWorldEvent(v), { hidden: godOnly }),
+      godBtn('sparkles', 'Surprise', 'world-god-surprise', () => surprise(v), { title: 'The model invents something that happens now (one call)', hidden: godOnly }),
+      godBtn('wand', 'Powers', 'world-god-more', (e) => godMenu(v, e.currentTarget), { title: 'Weather, blessings, plague, war, love, death, newcomers, forks', hidden: godOnly }),
+      godBtn('skip', 'Skip ahead', 'world-god-skip', (e) => skipMenu(v, e.currentTarget), { disabled: () => !!runner.skipping.get(), hidden: godOnly }),
       godBtn('feather', 'Novelise', 'world-god-novel', () => openNovelise(v)),
-      godBtn('trash', 'Reset', 'world-god-reset', reset));
+      godBtn('trash', 'Reset', 'world-god-reset', reset, { hidden: godOnly }));
     const skipBar = () => {
       const s = runner.skipping.get();
       if (!s) return null;
@@ -290,13 +380,34 @@ export async function mount(el, app, params = {}) {
         Button({ label: 'Stop', size: 'sm', icon: 'stop', onClick: () => runner.stopSkip() }));
     };
 
-    const tabs = Tabs({ tabs: [{ id: 'feed', label: 'Feed', icon: 'list' }, { id: 'agent', label: 'Character', icon: 'user' }, { id: 'place', label: 'Place', icon: 'map' }], active: tab, prefix: 'world', size: 'sm', ariaLabel: 'World panels' });
+    const tabList = [
+      { id: 'feed', label: 'Feed', icon: 'list' }, { id: 'agent', label: showSociety ? 'Person' : 'Character', icon: 'user' }, { id: 'place', label: 'Place', icon: 'map' },
+      ...(showSociety ? [{ id: 'society', label: 'Society', icon: 'swords' }] : []),
+      { id: 'time', label: 'Time', icon: 'clock' }, { id: 'you', label: 'You', icon: 'eye' }
+    ];
+    if (!tabList.some((t) => t.id === tab.peek())) tab.set('feed');
+    const tabs = Tabs({ tabs: tabList, active: tab, prefix: 'world', size: 'sm', ariaLabel: 'World panels', class: 'world-tabs' });
     const panel = (id, node) => h('div.world-panel-body', { role: 'tabpanel', id: tabs.panelId(id), 'aria-labelledby': tabs.tabId(id), hidden: () => tab.get() !== id }, node);
     const sheetOpen = signal(false);
     const side = h('aside.world-side', { class: () => ({ 'is-open': sheetOpen.get() }) },
       h('div.world-side-head', null, tabs,
         IconButton({ icon: 'chevron-up', title: 'Expand or collapse the panel', size: 'sm', class: 'world-sheet-toggle', tipPos: 'left', onClick: () => sheetOpen.set(!sheetOpen.peek()) })),
-      panel('feed', feed.el), panel('agent', inspector.el), panel('place', place.el));
+      panel('feed', feed.el), panel('agent', inspector.el), panel('place', place.el),
+      showSociety ? panel('society', society.el) : null, panel('time', timeline.el), panel('you', player.el));
+    // The 0.3.0 panels redraw from the engine when they are on screen (and once when opened).
+    const panels = () => {
+      const t = tab.peek();
+      if (t === 'society' && showSociety) society.refresh();
+      else if (t === 'time') timeline.refresh();
+      else if (t === 'you') player.refresh();
+    };
+    const offTab = tab.subscribe(panels);
+    // Switching into "Live in it" opens your panel; leaving it goes back to the feed.
+    roleWatchers.push(role.subscribe(() => {
+      if (role.peek() === 'live' && tab.peek() !== 'you') tab.set('you');
+      else if (role.peek() !== 'live' && tab.peek() === 'you') tab.set('feed');
+      panels();
+    }));
 
     const tint = h('div.world-main', { dataset: { part: () => now().part } }, map.el, god, skipBar);
     const layout = h('div.world-live', null, clock, notice, h('div.world-body', null, tint, side));
@@ -305,10 +416,15 @@ export async function mount(el, app, params = {}) {
     syncClock();
     map.rebuild();
     parts = {
-      map, feed, inspector, place,
+      map, feed, inspector, place, panels,
       openSheet: () => { if (globalThis.matchMedia && globalThis.matchMedia('(max-width: 720px)').matches) sheetOpen.set(true); }
     };
-    return () => { clearInterval(cd); offSync(); map.destroy(); inspector.destroy(); place.destroy(); parts = null; };
+    if (role.peek() === 'live') tab.set('you');
+    panels();
+    return () => {
+      clearInterval(cd); offSync(); offTab(); for (const off of roleWatchers) off();
+      map.destroy(); inspector.destroy(); place.destroy(); parts = null;
+    };
   };
 
   let teardown = null;
@@ -324,9 +440,9 @@ export async function mount(el, app, params = {}) {
   disposers.push(
     app.commands.register({ id: 'world.play', title: 'World: play or pause', hint: 'World', icon: 'play', when: hasSim, run: () => runner.toggle() }),
     app.commands.register({ id: 'world.step', title: 'World: step one tick', hint: 'World', icon: 'skip', when: hasSim, run: () => runner.step() }),
-    app.commands.register({ id: 'world.event', title: 'World: something happens', hint: 'World', icon: 'zap', when: hasSim, run: () => openWorldEvent(v) }),
+    app.commands.register({ id: 'world.event', title: 'World: something happens', hint: 'World', icon: 'zap', when: isGod, run: () => openWorldEvent(v) }),
     app.commands.register({ id: 'world.novelise', title: 'World: novelise into the manuscript', hint: 'World', icon: 'feather', when: hasSim, run: () => openNovelise(v) }),
-    app.commands.register({ id: 'world.reset', title: 'World: reset the simulation', hint: 'World', icon: 'trash', when: hasSim, run: reset }),
+    app.commands.register({ id: 'world.reset', title: 'World: reset the simulation', hint: 'World', icon: 'trash', when: isGod, run: reset }),
     shortcut('space', (e) => {
       const t = e.target;
       if (t && t !== root && t.closest && t.closest('button, a, [role="tab"], [role="radio"], [role="switch"]')) return false;
@@ -346,7 +462,8 @@ export async function mount(el, app, params = {}) {
     const p = getProject();
     if (shot === 'start') return;
     if (!p.sim) {
-      p.sim = createSim(p, { seed: 1, mode: 'rules' });
+      const st = STARTERS.find((s) => s.id === p.starterId);
+      p.sim = createSim(p, { seed: 1, mode: 'rules', scale: st && st.scale });
       const target = shot === 'night' ? 23 * 60 : null;
       // map/place/inspector: late afternoon of day 1; busy: day 2 evening; night: 23:00.
       const n = target ? Math.ceil((target - p.sim.clock.minute) / p.sim.tickMinutes) : shot === 'busy' ? 70 : 19;

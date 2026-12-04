@@ -2,11 +2,13 @@
 // provider and model, builds the messages, calls chat(), auto-continues cut-off prose, retries bad
 // JSON, cleans text, accounts usage and emits events. SPEC 6.4 + 6.15.
 
-import { chat, listModels, LLMError, configureLLM } from './llm.js';
+import { chat, listModels, embed, LLMError, configureLLM } from './llm.js';
+import { recallFor, recallQuery } from './recall.js';
+import { normRecall } from './lore-settings.js';
 import { generateJson } from './json.js';
 import { resolveRole, getKey, firstRunSettings } from './settings.js';
 import { createPresets } from './presets.js';
-import { buildProse, buildUtility } from './prompt.js';
+import { buildProse, buildUtility, sessionHistory, storyHistory } from './prompt.js';
 import { newProject } from './schema.js';
 import { wordCount, estimateTokens } from './util.js';
 import { LENGTHS, UTILITY_PARAMS } from '../data/index.js';
@@ -90,6 +92,31 @@ function addUsage(total, u) {
  *   keyStorage?: object, log?: Function }} [opts]
  * @returns {object} ctx: run, models, modelInfo, contextLength, resolve, on, settings, presets, store
  */
+const hasContent = (v) => !!v && typeof v === 'object' && Object.values(v).some((x) => x !== undefined && x !== null && (typeof x !== 'object' || Object.keys(x).length));
+
+/**
+ * After a successful prose turn, keep what the turn changed: lore timers (sticky / cooldown) and
+ * {{setvar}} variables, on the chat for a session, else on the story; global variables on the
+ * project memory. A key is only written when there is something to keep or it already exists,
+ * so projects without lore state stay byte-identical.
+ */
+export function persistTurnState(project, session, built) {
+  if (!built || !built.loreState) return;
+  const put = (obj, key, value) => {
+    if (!obj) return;
+    if (hasContent(value) || Object.prototype.hasOwnProperty.call(obj, key)) obj[key] = value;
+  };
+  const plain = (v) => (v && typeof v === 'object' && Object.keys(v).length ? v : {});
+  if (session) {
+    put(session, 'loreState', built.loreState);
+    if (built.macroVars) put(session, 'vars', plain(built.macroVars.local));
+  } else {
+    if (project.memory) put(project.memory, 'loreState', built.loreState);
+    if (built.macroVars && project.story) put(project.story, 'vars', plain(built.macroVars.local));
+  }
+  if (built.macroVars && project.memory) put(project.memory, 'vars', plain(built.macroVars.global));
+}
+
 export function createContext({ store = null, settings, presets, fetchImpl, keyStorage, log, proxyBase } = {}) {
   const listeners = new Map();
   const modelCache = new Map();
@@ -208,6 +235,34 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
       return Math.min(model || DEFAULT_CONTEXT, CONTEXT_CAP);
     },
 
+    /**
+     * Embedding vectors through the utility role's provider (else the writer's). The model is
+     * `opts.model`, else the first listed model whose id says "embed"; without one it rejects
+     * with LLMError('bad_request') and recall falls back to keywords.
+     * @param {string[]} texts
+     * @param {{ model?: string, signal?: AbortSignal }} [opts]
+     * @returns {Promise<{ vectors: number[][], model: string }>}
+     */
+    async embed(texts, { model = '', signal } = {}) {
+      const r = resolveRole(ctx.settings, 'utility');
+      const provider = r.provider;
+      if (!provider) throw new LLMError('bad_request', 'No provider for embeddings');
+      let id = String(model || '').trim();
+      if (!id && provider.kind !== 'mock') {
+        let list = [];
+        try {
+          list = await ctx.models(provider.id, { signal });
+        } catch (err) {
+          if (err && err.code === 'aborted') throw err;
+        }
+        const found = (list || []).find((m) => /embed/i.test(m.id));
+        if (!found) throw new LLMError('bad_request', `No embedding model is listed by ${provider.name || provider.id}. Name one in the recall settings.`);
+        id = found.id;
+      }
+      configure();
+      return embed({ provider: runtimeProvider(provider), model: id, input: texts, signal });
+    },
+
     /** Context length for a role (never rejects; 8192 when the model is unknown). */
     async contextLength(role = 'writer') {
       try {
@@ -275,10 +330,31 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
 
       let built;
       if (kind === 'prose') {
+        const proj = project || newProject();
+        const session = opts.session || null;
+        // Meaning recall needs an async embeddings call, so it runs here; keyword recall runs
+        // inside buildProse. A failed embeddings call falls back to keywords, never fails the turn.
+        let recall = opts.recall;
+        if (recall === undefined && project && normRecall(project.settings && project.settings.recall).mode === 'meaning') {
+          try {
+            const turns = opts.history || (session ? sessionHistory(project, session) : storyHistory(project, { chapterId: opts.chapterId }));
+            recall = await recallFor(ctx, project, session, {
+              query: recallQuery(turns, vars), castIds: opts.castIds || (session && session.castIds) || [], chapterId: opts.chapterId,
+              contextTokens, signal: opts.signal
+            });
+          } catch (err) {
+            if (err && err.code === 'aborted') {
+              emit('call', { ...base, phase: 'error', providerId: provider.id, error: err });
+              throw err;
+            }
+            recall = undefined;
+          }
+        }
         built = buildProse({
-          project: project || newProject(), presets: ctx.presets, taskId, vars, history: opts.history, stackId: opts.stackId,
-          castIds: opts.castIds, session: opts.session, chapterId: opts.chapterId, contextTokens, maxOutputTokens: maxTokens,
-          extraSystem: opts.extraSystem
+          project: proj, presets: ctx.presets, taskId, vars, history: opts.history, stackId: opts.stackId,
+          castIds: opts.castIds, session, chapterId: opts.chapterId, contextTokens, maxOutputTokens: maxTokens,
+          extraSystem: opts.extraSystem, model: resolved.model || (resolved.models || [])[0] || '', recall,
+          turn: opts.turn, loreState: opts.loreState, macroVars: opts.macroVars, now: opts.now
         });
       } else {
         built = buildUtility({
@@ -382,6 +458,7 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
         throw err;
       }
 
+      if (kind === 'prose' && project && opts.persistLore !== false) persistTurnState(project, opts.session || null, built);
       if (project && project.stats) {
         const s = project.stats;
         s.llmCalls = (Number(s.llmCalls) || 0) + calls;

@@ -243,6 +243,10 @@ const BUILDERS = {
     const subject = str(env.vars.subject).split(/\s+/).slice(0, 30).join(' ') || 'a quiet street at dusk';
     return { prompt: `${subject}, ${str(env.vars.castVisuals).slice(0, 160)}, ${str(env.vars.style) || 'painterly'}, cinematic lighting, detailed`.replace(/,\s*,/g, ','), negative: 'text, watermark, blurry, extra fingers, deformed hands' };
   },
+  'look.check'() {
+    // Demo has no eyes: it agrees with every point, so a repaint is never forced offline.
+    return { hairColour: true, eyeColour: true, hairLength: true, skinTone: true, marks: true };
+  },
   'sim.setup'(env) {
     const names = env.cast.length ? env.cast : str(env.vars.names).split(/\s*,\s*/).filter(Boolean);
     const places = env.places.length ? env.places : str(env.vars.places).split(/\s*,\s*/).filter(Boolean);
@@ -298,6 +302,49 @@ const BUILDERS = {
     return {
       event: `A storm knocks out the lights across ${env.worldName}. In the dark, something that was locked is found open.`,
       place: env.places.length ? env.rng.pick(env.places) : '', importance: 6 + env.rng.int(3)
+    };
+  },
+  'sim.society'(env) {
+    // FACTIONS lines start "Name:"; every faction gets one move.
+    const names = str(env.vars.factions).split('\n').map((l) => (/^([^:(]{2,60}?)\s*[:(]/.exec(l) || [])[1]).filter(Boolean);
+    const moves = ['tax', 'festival', 'recruit', 'trade', 'scheme', 'build', 'preach'];
+    return {
+      decisions: names.map((faction, i) => {
+        const action = env.rng.pick(moves);
+        const target = action === 'trade' || action === 'scheme' ? (names[(i + 1) % names.length] || '') : '';
+        return { faction, action, target, text: `${faction} ${env.rng.pick(['makes its move quietly', 'shows its strength in the streets', 'sends envoys out at night', 'counts its coin and its enemies'])}.`, treasury: env.rng.int(7) - 3, food: env.rng.int(5) - 2, force: env.rng.int(5) - 2, influence: env.rng.int(7) - 3 };
+      }),
+      event: env.rng.chance(0.3) ? { text: `Rumours run through ${env.worldName}: someone powerful has been seen where they should not be.`, place: env.places.length ? env.rng.pick(env.places) : '', importance: 6 } : { text: '', place: '', importance: 0 }
+    };
+  },
+  'sim.reply'(env) {
+    const said = str(env.vars.said);
+    return {
+      reply: env.rng.pick(['You came all this way to say that?', 'Say it again, slower.', 'I was wondering when you would ask.', 'Not here. Later, when it is dark.']),
+      action: env.rng.pick(['steps closer', 'looks away', 'smiles despite themselves', '']),
+      affinity: env.rng.int(9) - 2, trust: env.rng.int(7) - 3, attraction: env.rng.int(9) - 2,
+      memory: `They said to me: ${said.slice(0, 80) || 'something I keep turning over'}.`, importance: 4 + env.rng.int(4)
+    };
+  },
+  'sim.suggest'(env) {
+    const who = env.cast[1] || env.cast[0] || 'the stranger';
+    const where = env.places[1] || env.places[0] || 'outside';
+    return [
+      { label: `Go to ${where}`, kind: 'go', target: where, text: '' },
+      { label: `Talk to ${who.split(' ')[0]}`, kind: 'talk', target: who, text: 'We need to talk. Now.' },
+      { label: 'Search the room', kind: 'do', target: '', text: 'searches the room while nobody watches' },
+      { label: 'Wait and watch', kind: 'wait', target: '', text: '' }
+    ];
+  },
+  'sim.newcomer'(env) {
+    const faction = /faction/i.test(str(env.vars.kind));
+    const name = faction ? `The ${env.rng.pick(['Lantern', 'Iron', 'Salt', 'Velvet', 'Ash'])} ${env.rng.pick(['League', 'Company', 'Circle', 'Order'])}` : genName(env.rng, env.cast);
+    return {
+      name, summary: faction ? `${name} arrives with money, blades and a grudge.` : `${name} arrives with one bag and too many questions.`,
+      occupation: faction ? 'faction' : env.rng.pick(['smuggler', 'courtesan', 'mercenary', 'scholar', 'healer']), age: String(22 + env.rng.int(30)),
+      appearance: 'tall, sharp-eyed, travel-worn coat', visual: 'adult, tall, sharp eyes, travel-worn coat', personality: 'charming, restless, dangerous when cornered',
+      goal: faction ? 'Take control of the trade' : 'Find out who here owes them', home: env.places.length ? env.rng.pick(env.places) : '', faction: '',
+      secrets: 'Is not who they claim to be.', methods: faction ? 'bribes, blackmail and a few hard men' : ''
     };
   }
 };

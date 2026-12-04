@@ -16,9 +16,10 @@ const LIST_MS = 60000;
 /** Placeholders a workflow may use. Numeric ones become numbers when they fill a whole string. */
 // start_step = the first step of an image-to-image pass for samplers that take steps instead of a
 // denoise (KSamplerAdvanced, SwarmKSampler): steps - round(steps * denoise); 0 for a new picture.
-export const COMFY_PLACEHOLDERS = Object.freeze(['prompt', 'negative', 'seed', 'width', 'height', 'steps', 'cfg', 'sampler', 'scheduler', 'model', 'image', 'denoise', 'start_step', 'shift', 'guidance']);
+// loras = the characters' LoRAs as `<lora:name:weight>` text, for nodes that read that syntax.
+export const COMFY_PLACEHOLDERS = Object.freeze(['prompt', 'negative', 'seed', 'width', 'height', 'steps', 'cfg', 'sampler', 'scheduler', 'model', 'image', 'denoise', 'start_step', 'shift', 'guidance', 'loras']);
 const NUMERIC = new Set(['seed', 'width', 'height', 'steps', 'cfg', 'denoise', 'start_step', 'shift', 'guidance']);
-const OUTPUT_NODE = /^(SaveImage|PreviewImage)$|Save.*Image|Image.*Save/i;
+const OUTPUT_NODE = /^(SaveImage|PreviewImage)$|Save.*Image|Image.*Save|SaveAnimated|SaveVideo|SaveWEBM|VideoCombine/i;
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
 function walkStrings(value, fn) {
@@ -222,7 +223,7 @@ function hashText(s) {
 }
 
 /** Upload the starting picture; a content-hashed name makes a repeat upload a no-op overwrite. */
-async function upload(env, base, dataUrl) {
+export async function upload(env, base, dataUrl) {
   const bytes = dataUrlToBytes(dataUrl);
   const mime = dataUrlMime(dataUrl) || sniffMime(bytes) || 'image/png';
   const ext = /jpe?g/.test(mime) ? 'jpg' : /webp/.test(mime) ? 'webp' : 'png';
@@ -258,9 +259,11 @@ async function cancelJob(env, base, id) {
   }
 }
 
-function firstImage(outputs) {
+function firstImage(outputs, keys = ['images']) {
   const all = [];
-  for (const o of Object.values(isObj(outputs) ? outputs : {})) for (const im of (o && Array.isArray(o.images) ? o.images : [])) if (im && im.filename) all.push(im);
+  for (const o of Object.values(isObj(outputs) ? outputs : {})) {
+    for (const k of keys) for (const im of (o && Array.isArray(o[k]) ? o[k] : [])) if (im && im.filename) all.push(im);
+  }
   return all.find((im) => im.type === 'output') || all[0] || null;
 }
 
@@ -282,28 +285,74 @@ export function comfyPlan(workflowText, wantInit, img2imgText = '') {
   return { custom: true, graph: check.graph, init: !!wantInit && check.canImg2img, check };
 }
 
-/** ComfyUI text to image / image to image through the built-in graph or the user workflow. */
-export async function comfyui(env, req) {
+/** LoRA files ComfyUI's LoraLoader can load (/object_info/LoraLoader), as listed. */
+export async function comfyLoras(env, { refresh = false } = {}) {
   const base = baseOf(env.baseUrl, COMFY_DEFAULT_URL);
-  const plan = comfyPlan(env.workflow, !!req.init, env.workflowImg2img);
-  if (plan.check && !plan.check.ok) throw new ImageError('failed', `The ComfyUI workflow in Settings cannot run. ${plan.check.errors.join(' ')}`);
-  if (plan.custom && plan.check.canImg2img && !req.init) throw new ImageError('failed', 'This ComfyUI workflow loads a starting picture (%image%), so it can only repaint an existing picture. Use the built-in graph for new pictures.');
-  let model = env.model || '';
-  const needsModel = !plan.custom || plan.check.placeholders.includes('model');
-  if (needsModel && !model) {
-    const list = (await comfyModels(env)).filter((m) => m.kind === 'checkpoint' && !COMFY_NOT_IMAGE.test(m.id));
-    model = pickModel(list, req.family);
-    if (!model) throw new ImageError('failed', 'ComfyUI has no checkpoint the built-in graph can load (models/checkpoints is empty). Add one, or paste a workflow for your model in Settings.');
+  return cachedList(env.state, `comfyui-lora:${base}`, LIST_MS, refresh, async () => {
+    const ll = await nodeInputs(env, base, 'LoraLoader');
+    if (!ll) throw new ImageError('failed', 'This ComfyUI has no LoraLoader node.');
+    const short = (x) => x.split(/[\\/]/).pop().replace(/\.(safetensors|ckpt|pt|pth)$/i, '');
+    return comboList(ll.lora_name).map((id) => ({ id, name: short(id), hint: '' }));
+  });
+}
+
+/**
+ * Chain one LoraLoader per LoRA between the checkpoint loader and everything that used its model
+ * and clip outputs (the sampler and the text encoders). Returns a new graph; node ids continue
+ * after the highest one.
+ * @param {object} graph API-format graph
+ * @param {Array<{ name: string, weight: number }>} loras
+ * @param {{ model?: [string, number], clip?: [string, number] }} [from] where model and clip come from
+ */
+export function withLoras(graph, loras, { model = ['1', 0], clip = ['1', 1] } = {}) {
+  const list = (loras || []).filter((l) => l && l.name);
+  if (!list.length) return graph;
+  const g = JSON.parse(JSON.stringify(graph));
+  let next = Math.max(0, ...Object.keys(g).map(Number).filter(Number.isFinite)) + 1;
+  let m = model;
+  let c = clip;
+  const added = new Set();
+  for (const l of list) {
+    const id = String(next++);
+    g[id] = { class_type: 'LoraLoader', inputs: { model: m, clip: c, lora_name: l.name, strength_model: l.weight, strength_clip: l.weight } };
+    added.add(id);
+    m = [id, 0];
+    c = [id, 1];
   }
-  const image = plan.init ? await upload(env, base, req.init.dataUrl) : '';
-  const values = {
-    prompt: req.prompt, negative: req.negative || '', seed: req.seed, width: req.width, height: req.height,
-    steps: req.steps ?? COMFY_DEFAULTS.steps, cfg: req.cfg ?? COMFY_DEFAULTS.cfg, sampler: req.sampler || COMFY_DEFAULTS.sampler, scheduler: req.scheduler || COMFY_DEFAULTS.scheduler,
-    model, image, denoise: plan.init ? req.init.strength : 1, shift: req.shift ?? 3, guidance: req.guidance ?? 3.5
-  };
-  values.start_step = plan.init ? Math.max(0, values.steps - Math.round(values.steps * values.denoise)) : 0;
-  const graph = fillWorkflow(plan.graph, values);
-  const res = await send(env, `${base}/prompt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: graph, client_id: `storyforge-${req.seed}` }) });
+  const same = (v, ref) => Array.isArray(v) && v.length === 2 && String(v[0]) === String(ref[0]) && v[1] === ref[1];
+  for (const [id, node] of Object.entries(g)) {
+    if (added.has(id)) continue;
+    for (const [k, v] of Object.entries(node.inputs || {})) {
+      if (same(v, model)) node.inputs[k] = m;
+      else if (same(v, clip)) node.inputs[k] = c;
+    }
+  }
+  return g;
+}
+
+/** The LoRAs a ComfyUI has, matched by file name with or without folder and extension; others are dropped. */
+async function knownLoras(env, loras) {
+  if (!loras || !loras.length) return [];
+  let list = [];
+  try {
+    list = await comfyLoras(env);
+  } catch (err) {
+    if (wasAborted(env, err)) throw err;
+    return []; // cannot tell which exist: a refused graph would cost the picture
+  }
+  const bare = (x) => String(x).split(/[\\/]/).pop().replace(/\.(safetensors|ckpt|pt|pth)$/i, '').toLowerCase();
+  return loras.map((l) => {
+    const hit = list.find((x) => x.id === l.name) || list.find((x) => bare(x.id) === bare(l.name));
+    return hit ? { name: hit.id, weight: l.weight } : null;
+  }).filter(Boolean);
+}
+
+/**
+ * Queue a filled graph, follow it to the end and fetch its first output file (`keys` = the output
+ * lists to look in: images, and gifs / videos for video nodes). Cancels only its own job.
+ */
+export async function runGraph(env, base, graph, seed, keys = ['images']) {
+  const res = await send(env, `${base}/prompt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: graph, client_id: `storyforge-${seed}` }) });
   if (res.status === 400) {
     const text = await readText(res);
     let body = null;
@@ -332,7 +381,7 @@ export async function comfyui(env, req) {
       if (entry) {
         const st = entry.status || {};
         if (st.status_str === 'error') throw new ImageError('failed', execError(st));
-        img = firstImage(entry.outputs);
+        img = firstImage(entry.outputs, keys);
         if (!img && st.completed) throw new ImageError('failed', 'ComfyUI finished without a picture. Does the workflow end in a SaveImage or PreviewImage node?');
         if (img) break;
       } else if (typeof env.onProgress === 'function') {
@@ -351,6 +400,60 @@ export async function comfyui(env, req) {
     throw err;
   }
   const q = new URLSearchParams({ filename: img.filename, subfolder: img.subfolder || '', type: img.type || 'output' });
-  const dataUrl = await fetchImageData(env, `${base}/view?${q.toString()}`, 'ComfyUI');
-  return { dataUrl, model, init: plan.init, workflow: plan.custom ? 'custom' : 'built-in' };
+  return { file: img, dataUrl: await fetchImageData(env, `${base}/view?${q.toString()}`, 'ComfyUI') };
 }
+
+/**
+ * ComfyUI text to image / image to image through the built-in graph or the user workflow.
+ * LoRAs: the built-in graph chains a LoraLoader per LoRA the server has; a user workflow gets them
+ * only through a `%loras%` placeholder.
+ */
+export async function comfyui(env, req) {
+  const base = baseOf(env.baseUrl, COMFY_DEFAULT_URL);
+  const plan = comfyPlan(env.workflow, !!req.init, env.workflowImg2img);
+  if (plan.check && !plan.check.ok) throw new ImageError('failed', `The ComfyUI workflow in Settings cannot run. ${plan.check.errors.join(' ')}`);
+  if (plan.custom && plan.check.canImg2img && !req.init) throw new ImageError('failed', 'This ComfyUI workflow loads a starting picture (%image%), so it can only repaint an existing picture. Use the built-in graph for new pictures.');
+  let model = env.model || '';
+  const needsModel = !plan.custom || plan.check.placeholders.includes('model');
+  if (needsModel && !model) {
+    const list = (await comfyModels(env)).filter((m) => m.kind === 'checkpoint' && !COMFY_NOT_IMAGE.test(m.id));
+    model = pickModel(list, req.family);
+    if (!model) throw new ImageError('failed', 'ComfyUI has no checkpoint the built-in graph can load (models/checkpoints is empty). Add one, or paste a workflow for your model in Settings.');
+  }
+  const wantLoras = Array.isArray(req.loras) ? req.loras : [];
+  const takesLoras = !plan.custom || plan.check.placeholders.includes('loras');
+  const loras = takesLoras ? (plan.custom ? wantLoras : await knownLoras(env, wantLoras)) : [];
+  const image = plan.init ? await upload(env, base, req.init.dataUrl) : '';
+  const values = {
+    prompt: req.prompt, negative: req.negative || '', seed: req.seed, width: req.width, height: req.height,
+    steps: req.steps ?? COMFY_DEFAULTS.steps, cfg: req.cfg ?? COMFY_DEFAULTS.cfg, sampler: req.sampler || COMFY_DEFAULTS.sampler, scheduler: req.scheduler || COMFY_DEFAULTS.scheduler,
+    model, image, denoise: plan.init ? req.init.strength : 1, shift: req.shift ?? 3, guidance: req.guidance ?? 3.5,
+    loras: loras.map((l) => `<lora:${l.name}:${l.weight}>`).join(' ')
+  };
+  values.start_step = plan.init ? Math.max(0, values.steps - Math.round(values.steps * values.denoise)) : 0;
+  let graph = fillWorkflow(plan.graph, values);
+  if (!plan.custom) graph = withLoras(graph, loras);
+  const { dataUrl } = await runGraph(env, base, graph, req.seed);
+  return { dataUrl, model, init: plan.init, workflow: plan.custom ? 'custom' : 'built-in', loras };
+}
+
+/**
+ * ComfyUI picture to video through the user's video workflow (Settings > Pictures > ComfyUI): it
+ * must load the still through %image%; its output node may be SaveAnimatedWEBP, SaveVideo,
+ * SaveWEBM or a VideoCombine node. Resolves { dataUrl, model }.
+ */
+export async function comfyVideo(env, req) {
+  const base = baseOf(env.baseUrl, COMFY_DEFAULT_URL);
+  const check = validateWorkflow(env.workflowVideo || '');
+  if (!check.ok) throw new ImageError('failed', `The ComfyUI video workflow cannot run. ${check.errors.join(' ')}`);
+  if (!check.canImg2img) throw new ImageError('failed', 'The ComfyUI video workflow has no %image%, so it cannot start from the picture.');
+  const image = await upload(env, base, req.init.dataUrl);
+  const values = {
+    prompt: req.prompt || '', negative: req.negative || '', seed: req.seed, width: req.width, height: req.height,
+    steps: req.steps ?? COMFY_DEFAULTS.steps, cfg: req.cfg ?? COMFY_DEFAULTS.cfg, sampler: req.sampler || COMFY_DEFAULTS.sampler, scheduler: req.scheduler || COMFY_DEFAULTS.scheduler,
+    model: env.model || '', image, denoise: 1, start_step: 0, shift: req.shift ?? 3, guidance: req.guidance ?? 3.5, loras: ''
+  };
+  const { dataUrl } = await runGraph(env, base, fillWorkflow(check.graph, values), req.seed, ['images', 'gifs', 'videos', 'animated']);
+  return { dataUrl, model: 'workflow' };
+}
+

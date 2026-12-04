@@ -1,0 +1,11 @@
+{
+  "id": "ses_legacy01", "title": "Lanterns at the Gull", "mode": "chat", "playerId": null,
+  "persona": { "name": "Wren", "description": "A courier with wet boots." },
+  "castIds": ["ent_maren", "ent_tom"], "locationId": "ent_pub", "scenario": "",
+  "messages": [
+    { "id": "msg_l1", "role": "character", "charId": "ent_maren", "inputMode": null, "versions": [{ "text": "Evening, Wren.", "ts": "2026-11-01T10:00:00.000Z", "model": "" }], "active": 0 },
+    { "id": "msg_l2", "role": "player", "charId": null, "inputMode": "say", "versions": [{ "text": "Is Tom here?", "ts": "2026-11-01T10:01:00.000Z", "model": "" }], "active": 0 },
+    { "id": "msg_l3", "role": "character", "charId": "ent_tom", "inputMode": null, "versions": [{ "text": "Tom: Right behind you.", "ts": "2026-11-01T10:01:30.000Z", "model": "m1" }, { "text": "Tom: Who's asking?", "ts": "2026-11-01T10:02:00.000Z", "model": "m1" }], "active": 1 }
+  ],
+  "summary": "", "summarizedUpTo": 0, "continuity": "", "createdAt": "2026-11-01T10:00:00.000Z", "updatedAt": "2026-11-01T10:02:00.000Z"
+}

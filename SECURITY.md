@@ -27,6 +27,33 @@ Forge (launcher or static hosting), the browser, and the steps that show the pro
   path that resolves outside `app/`.
 - `/api/ping` answers with the version and the library folder path, to pages on the same origin.
 
+### Reading this PC: detect and the SillyTavern folder
+
+Two kinds of endpoint read things on this machine, so they get one more check than the rest:
+`GET /api/detect` (which local text, picture and voice servers run) and `GET /api/st/find`,
+`/api/st/scan`, `/api/st/file` (a SillyTavern folder, read only).
+
+- They answer GET and HEAD only. A present `Origin` must be this server, and a browser's
+  `Sec-Fetch-Site` must be `same-origin` or `none`; anything else gets 403, so a page on another
+  site cannot trigger or read them even with a plain GET.
+- `/api/detect` connects only to `127.0.0.1` on the ports of its fixed table and to loopback
+  addresses saved in the settings (at most 8). It sends no prompt and no key; an answer is
+  recognised by each program's own identifying call, not by an open port alone. It finishes within
+  about 6 seconds.
+- The SillyTavern endpoints never write anything into the SillyTavern folder. They accept an
+  absolute local folder only (network paths, device paths and relative paths are refused), read
+  only from the known SillyTavern folders (characters, worlds, chats, groups, personas, presets,
+  backgrounds and the like), only `.png .json .jsonl .webp .jpg .jpeg .txt`, at most 40 MB per file,
+  and every file is resolved and must stay inside its folder; symlinks and junctions are skipped.
+- `secrets.json` (where SillyTavern keeps its API keys) is never read. From `settings.json` only the
+  personas, their descriptions, the default persona and the world info selections are sent; its keys
+  and API settings never leave the file.
+- Errors never repeat the folder path or an operating-system message, and, like every request, the
+  log holds the path without the query (so the folder you typed is not logged).
+- What is imported becomes ordinary Story Forge documents in your library (projects, pictures,
+  presets) plus one record of what came over (`library/settings/sillytavern-imports.json`: file
+  names and content hashes, so a second import does not add things twice).
+
 ### The proxy
 
 The browser talks to model and image services directly where the service allows it. When a
@@ -84,7 +111,7 @@ Nothing is sent anywhere until you pick a service, and then only to that service
 | AI Horde (default writer, also pictures) | `oai.aihorde.net`, `aihorde.net` | prompts and the story context, picture prompts; your key or the anonymous key |
 | OpenRouter (text and pictures) | `openrouter.ai` | prompts and the story context, picture prompts, your key; the sign-in page and key exchange |
 | Pollinations (pictures) | `image.pollinations.ai` | the picture prompt (in the URL), size and seed |
-| A local server (LM Studio, Ollama, KoboldCpp, ComfyUI, SwarmUI, AUTOMATIC1111, ...) | `127.0.0.1` | prompts and picture prompts, on this machine |
+| A local server (LM Studio, Ollama, KoboldCpp, llama.cpp, TabbyAPI, vLLM, ComfyUI, SwarmUI, AUTOMATIC1111, Kokoro, AllTalk, XTTS, ...) | `127.0.0.1` | prompts, picture prompts and text to read aloud, on this machine; the setup check sends one short test line and, for a picture server, one small test picture prompt |
 | A custom OpenAI-compatible endpoint | the host you enter | prompts and the story context |
 
 - Model lists are fetched from the service you choose. There is no telemetry, no analytics, no

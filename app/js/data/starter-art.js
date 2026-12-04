@@ -14,9 +14,11 @@ export function artSlug(name) {
 /**
  * The picture files of a starter world, relative to the app root.
  * @param {{ id: string, cast?: { name: string }[], places?: { name: string }[] }} starter
- * @returns {{ cover: string, cast: Record<string, string>, sprites: Record<string, string>, places: Record<string, string> }}
+ * @returns {{ cover: string|null, cast: Record<string, string>, sprites: Record<string, string>, places: Record<string, string> }}
  */
 export function starterArt(starter) {
+  // A starter that ships no pictures (`art: false`) opens with the letter placeholders.
+  if (starter && starter.art === false) return { cover: null, cast: {}, sprites: {}, places: {} };
   const dir = `${STARTER_ART_BASE}/${starter.id}`;
   const cast = {};
   const places = {};

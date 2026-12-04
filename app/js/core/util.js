@@ -166,28 +166,10 @@ export function estimateTokens(text) {
   return s.length ? Math.ceil(s.length / 3.6) : 0;
 }
 
-/**
- * Replace `{{name}}` macros from `vars`. Lookup is exact first, then case-insensitive.
- * Function values are called. Unknown macros (or undefined/null values) stay as written.
- * `{{// comment}}` blocks are removed, including multi-line ones.
- * @param {string} text
- * @param {Record<string, unknown>} [vars]
- * @returns {string}
- */
-export function renderMacros(text, vars = {}) {
-  if (!text) return text === undefined || text === null ? '' : String(text);
-  const lower = {};
-  for (const k of Object.keys(vars || {})) lower[k.toLowerCase()] = k;
-  return String(text)
-    .replace(/\{\{\/\/[\s\S]*?\}\}/g, '')
-    .replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (whole, name) => {
-      let key = Object.prototype.hasOwnProperty.call(vars || {}, name) ? name : lower[name.toLowerCase()];
-      if (key === undefined) return whole;
-      let v = vars[key];
-      if (typeof v === 'function') v = v(name);
-      return v === undefined || v === null ? whole : String(v);
-    });
-}
+// The macro expander lives in macros.js (SillyTavern macro set); re-exported so existing imports
+// keep working. `renderMacros(text, vars)`: vars first (exact, then case-insensitive; functions are
+// called), then the built-in macros; unknown macros stay as written; `{{// ...}}` is removed.
+export { renderMacros, expandMacros } from './macros.js';
 
 /** Current time as an ISO string. @returns {string} */
 export function nowIso() {

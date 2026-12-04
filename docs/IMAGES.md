@@ -119,6 +119,43 @@ cannot write its progress bar; the app names that cause. Restart that ComfyUI wi
   the same model and numbers). **Variation** keeps the prompt, takes a new seed and paints from
   this picture at strength 0.5 where the provider can.
 
+## Look lock (0.3.0)
+
+Local models drift: the same seed and tags still give a different nose, another hair shade or a
+second person. Story Forge stacks several independent locks. Each one works on its own, is on by
+default where the server supports it, and steps aside silently where it cannot run. The switches
+are in Settings > Pictures > "Keeping characters consistent"; a character's own look is under
+Codex > the character > "Keeping the look".
+
+| Lock | What it does | Where it runs |
+|---|---|---|
+| Identity and outfits | A character's tags are split into identity (body, face, hair, eyes, skin, marks) and outfits. Every outfit is the same person in other clothes; a play session or a visual novel scene can pick an outfit per character. The visual line is composed from identity + the default outfit, so everything that reads it keeps working. | Every route |
+| Identity pressure | Identity tags get a weight (`(silver hair:1.15)`) on models that read weights; the negative gets the opposites of the identity (other hair colours, other eye colours and heterochromia, the other hair length, the other skin tone) and, only when exactly one character is in the picture, the tags that keep a second person out. With two or more characters only opposites they all share are added, so they never push each other's colours away. | Weights: tag profiles (Anima, SDXL). Negative: every route that takes one |
+| Character LoRAs | A character can carry LoRAs with weights and trigger words. "From the server" lists what the server has. | SwarmUI (`<lora:...>` in the prompt), Automatic1111 (`<lora:...>`), ComfyUI (a LoraLoader per LoRA on the built-in graph; a pasted workflow only through `%loras%`) |
+| Face pass | After the picture, the face is repainted with the identity's face tags and the picture's expression. Setting Auto / On / Off; Auto turns it on once the server has proven it. | SwarmUI `<segment:face,0.45,0.5>` (Auto after "Test face sharpening" returned a picture; SwarmUI fetches its face finder on first use), Automatic1111 ADetailer when its script list has it |
+| Reference sheet | Five views painted with the character's seed and identity: front, three-quarter, profile, full body, back. Front, three-quarter and profile start from the portrait; full body and back are painted fresh (image to image cannot turn a figure round). Full-body frames (sprites, scenes, panels, covers) start from the full-body view when there is one ("Paint from references"). | Every route; image to image where the route can |
+| Look check | Each character picture painted from a reference is compared with the portrait: a colour signature of the head region (Oklab palette histogram, transparent pixels skipped), or the writing model looking at both when it can see pictures. A miss is repainted automatically, up to N times, each time closer to the reference; the best try is kept and nothing ever blocks. Scores show in the gallery viewer and as a badge on each sprite, with a repaint button on a miss. | Every route that returns a picture |
+| Place variants | Dawn, day, dusk, night, rain and snow painted from the place's own picture with its seed. A scene with no characters starts from the place's picture. | Every route with image to image |
+| Living frames | "Make it able to blink and talk" paints the same picture with the eyes closed and with the mouth open, at a low strength with the same seed. The gallery viewer plays them (blink on a timer, talk on a switch). | Every route with image to image |
+| Picture to video | "Bring it to life as a video" (gallery viewer) turns a still into a short clip, linked to the still. The button only shows when the server can do it. | SwarmUI with an image-to-video model (Wan i2v, LTX Video, Hunyuan i2v, Stable Video Diffusion, Cosmos), ComfyUI with a video workflow that loads `%image%` |
+
+Tips that came out of the real runs:
+
+- Name outfit colours in the tags ("white apron", not "apron"). A fresh full-body or back view
+  keeps the identity from the seed and the tags, but an uncoloured garment can come back in any
+  colour.
+- An outfit change paints from the reference at 0.85. At 0.75 the picture kept half of the old
+  clothes even though the look check passed.
+- A blink frame on Anima needs `(closed eyes:1.4)` and `open eyes` in the negative at 0.4; plain
+  "closed eyes" at 0.3 to 0.4 left the eyes open. Models that do not read weights get a higher
+  strength instead.
+- Every number is in `app/js/data/visuals.js` (`LOOK_REFERENCE`, `LOOK_OPPOSITES`, `LOOK_CHECK`,
+  `REFERENCE_VIEWS`, `LIVING_FRAMES`, `PLACE_VARIANTS`, `VIDEO_FAMILIES`, `FACE_PASS`) and can be
+  changed there.
+
+Nothing in the look lock filters content: the negative only ever holds look tags (opposites, the
+character's own negative, the single-character tags) and the profile's quality negative.
+
 ## Cancelling
 
 Stop in the top bar stops the job on the server, not only the request: SwarmUI interrupts this
@@ -150,6 +187,25 @@ the sheet is in the README.
 The sprites kept the portrait's face, hair and coat while the expression changed. The built-in
 ComfyUI graph was not proven on these Anima checkpoints (they carry no text encoder or VAE, which
 is the case the workflow route exists for); it is covered by the unit tests with a fake server.
+
+Look lock (0.3.0), through `generateImage` against a local SwarmUI with an Anima merge, 768x1024:
+
+| Run | Result | Look check score |
+|---|---|---|
+| Portrait | 13 s | - |
+| Blink frame from the portrait, 0.4, `(closed eyes:1.4)` | eyes closed, rest unchanged | 0.97 |
+| Talk frame from the portrait, 0.35 | mouth open, rest unchanged | 0.97 |
+| Outfit change at 0.75 | passed, but half the old clothes stayed | 0.94 |
+| Outfit change at 0.85 (the default) | the new outfit, same face and hair | passed |
+| Same seed, hair colour changed to blue | caught as a miss | 0.73 |
+| A style LoRA from the server's list | accepted in the prompt, style changed | 0.55 to 0.78 (another look, as expected) |
+| Reference views: three-quarter 0.75, profile 0.8 | head turned, same person | passed |
+| Full body and back from the portrait at 0.85 / 0.9 | stayed an upper-body front view, so these two are painted fresh | - |
+| Feature probe | 9 LoRAs listed, weights read, face pass "not proven yet", no video model | - |
+
+Not run for real: the SwarmUI face pass (its face finder would have been downloaded on first use),
+ADetailer (no Automatic1111 here), picture to video (no video model installed) and the look check
+by a vision model. Those paths are covered by unit tests against fake servers.
 
 ## Starter art
 

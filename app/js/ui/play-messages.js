@@ -1,45 +1,46 @@
 // Play view: the conversation column. Keyed rendering of a session's messages (a message is only
-// rebuilt when its text, version, picture or edit state changes, so living pictures keep playing),
-// the streaming placeholder, and every per-message action: swipe, regenerate, edit in place,
-// delete from here, copy, narrate and "illustrate this moment".
+// rebuilt when its text, version, picture, marks or edit state change, so living pictures keep
+// playing), the writing bubble, and every per-message action: swipe (the last version of a reply
+// writes another), regenerate any reply, keep writing, edit as a new version, delete one or from
+// here, branch, checkpoint, hide from the model, copy, read aloud, illustrate and "why this reply".
 
 import {
-  h, clear, onCleanup, IconButton, Button, TextArea, StreamText, prose, confirmDialog, toast, copyText
+  h, clear, onCleanup, IconButton, Button, TextArea, StreamText, prose, confirmDialog, promptDialog, toast, copyText, Menu, Drawer
 } from './kit.js';
 import { msgText, getEntry } from '../core/schema.js';
-import { regenerateReply } from '../core/play.js';
-import { sceneImageRequest } from '../core/images.js';
-import { LivingFrame, makeImage } from './media.js';
-import { speakerName, truncateFrom, initialOf, INPUT_MODES } from './play-logic.js';
+import {
+  regenerateReply, continueMessage, editMessage, swipeMessage, deleteMessage, deleteFrom, setHidden, clearStale,
+  branchSession, addCheckpoint, reportFor
+} from '../core/play.js';
+import { sceneImageRequest, generateImage } from '../core/images.js';
+import { LivingFrame, makeImage, addToGallery } from './media.js';
+import { inspectorBody } from './shell-inspector.js';
+import { speakerName, INPUT_MODES } from './play-logic.js';
+import { speakerPortrait, setSpeakingFor, readAloud } from './play-portrait.js';
 
 /**
- * Round avatar for a codex character: its portrait (still picture) or its initial.
+ * Round avatar for a codex character: its portrait (still picture) or its initial. A thin wrapper
+ * over speakerPortrait for places that only need the element.
  * @param {object} app
  * @param {object|null} entry
- * @param {{ name?: string, size?: 'sm'|'md'|'lg' }} [opts]
+ * @param {{ name?: string, size?: 'sm'|'md'|'lg', expression?: string }} [opts]
  * @returns {HTMLElement}
  */
-export function avatar(app, entry, { name = '', size = 'md' } = {}) {
-  const label = (entry && entry.name) || name || '';
-  const el = h('span', { class: ['play-avatar', `play-avatar--${size}`], 'aria-hidden': 'true' },
-    h('span.play-avatar-initial', null, initialOf(label)));
-  if (entry && entry.imageAssetId) {
-    const frame = LivingFrame(app, { assetId: entry.imageAssetId, living: false, interactive: false, label });
-    el.appendChild(frame.el);
-    onCleanup(el, () => frame.destroy());
-  }
-  return el;
+export function avatar(app, entry, { name = '', size = 'md', expression = 'neutral' } = {}) {
+  return speakerPortrait(app, entry, { name, size, expression }).el;
 }
 
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const status = (task) => (q) => task.setStatus(q && q.queuePosition ? `Queue position ${q.queuePosition}` : '');
 
 /**
  * The message list for the Play view.
  * @param {object} app
- * @param {{ project: () => object, session: () => object|null, busy: { get(): boolean, set(v: boolean): void },
- *   changed: () => void }} ctl changed() runs after an action changed the session (scene bar, list)
+ * @param {{ project: () => object, session: () => object|null, busy: { get(): boolean, peek(): boolean, set(v: boolean): void },
+ *   changed: () => void, open?: (sessionId: string) => void }} ctl changed() runs after an action changed
+ *   the session (scene bar, list); open() shows another session (a branch).
  * @returns {{ el: HTMLElement, render(): void, reset(): void, pending(opts: { role: string, entry?: object, name?: string }): object,
- *   clearPending(): void, toEnd(): void, destroy(): void }}
+ *   clearPending(): void, toEnd(): void, illustrate(msg: object, opts?: { quiet?: boolean, text?: string }): Promise<void>, regenerate(msg: object): Promise<void>, destroy(): void }}
  */
 export function createMessageList(app, ctl) {
   const column = h('div.play-column', { role: 'log', 'aria-live': 'polite', 'aria-relevant': 'additions' });
@@ -49,17 +50,25 @@ export function createMessageList(app, ctl) {
   let streamingId = null;
   let streamer = null;
   let pendingEl = null;
+  let pendingSpeaker = undefined;
 
   const toEnd = () => { scroller.scrollTop = scroller.scrollHeight; };
   const nearEnd = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+  const idle = () => !ctl.busy.get();
+  const save = () => { app.saveProject(); render(); ctl.changed(); };
 
-  const keyOf = (m, isLastReply) => [
-    m.active, m.versions.length, msgText(m), m.assetId || '', isLastReply ? 1 : 0, editingId === m.id ? 1 : 0, streamingId === m.id ? 1 : 0
+  const keyOf = (m, isLastReply, cps) => [
+    m.active, m.versions.length, msgText(m), m.assetId || '', isLastReply ? 1 : 0, editingId === m.id ? 1 : 0, streamingId === m.id ? 1 : 0,
+    m.hidden ? 1 : 0, m.stale ? 1 : 0, m.expression || '', m.name || '', m.charId || '', cps
   ].join('|');
 
   function lastReplyId(s) {
     const last = s.messages[s.messages.length - 1];
     return last && (last.role === 'narrator' || last.role === 'character') ? last.id : null;
+  }
+
+  function checkpointsAt(s, id) {
+    return (s.checkpoints || []).filter((c) => c.msgId === id && !c.gone).map((c) => c.name);
   }
 
   function render() {
@@ -70,12 +79,12 @@ export function createMessageList(app, ctl) {
     const seen = new Set();
     let prev = null;
     for (const m of s.messages) {
-      if (m.role === 'system') continue;
       seen.add(m.id);
-      const key = keyOf(m, m.id === lastId);
+      const cps = checkpointsAt(s, m.id);
+      const key = keyOf(m, m.id === lastId, cps.join('\u0001'));
       let rec = cache.get(m.id);
       if (!rec || rec.key !== key) {
-        const el = buildMessage(m, m.id === lastId);
+        const el = buildMessage(m, m.id === lastId, cps);
         if (rec) { rec.el.replaceWith(el); clear(rec.el); }
         rec = { key, el };
         cache.set(m.id, rec);
@@ -100,13 +109,27 @@ export function createMessageList(app, ctl) {
     clear(column);
   }
 
-  function head(m, name) {
+  function head(m, name, cps) {
     const s = ctl.session();
-    if (m.role === 'narrator') return null;
     const mode = m.role === 'player' ? INPUT_MODES.find((x) => x.value === (m.inputMode || 'do')) : null;
+    const who = m.role === 'narrator' ? '' : (name || (m.role === 'player' ? speakerName(ctl.project(), s, m) : ''));
+    const marks = [
+      m.hidden ? h('span.play-msg-mark', { title: 'Hidden from the model: it stays here but is not sent. (SillyTavern: ghosted / hidden message)' }, 'hidden') : null,
+      ...cps.map((n) => h('span.play-msg-mark.play-msg-mark--cp', { title: 'Checkpoint: a named point you can jump back to' }, n))
+    ].filter(Boolean);
+    if (!who && !mode && !marks.length) return null;
     return h('div.play-msg-head', null,
-      h('span.play-msg-name', null, name || (m.role === 'player' ? speakerName(ctl.project(), s, m) : '')),
-      mode ? h('span.play-msg-mode', null, mode.label) : null);
+      who ? h('span.play-msg-name', null, who) : null,
+      mode ? h('span.play-msg-mode', null, mode.label) : null,
+      ...marks);
+  }
+
+  function staleNote(m) {
+    if (!m.stale) return null;
+    return h('div.play-msg-stale', null,
+      h('span', null, 'Written before an earlier message changed.'),
+      h('button', { type: 'button', class: 'play-stale-ok', onClick: () => { clearStale(ctl.session(), m.id); save(); } }, 'Fine'),
+      h('button', { type: 'button', class: 'play-stale-all', onClick: () => { clearStale(ctl.session()); save(); } }, 'Clear all'));
   }
 
   function body(m) {
@@ -116,16 +139,13 @@ export function createMessageList(app, ctl) {
       const ta = TextArea({ value: msgText(m), autosize: true, rows: 3, maxRows: 20, read: m.role !== 'player', ariaLabel: 'Edit message', class: 'play-edit',
         onSubmit: () => saveEdit() });
       const saveEdit = () => {
-        const v = ta.getValue();
-        if (!m.versions.length) m.versions.push({ text: v, ts: new Date().toISOString(), model: '' });
-        else m.versions[m.active].text = v;
-        s.updatedAt = new Date().toISOString();
+        // An edit is a new version: the earlier text stays one swipe away.
+        editMessage(s, m.id, ta.getValue());
         editingId = null;
-        app.saveProject();
-        render();
-        ctl.changed();
+        save();
       };
       const box = h('div.play-editor', null, ta, h('div.play-editor-actions', null,
+        h('span.play-editor-note', null, 'Saved as a new version; the old text stays one swipe away.'),
         Button({ label: 'Cancel', size: 'sm', variant: 'quiet', onClick: () => { editingId = null; render(); } }),
         Button({ label: 'Save', size: 'sm', variant: 'primary', kbd: 'ctrl+enter', class: 'play-edit-save', onClick: saveEdit })));
       setTimeout(() => { if (ta.isConnected) { ta.focus(); ta.resize?.(); } }, 0);
@@ -144,114 +164,219 @@ export function createMessageList(app, ctl) {
     return fig;
   }
 
+  function moreMenu(m, isLastReply) {
+    return (e) => {
+      const s = ctl.session();
+      const reply = m.role !== 'player';
+      const i = s.messages.indexOf(m);
+      const after = s.messages.length - i - 1;
+      Menu(e.currentTarget, [
+        reply && !isLastReply ? { label: 'Write another version', icon: 'refresh', hint: 'regenerate', disabled: !idle(), onClick: () => regenerate(m) } : null,
+        { label: 'Keep writing', icon: 'feather', hint: 'continue', disabled: !idle(), onClick: () => extend(m) },
+        { label: 'Branch from here', icon: 'link', hint: 'a new chat up to this message', onClick: () => branch(m) },
+        { label: 'Checkpoint here', icon: 'bookmark', hint: 'name this point', onClick: () => checkpoint(m) },
+        { label: m.hidden ? 'Show to the model again' : 'Hide from the model', icon: m.hidden ? 'eye' : 'eye-off', onClick: () => { setHidden(s, [m.id], !m.hidden); save(); } },
+        reply ? { label: 'Why this reply', icon: 'layers', hint: 'what the model saw', onClick: () => why(m) } : null,
+        { divider: true },
+        { label: 'Delete this message', icon: 'trash', danger: true, disabled: !idle(), onClick: () => removeOne(m) },
+        after ? { label: `Delete this and the ${after} after it`, icon: 'trash', danger: true, disabled: !idle(), onClick: () => removeFrom(m) } : null
+      ], { align: m.role === 'player' ? 'end' : 'start', label: 'Message actions' });
+    };
+  }
+
   function tools(m, isLastReply) {
     const n = m.versions.length;
-    const idle = () => !ctl.busy.get();
+    const reply = m.role !== 'player';
     const swipe = n > 1 ? h('div.play-swipe', null,
-      IconButton({ icon: 'chevron-left', title: 'Previous version', size: 'sm', class: 'play-swipe-prev', disabled: () => !idle() || m.active <= 0, onClick: () => swipeTo(m, m.active - 1) }),
+      IconButton({ icon: 'chevron-left', title: 'Previous version', size: 'sm', class: 'play-swipe-prev', disabled: () => !idle() || m.active <= 0, onClick: () => swipeTo(m, 'prev') }),
       h('span.play-swipe-count', { 'aria-live': 'polite' }, `${m.active + 1} / ${n}`),
-      IconButton({ icon: 'chevron-right', title: 'Next version', size: 'sm', class: 'play-swipe-next', disabled: () => !idle() || m.active >= n - 1, onClick: () => swipeTo(m, m.active + 1) })) : null;
+      IconButton({
+        icon: 'chevron-right', title: reply && m.active >= n - 1 ? 'Write another version' : 'Next version', size: 'sm', class: 'play-swipe-next',
+        disabled: () => !idle() || (!reply && m.active >= n - 1),
+        onClick: () => (m.active >= n - 1 ? regenerate(m) : swipeTo(m, 'next'))
+      })) : null;
+    const entry = m.charId ? getEntry(ctl.project(), m.charId) : null;
     return h('div.play-msg-tools', null,
       swipe,
-      isLastReply ? IconButton({ icon: 'refresh', title: 'Regenerate (adds a version)', size: 'sm', class: 'play-regen', disabled: () => !idle(), onClick: () => regenerate(m) }) : null,
-      IconButton({ icon: 'edit', title: 'Edit', size: 'sm', class: 'play-edit-btn', disabled: () => !idle(), onClick: () => { editingId = m.id; render(); } }),
+      isLastReply ? IconButton({ icon: 'refresh', title: 'Write another version (regenerate)', size: 'sm', class: 'play-regen', disabled: () => !idle(), onClick: () => regenerate(m) }) : null,
+      IconButton({ icon: 'edit', title: 'Edit (saved as a new version)', size: 'sm', class: 'play-edit-btn', disabled: () => !idle(), onClick: () => { editingId = m.id; render(); } }),
       IconButton({ icon: 'copy', title: 'Copy', size: 'sm', onClick: async () => { if (await copyText(msgText(m))) toast('Copied', { tone: 'ok', ms: 1600 }); } }),
-      IconButton({ icon: 'volume', title: 'Narrate', size: 'sm', onClick: () => app.speak(msgText(m)) }),
-      m.role !== 'player' ? IconButton({ icon: 'image', title: 'Illustrate this moment', size: 'sm', class: 'play-illustrate', disabled: () => !idle(), onClick: () => illustrate(m) }) : null,
-      IconButton({ icon: 'trash', title: 'Delete this and everything after', size: 'sm', variant: 'danger', tipPos: 'left', class: 'play-delete', disabled: () => !idle(), onClick: () => remove(m) }));
+      IconButton({ icon: 'volume', title: 'Read aloud', size: 'sm', class: 'play-read', onClick: () => readAloud(app, msgText(m), entry) }),
+      reply ? IconButton({ icon: 'image', title: 'Illustrate this moment', size: 'sm', class: 'play-illustrate', disabled: () => !idle(), onClick: () => illustrate(m) }) : null,
+      IconButton({ icon: 'more', title: 'More: keep writing, branch, checkpoint, hide, why, delete', size: 'sm', tipPos: 'left', class: 'play-msg-more', onClick: moreMenu(m, isLastReply) }));
   }
 
-  function buildMessage(m, isLastReply) {
+  function buildMessage(m, isLastReply, cps = []) {
     const project = ctl.project();
+    // A line the app or a command put in (the time, a roll): small, centred, removable.
+    if (m.role === 'system') {
+      return h('article', { class: ['play-msg', 'play-msg--system', m.hidden && 'is-hidden'], dataset: { msgId: m.id } },
+        h('span.play-system-text', null, msgText(m)),
+        IconButton({ icon: 'x', title: 'Remove this line', size: 'sm', class: 'play-system-x', onClick: () => removeOne(m) }));
+    }
     const entry = m.role === 'character' && m.charId ? getEntry(project, m.charId) : null;
-    const name = entry ? entry.name : '';
+    const name = entry ? entry.name : (m.role === 'character' ? (m.name || '') : '');
+    const face = m.role === 'character' ? speakerPortrait(app, entry, { name, expression: m.expression || 'neutral' }) : null;
     return h('article', {
-      class: ['play-msg', `play-msg--${m.role}`, m.role === 'player' ? `play-msg--${m.inputMode || 'do'}` : null],
+      class: ['play-msg', `play-msg--${m.role}`, m.role === 'player' ? `play-msg--${m.inputMode || 'do'}` : null, m.hidden && 'is-hidden', m.stale && 'is-stale'],
       dataset: { msgId: m.id }
     },
-    m.role === 'character' ? avatar(app, entry, { name }) : null,
-    h('div.play-msg-main', null, head(m, name), body(m), art(m), streamingId === m.id ? null : tools(m, isLastReply)));
+    face ? face.el : null,
+    h('div.play-msg-main', null, head(m, name, cps), staleNote(m), body(m), art(m), streamingId === m.id ? null : tools(m, isLastReply)));
   }
 
-  function swipeTo(m, i) {
-    if (i < 0 || i >= m.versions.length) return;
-    m.active = i;
-    app.saveProject();
-    render();
-  }
-
-  async function regenerate(m) {
+  function swipeTo(m, to) {
     const s = ctl.session();
-    if (!s || ctl.busy.get()) return;
+    if (!s) return;
+    swipeMessage(s, m.id, to);
+    save();
+  }
+
+  async function streamInto(m, label, fn) {
+    const s = ctl.session();
+    if (!s || ctl.busy.peek()) return null;
     ctl.busy.set(true);
     streamer = StreamText({ typewriter: app.settings.ui.typewriter !== false, className: ['read', 'no-lead'] });
     streamingId = m.id;
     render();
-    const out = await app.task('Writing another version', (signal, task) => regenerateReply(app.ctx, ctl.project(), s, {
-      msgId: m.id, signal, onDelta: (d) => streamer.push(d), onStatus: (q) => task.setStatus(q && q.queuePosition ? `Queue position ${q.queuePosition}` : '')
-    })).catch(() => null);
+    setSpeakingFor(m.charId || null, true);
+    const out = await app.task(label, (signal, task) => fn(s, signal, task)).catch(() => null);
+    setSpeakingFor(m.charId || null, false);
     streamer.done();
     streamingId = null;
     streamer = null;
     ctl.busy.set(false);
-    if (out) app.saveProject();
-    render();
+    if (out) save(); else render();
+    return out;
   }
 
-  async function illustrate(m) {
+  const regenerate = (m) => streamInto(m, 'Writing another version', (s, signal, task) => regenerateReply(app.ctx, ctl.project(), s, {
+    msgId: m.id, signal, onDelta: (d) => streamer && streamer.push(d), onStatus: status(task)
+  }));
+
+  // Keep writing: the stream shows only the new words under the message so far.
+  async function extend(m) {
     const s = ctl.session();
-    if (!s || ctl.busy.get()) return;
-    const text = msgText(m);
-    ctl.busy.set(true);
+    if (!s || ctl.busy.peek()) return;
+    const before = msgText(m);
+    await streamInto(m, 'Writing on', (sess, signal, task) => {
+      streamer.push(before);
+      return continueMessage(app.ctx, ctl.project(), sess, { msgId: m.id, signal, onDelta: (d) => streamer && streamer.push(d), onStatus: status(task) });
+    });
+  }
+
+  async function illustrate(m, { quiet = false, text: over = '' } = {}) {
+    const s = ctl.session();
+    if (!s || (!quiet && ctl.busy.peek())) return;
+    const text = over || msgText(m);
+    if (!quiet) ctl.busy.set(true);
     try {
-      const req = await app.task('Imagining the picture', (signal) => sceneImageRequest(app.ctx, ctl.project(), { text, castIds: s.castIds, signal })).catch(() => null);
+      const req = await app.task('Imagining the picture', (signal) => sceneImageRequest(app.ctx, ctl.project(), { text, castIds: s.castIds, outfits: s.outfits, locationId: s.locationId || '', signal }), { silent: quiet }).catch(() => null);
       if (!req) return;
-      const id = await makeImage(app, req, { label: 'Illustrating this moment', caption: clip(text.replace(/\s+/g, ' '), 120), link: { type: 'session', id: s.id }, project: ctl.project() });
+      const caption = clip(text.replace(/\s+/g, ' '), 120);
+      let id = null;
+      if (quiet) {
+        // Pictures on their own: no toast when pictures are off or the painter fails.
+        const roles = app.settings.roles || {};
+        if (roles.image && roles.image.providerId === 'none') return;
+        // As makeImage does: a starting picture named by asset id is read from the asset cache.
+        let r = req;
+        if (req.init && req.init.assetId && !req.init.dataUrl) {
+          const dataUrl = await app.asset(req.init.assetId);
+          r = { ...req, init: dataUrl ? { ...req.init, dataUrl } : req.init };
+        }
+        const asset = await app.task('Illustrating this moment', (signal) => generateImage(app.ctx, { ...r, signal }), { silent: true }).catch(() => null);
+        if (!asset) return;
+        id = app.saveAsset(asset);
+        addToGallery(ctl.project(), { assetId: id, caption, prompt: asset.prompt || req.prompt || '', link: { type: 'session', id: s.id } });
+      } else {
+        id = await makeImage(app, req, { label: 'Illustrating this moment', caption, link: { type: 'session', id: s.id }, project: ctl.project() }).catch(() => null);
+      }
       if (!id) return;
       m.assetId = id;
       app.saveProject();
     } finally {
-      ctl.busy.set(false);
+      if (!quiet) ctl.busy.set(false);
       render();
       ctl.changed();
     }
   }
 
-  async function remove(m) {
+  function branch(m) {
+    const s = ctl.session();
+    const b = branchSession(ctl.project(), s, m.id);
+    app.saveProject();
+    toast(`Branched: “${b.title}”. The original chat is unchanged.`, { tone: 'ok', ms: 3200 });
+    if (ctl.open) ctl.open(b.id); else ctl.changed();
+  }
+
+  async function checkpoint(m) {
+    const s = ctl.session();
+    const name = await promptDialog({ title: 'Checkpoint here', label: 'Name', value: `Checkpoint ${(s.checkpoints || []).length + 1}`, hint: 'Jumping back to it later makes a branch, so nothing is lost.' });
+    if (name === null) return;
+    addCheckpoint(s, m.id, name);
+    save();
+  }
+
+  function why(m) {
+    const report = reportFor(m.id);
+    Drawer({
+      side: 'right', title: 'Why this reply', size: '520px', class: 'play-why-drawer',
+      body: report ? inspectorBody(report)
+        : h('p.dim', null, 'Only replies written since the app was opened keep their report (the last 40). Write another version to see one.')
+    });
+  }
+
+  async function removeOne(m) {
+    const s = ctl.session();
+    if (!s) return;
+    deleteMessage(s, m.id);
+    save();
+    toast('Message deleted', { tone: 'info', ms: 2400 });
+  }
+
+  async function removeFrom(m) {
     const s = ctl.session();
     if (!s) return;
     const i = s.messages.indexOf(m);
     const n = s.messages.length - i;
     const ok = await confirmDialog({
       title: n > 1 ? 'Delete this message and everything after it?' : 'Delete this message?',
-      body: n > 1 ? `${n} messages will be removed from this session.` : 'It is removed from this session.',
+      body: n > 1 ? `${n} messages will be removed from this chat. Branch first if you may want them back.` : 'It is removed from this chat.',
       confirmLabel: 'Delete', danger: true
     });
     if (!ok) return;
-    truncateFrom(s, m.id);
-    s.updatedAt = new Date().toISOString();
-    app.saveProject();
-    render();
-    ctl.changed();
+    deleteFrom(s, m.id);
+    save();
   }
 
+  /**
+   * The writing bubble: the speaker's face (moving while the words stream), name and dots.
+   * Calling it again replaces the previous bubble (the next group member).
+   */
   function pending({ role, entry = null, name = '' }) {
     clearPending();
     const st = StreamText({ typewriter: app.settings.ui.typewriter !== false, className: ['read', 'no-lead'] });
+    const who = (entry && entry.name) || name;
+    const face = role === 'character' ? speakerPortrait(app, entry, { name: who, speaking: true }) : null;
+    pendingSpeaker = entry ? entry.id : null;
+    setSpeakingFor(pendingSpeaker, true);
     pendingEl = h('article', { class: ['play-msg', `play-msg--${role}`, 'play-msg--pending'] },
-      role === 'character' ? avatar(app, entry, { name }) : null,
+      face ? face.el : null,
       h('div.play-msg-main', null,
-        role === 'character' ? h('div.play-msg-head', null, h('span.play-msg-name', null, (entry && entry.name) || name)) : null,
+        role === 'character' && who ? h('div.play-msg-head', null, h('span.play-msg-name', null, who)) : null,
         h('div.play-msg-text', null, st.el),
-        h('div.play-msg-wait', null, h('span.play-dots', { 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span.sr-only', null, 'Writing'))));
+        h('div.play-msg-wait', null, h('span.play-dots', { 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
+          h('span.play-typing', null, who ? `${who.split(' ')[0]} is writing` : 'Writing'))));
     column.appendChild(pendingEl);
     toEnd();
     return st;
   }
 
   function clearPending() {
+    if (pendingSpeaker !== undefined) { setSpeakingFor(pendingSpeaker, false); pendingSpeaker = undefined; }
     if (pendingEl) { clear(pendingEl); pendingEl.remove(); pendingEl = null; }
   }
 
-  return { el: scroller, render, reset, pending, clearPending, toEnd, destroy: reset };
+  return { el: scroller, render, reset, pending, clearPending, toEnd, illustrate, regenerate, destroy: reset };
 }

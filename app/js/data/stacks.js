@@ -154,5 +154,8 @@ export const SLOT_HEADINGS = {
   memory: '## Story so far\n{{content}}',
   continuity: '## Continuity (current state, keep exact)\n{{content}}',
   persona: '## The reader plays\n{{content}}',
-  task: '{{content}}'
+  task: '{{content}}',
+  // Older scenes and attached notes found by recall (core/recall.js). A stack without a recall
+  // slot gets this section at the end of the system message, right before the story so far.
+  recall: '## Recalled from earlier (older scenes and notes; use what is relevant, ignore the rest)\n{{content}}'
 };

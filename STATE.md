@@ -13,11 +13,12 @@
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: tag and release `v0.1.0`.
+- **Last known good**: tag and release `v0.2.0` at `3293fe0` (CI, CodeQL and release-verify green; 0 open alerts;
+  release assets match `SHA256SUMS`).
 
 ## NEXT ACTION
-- 0.2.0: ship (independent verification, commit, CI and alerts on the commit, reproducible
-  release, tag `v0.2.0`). PLAN.md row T26.
+- 0.2.0 is released. 0.3.0 is being built: PLAN.md rows T30-T36 (wave 1: T30 lore, T31 worlds, T32
+  look lock; wave 2: T33 chat, T34 living people, T35 setup; then T36 real runs and release).
 - 0.3.0 (owner's request): everything SillyTavern does, easier and more immersive: chat and group
   chat, world simulation at house / city / country / world scale with the player inside or
   outside and god tools on or off, still pictures brought to life, one-click setup, and more
@@ -27,7 +28,7 @@
 ## Done
 - 0.1.0: spec, built-in content, core and engines, launcher, design system, living images, shell,
   all ten views, real-model runs on AI Horde, public repository and release.
-- 0.2.0 (in the tree):
+- 0.2.0:
   - Image engine v2 (`docs/IMAGES.md`): SwarmUI, ComfyUI (built-in graphs and the user's own
     workflow), A1111, AI Horde, OpenRouter, Pollinations; model families and prompt dialects with
     an automatic profile; painting from a portrait; cut-out sprites; Settings > Pictures with a

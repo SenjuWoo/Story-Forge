@@ -4,7 +4,9 @@
 
 import { projectFromStarter } from '../core/forge.js';
 import { uid, nowIso } from '../core/util.js';
-import { starterArt } from '../data/starter-art.js';
+import { starterArt, artSlug } from '../data/starter-art.js';
+import { STARTER_FACE_MARKS } from '../data/visuals.js';
+import { setAssetMarks } from '../core/face.js';
 import { addToGallery } from './media.js';
 
 function readAsDataUrl(blob) {
@@ -42,9 +44,12 @@ export async function illustratedStarter(app, starter) {
   for (const e of project.codex || []) {
     const file = e.type === 'character' ? art.cast[e.name] : e.type === 'location' ? art.places[e.name] : null;
     if (!file) continue;
+    // Talking portraits (0.3.0): where the eyes and mouth are on the shipped pictures.
+    const marks = e.type === 'character' ? STARTER_FACE_MARKS[artSlug(e.name)] || null : null;
     jobs.push(load(app, file, e.type === 'character' ? [704, 1029] : [1216, 832]).then((id) => {
       if (!id) return;
       e.imageAssetId = id;
+      if (marks) setAssetMarks(project, id, marks);
       addToGallery(project, { assetId: id, caption: e.name, link: { type: e.type, id: e.id } });
     }));
     // The same picture cut out of its background: what the visual novel shows until other
@@ -54,10 +59,11 @@ export async function illustratedStarter(app, starter) {
         if (!id) return;
         if (!e.fields.expressions || typeof e.fields.expressions !== 'object') e.fields.expressions = {};
         e.fields.expressions.neutral = id;
+        if (marks) setAssetMarks(project, id, marks);
       }));
     }
   }
-  jobs.push(load(app, art.cover, [1216, 832]).then((id) => {
+  if (art.cover) jobs.push(load(app, art.cover, [1216, 832]).then((id) => {
     if (!id) return;
     project.coverAssetId = id;
     addToGallery(project, { assetId: id, caption: 'Cover', link: { type: 'cover', id: project.id } });

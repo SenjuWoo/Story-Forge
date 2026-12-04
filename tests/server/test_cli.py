@@ -345,6 +345,15 @@ class CapabilitiesTests(unittest.TestCase):
         data = json.loads(result.stdout)
         self.assertEqual({s['up'] for s in data['local_servers']}, {None})
         self.assertIn('ComfyUI', [s['name'] for s in data['local_servers']])
+        self.assertEqual({s['kind'] for s in data['local_servers']}, {'text', 'image', 'voice'})
+        paths = [e['path'] for e in data['endpoints']]
+        for route in ('/api/detect', '/api/st/find', '/api/st/scan', '/api/st/file'):
+            self.assertTrue(any(p.startswith(route) for p in paths), route)
+        self.assertIn('st-folder', [f['id'] for f in data['formats']['import']])
+        human = run_cli('capabilities', '--no-probe')
+        self.assertIn('/api/detect', human.stdout)
+        self.assertIn('Kokoro-FastAPI', human.stdout)
+        self.assertIn('unverified', human.stdout)
 
 
 # --------------------------------------------------------------------------- route
@@ -373,6 +382,12 @@ class RouteTests(unittest.TestCase):
             'import a lorebook': 'world-info',
             'export the manga as CBZ': 'export-manga',
             'where are my keys stored': 'privacy',
+            'import my sillytavern': 'import-sillytavern',
+            'bring my SillyTavern characters and chats over': 'import-sillytavern',
+            'import a sillytavern preset': 'presets',
+            'set up pictures': 'setup',
+            'is it working': 'setup',
+            'first run setup': 'setup',
         }
         for request, expected in cases.items():
             with self.subTest(request=request):

@@ -1,6 +1,8 @@
-// Settings > Models: providers (add from template, edit, key, test, remove), roles (writer,
-// utility, vision via the shared model picker), context budget, and the Pictures section
-// (settings-pictures.js).
+// Settings > Models: the Setup box (what works, check again, one fix per problem; ui/setup.js),
+// who does which job (roles: writer, helper, eyes via the shared model picker), where the words
+// come from (providers: add from template, edit, key, test, remove), how much the model remembers
+// (context budget), and the Pictures section (settings-pictures.js). Plain words first, the
+// technical term in brackets or a hint (SPEC 6.21).
 
 import {
   h, signal, Button, IconButton, Field, TextInput, Toggle, Slider, Badge, Menu, Spinner, icon, confirmDialog, toast
@@ -12,6 +14,7 @@ import { demoHandler } from '../core/demo.js';
 import { needsLauncher } from './shell-models.js';
 import { startOpenRouterLogin } from './oauth.js';
 import { picturesSection } from './settings-pictures.js';
+import { setupSection } from './setup.js';
 
 /** A provider id not used yet: base, base-2, base-3 ... */
 export function uniqueProviderId(providers, base) {
@@ -100,10 +103,10 @@ function providerCard(app, p, rerender) {
 
   const editForm = () => (editing.get() ? h('div.set-edit', null,
     Field({ label: 'Name' }, TextInput({ value: p.name, size: 'sm', onChange: (v) => { p.name = v.trim() || p.name; save(); rerender(); } })),
-    Field({ label: 'Base URL', hint: 'The OpenAI-compatible /v1 address.' }, TextInput({ value: p.baseUrl, size: 'sm', mono: true, onChange: (v) => { p.baseUrl = v.trim(); save(); } })),
+    Field({ label: 'Address (base URL)', hint: 'Where the program answers: its OpenAI-compatible /v1 address.' }, TextInput({ value: p.baseUrl, size: 'sm', mono: true, onChange: (v) => { p.baseUrl = v.trim(); save(); } })),
     h('div.set-toggles', null,
-      Field({ label: 'Use the launcher proxy', inline: true, hint: 'For local servers that block browser requests.' }, Toggle({ checked: !!p.useProxy, onChange: (v) => { p.useProxy = v; save(); rerender(); } })),
-      Field({ label: 'Streaming', inline: true }, Toggle({ checked: p.streaming !== false, onChange: (v) => { p.streaming = v; save(); } })))) : null);
+      Field({ label: 'Go through the launcher (proxy)', inline: true, hint: 'For programs on this PC that block the browser.' }, Toggle({ checked: !!p.useProxy, onChange: (v) => { p.useProxy = v; save(); rerender(); } })),
+      Field({ label: 'Show words as they arrive (streaming)', inline: true }, Toggle({ checked: p.streaming !== false, onChange: (v) => { p.streaming = v; save(); } })))) : null);
 
   const remove = async () => {
     if (!(await confirmDialog({ title: `Remove ${p.name}?`, body: 'Its saved key is removed too. Roles that used it fall back to another provider.', confirmLabel: 'Remove', danger: true }))) return;
@@ -129,11 +132,11 @@ function providerCard(app, p, rerender) {
         p.useProxy ? Badge({ label: launcher ? 'needs the launcher' : 'via launcher', tone: launcher ? 'warn' : 'neutral' }) : null,
         p.kind === 'mock' ? Badge({ label: 'offline demo' }) : null),
       h('div.set-provider-actions', null,
-        Button({ label: 'Test', icon: 'zap', size: 'sm', variant: 'ghost', onClick: test, disabled: launcher, title: launcher ? 'Start Story Forge with the launcher to reach this server' : 'List models and send a short message' }),
+        Button({ label: 'Test', icon: 'zap', size: 'sm', variant: 'ghost', onClick: test, disabled: launcher, title: launcher ? 'Start Story Forge with the launcher to reach this program' : 'See which models it has and send one short message' }),
         IconButton({ icon: 'edit', title: 'Edit', size: 'sm', active: editing, onClick: () => editing.set(!editing.peek()) }),
         IconButton({ icon: 'trash', title: 'Remove', size: 'sm', variant: 'danger', onClick: remove, class: 'set-remove' }))),
     tpl.note ? h('p.set-note.dim', null, tpl.note) : null,
-    launcher ? h('p.set-note.set-warn', null, icon('info', { size: 14 }), h('span', null, 'This page is not running under the Story Forge launcher, so local servers cannot be reached. Start Story Forge with StoryForge.cmd.')) : null,
+    launcher ? h('p.set-note.set-warn', null, icon('info', { size: 14 }), h('span', null, 'Story Forge was opened without its launcher, so programs on this PC cannot be reached. Start Story Forge with StoryForge.cmd.')) : null,
     keyRow,
     p.kind === 'openrouter' && !hasKey.get() ? h('div.set-oauth', null,
       Button({ label: 'Sign in with OpenRouter', icon: 'key', variant: 'primary', size: 'sm', onClick: () => startOpenRouterLogin(), disabled: !/^https?:/.test(globalThis.location.protocol) }),
@@ -199,25 +202,28 @@ export function modelsPanel(app) {
     }
   })), { label: 'Add provider' });
 
-  const writer = roleRow(app, 'writer', 'Writer', 'Prose and roleplay.');
-  const utility = roleRow(app, 'utility', 'Utility', 'Structured data, summaries, the world director.');
-  const vision = roleRow(app, 'vision', 'Vision', 'Reads pictures you drop in.');
+  const writer = roleRow(app, 'writer', 'Writer', 'Writes the story and plays the characters.');
+  const utility = roleRow(app, 'utility', 'Helper (utility)', 'Quick jobs: summaries, character sheets, the world director.');
+  const vision = roleRow(app, 'vision', 'Eyes (vision)', 'Looks at pictures you drop in.');
   rows.push(writer, utility, vision);
   const offSettings = app.on('settings:changed', () => rows.forEach((r) => r.refresh()));
+  const setup = setupSection(app);
 
   const budget = signal(Number(app.settings.contextBudget) || 0);
-  // Roles first: "who writes my story" is the question this tab is opened for; providers are setup.
+  // Setup first (does it work?), then roles: "who writes my story" is the question this tab is
+  // opened for; providers are the plumbing.
   const el = h('div.set-models', null,
-    section('Roles', 'Which model does which job. Utility and vision use the writer unless you pick one.',
+    setup.el,
+    section('Who does which job (roles)', 'The writer does the writing. The helper and the eyes use the writer unless you pick another model.',
       h('div.set-roles', null, writer.row, utility.row, vision.row)),
-    section('Providers', 'Where the words come from. Free routes need no key.',
+    section('Where the words come from (providers)', 'Services and programs that run the models. The free ones need no key (a key is a password for apps).',
       providersBox,
       h('div.set-row', null, (() => {
         const b = Button({ label: 'Add provider', icon: 'plus', variant: 'ghost', size: 'sm', onClick: addMenu });
         b.dataset.action = 'add-provider';
         return b;
       })())),
-    section('Context budget', 'How much story the model reads per request. Automatic uses the model\'s context, capped at 32k tokens.',
+    section('How much the model remembers at once (context budget)', 'How much of the story goes with each request. Automatic uses what the model can take, up to 32k tokens (about 24,000 words).',
       Slider({
         value: budget, min: 0, max: 131072, step: 1024, ariaLabel: 'Context budget',
         format: (v) => (v ? `${Math.round(v / 1024)}k tokens` : 'Automatic'),
@@ -225,5 +231,5 @@ export function modelsPanel(app) {
       })),
     picturesSection(app, section));
   render();
-  return { el, dispose: offSettings };
+  return { el, dispose: () => { offSettings(); setup.dispose(); } };
 }

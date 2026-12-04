@@ -54,7 +54,12 @@ const KEY = {
   'sim.tick': (v) => v.actions[0].name && v.actions[0].activity,
   'sim.talk': (v) => v.lines[0].text && v.outcome,
   'sim.reflect': (v) => v.insights[0] && v.goal,
-  'sim.event': (v) => v.event
+  'sim.event': (v) => v.event,
+  'sim.society': (v) => Array.isArray(v.decisions) && v.event && typeof v.event === 'object',
+  'sim.reply': (v) => v.reply && v.memory,
+  'sim.suggest': (v) => v[0].label && v[0].kind,
+  'sim.newcomer': (v) => v.name && v.summary && v.personality,
+  'look.check': (v) => typeof v.hairColour === 'boolean' && typeof v.marks === 'boolean'
 };
 
 const jsonTasks = Object.keys(TASKS).filter((k) => TASKS[k].kind === 'json');

@@ -1,0 +1,149 @@
+# Chat and group chat
+
+Play is where you talk with the story's characters: one at a time, a whole group, or an adventure
+run by a narrator. This page explains how it works and where each SillyTavern feature lives.
+The contract is SPEC 6.20; the functions are in `docs/API.md` (play.js, chat-io.js).
+
+## Start a chat
+
+- **From a character**: the Codex sheet's "New chat with ..." (or the entry menu's "New chat")
+  opens Play with that character straight away. It opens with their first message; their
+  alternate greetings are the other swipes. No model call is needed to begin.
+- **From Home**: a story card's menu has "New chat with ..." with the story's characters.
+- **From Play**: "New" asks for the mode (Chat or Adventure), who is in it, the place, who you are
+  (yourself, a saved persona or a codex character), how a group takes turns, and whether it is a
+  **temporary** chat (not saved until you press Keep it).
+- **From a SillyTavern chat file**: the upload button in the Chats panel imports a `.jsonl`.
+  Names that match codex characters become members; other speakers keep their name.
+
+## A group
+
+Every member answers in their own message, with their own face. Who answers is the **turn
+order** (Chat settings, or the chip next to the faces):
+
+| Order | Who answers |
+| --- | --- |
+| Natural | Whoever you address or name; otherwise each member by their talkativeness. Never the same one twice in a row unless "Same one twice in a row" is on. |
+| In turn | Everyone, one after another, in the order of the list. Drag faces to change it. |
+| Random | One member at random. |
+| I choose | Nobody until you tap a face. |
+| Director | One quick model call picks who speaks next, or lets the scene wait for you. Falls back to Natural. |
+
+Tapping a face always makes that member speak now, in every order, muted or not. Right-click a
+face for mute, order and leaving. Per member: **talkativeness** (0 to 100; a card's own value is
+used until you change it) and **mute** (a muted member only answers when tapped).
+
+**Keep talking without me** (auto-play) lets the members carry on after a reply, with a pause
+between lines and a cap on how many replies come before it waits for you. Typing anything pauses
+it; "Let me speak" stops it.
+
+**What each reply sees**: every member's sheet with the speaker first, or only the speaker's. A
+reply that starts speaking as someone else is cut back to the speaker's own line, and the model is
+stopped when it starts writing another person's line.
+
+In a chat the **narrator** can join as a member (off by default); in an adventure the narrator
+always runs the scene. Members can join and leave mid-chat; a newcomer may say hello with their
+greeting.
+
+## Every message
+
+On every message: swipe between versions (on the last version of a reply, the right arrow writes
+another), write another version (regenerate) anywhere, keep writing (continue), edit (saved as a
+new version, the old text stays one swipe away), delete this message or this and everything
+after, branch (a new chat up to here, linked to this one), checkpoint (a named point; going back
+to it makes a branch, so nothing is lost), hide from the model (it stays on screen, dimmed, and is
+not sent), copy, read aloud, illustrate, and **Why this reply** (exactly what the model saw for that
+reply: system text, history, lore, cast, what was cut).
+
+Changing a message in the middle (a new version, an edit, a swipe) marks the later messages
+"written before an earlier message changed". They stay as they are until you dismiss the mark.
+
+**Write for me** (the wand by the input) drafts your next line in your voice. Nothing is sent.
+
+## Notes
+
+- **Note for this chat** (author's note): a standing reminder for the writer. Where it goes (near
+  the end, n messages back, or with the instructions), how often (every n of your turns, 0 =
+  never), and who says it (an instruction, you, or the character).
+- **A character's own note**: follows that character into every chat, only while they speak.
+- `{{authorsNote}}` and `{{charAuthorsNote}}` read them anywhere macros work.
+
+## Personas
+
+Saved "who I am" profiles: name, a few lines about you, a picture, and optionally a Codex entry
+with more. Use one per chat, or lock one to a character ("always be this persona with them").
+Personas travel with the project export. You can also play as a codex character.
+
+## Quick replies and commands
+
+The row above the input sends a line with one tap (or fills it in). Edit it with the pencil; each
+kind of session (chat, adventure) has its own set, and `{{char}}`, `{{user}}` and other macros
+work. A text starting with `/` runs a command.
+
+Type `/` for the list. An unknown command says so and sends nothing.
+
+| Command | Does |
+| --- | --- |
+| `/continue` | The scene goes on without you. |
+| `/regenerate` | Write the last reply again. |
+| `/swipe next \| prev` | Another version of the last reply. |
+| `/as <name> <text>` | Say something as a member. |
+| `/sys <text>` | Add narration as written. |
+| `/note <text>` | Set the note for this chat (empty clears it). |
+| `/hide [n]` | Hide the last message (or the last n) from the model. |
+| `/branch`, `/checkpoint <name>` | Branch from the end; name this point. |
+| `/persona <name>` | Be a saved persona or a codex character. |
+| `/member add \| remove \| mute \| unmute <name>` | Change who is in the chat. |
+| `/go <place>` | Move the scene. |
+| `/time <hh:mm \| +2h \| +30m>` | Set the time or move it on. |
+| `/roll <dice>` | Roll dice (`2d6+1`); the result goes into the chat. |
+| `/imagine <what>` | Paint this moment or what you describe. |
+| `/outfit <name> <outfit>` | What someone wears in this chat (pictures follow it). |
+| `/setvar <name> <value>`, `/getvar <name>` | Chat variables (`{{getvar::name}}`). |
+| `/help` | The list. |
+
+## Feeling alive
+
+- **Faces**: each reply gets an expression from its words (or, if you switch it on, from one tiny
+  model call); the character's sprite for that expression shows wherever their face is. A face
+  speaks (its mouth moves when it has talk frames) while its reply streams or is read aloud.
+- **Layouts**: Messages, or **Stage**: the scene picture behind, the members as sprites in front,
+  one line at a time in a text box. Tap (or Space) to go on, Left to step back.
+- **The scene follows the story**: when a reply names a place from the Codex, the background moves
+  there, with a line to undo it. `/go` moves it by hand.
+- **Pictures on their own**: off, every few replies, or when the scene moves. Never blocks the
+  chat; a failure stays quiet.
+- **Read aloud**: each character in their own voice (Settings > Voices).
+- Typing indicator, streaming, and the soundscape for the place.
+
+## Coming from SillyTavern
+
+| SillyTavern | Story Forge |
+| --- | --- |
+| Character chat | Play > New > Chat, or "New chat with ..." on a character |
+| Group chat | A chat with more than one member |
+| Natural / List / Pooled / Manual order | Natural / In turn / Random / I choose (plus Director) |
+| Talkativeness | Per member in Chat settings (the card's value is the default) |
+| Mute (disable) a group member | Mute (right-click a face) |
+| Auto-mode | Keep talking without me |
+| Allow self responses | Same one twice in a row |
+| Join / swap character cards | Everyone's sheet / Only the speaker's |
+| Swipes, alternate greetings | Swipes; greetings are the opening's swipes |
+| Edit, delete, delete-to-here | Edit (as a new version), delete, delete this and everything after |
+| Continue, impersonate | Keep writing, Write for me |
+| Hide message (ghost) | Hide from the model |
+| Branch, checkpoint | Branch from here, Checkpoint here |
+| Prompt itemization | Why this reply |
+| Author's note, character author's note | Note for this chat, the character's own note |
+| Personas, persona lock | Personas (lock to a character) |
+| Quick replies | Quick replies (per chat kind) |
+| STscript slash commands | The slash commands above (a fixed set, no scripting) |
+| Expressions / classify | Faces from the words, optional model call |
+| Visual novel mode | Stage layout |
+| Background follows chat | The scene follows the story (with undo) |
+| Chat files (.jsonl) | Import in the Chats panel; "Save as a SillyTavern chat" exports one |
+| Chat search, rename, pin | Chats panel: search every chat, rename, pin, duplicate, delete |
+
+Exported files keep swipes, hidden messages (`is_system`), narration, the note and the group
+members, plus Story Forge's own fields under `extra.storyforge` and `chat_metadata.storyforge`, so
+a chat read back is the same chat.

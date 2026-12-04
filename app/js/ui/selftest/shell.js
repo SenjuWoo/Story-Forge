@@ -192,6 +192,27 @@ export const steps = [
     }
   },
   {
+    name: 'settings: the Voices section renders (engine, server address, narrator, speech input)',
+    async run(app, { go, waitFor, expect }) {
+      await go('#/settings?tab=interface');
+      const section = await waitFor('[data-setting="voices"]');
+      expect(section.querySelector('[data-setting="tts"] [role="switch"]'), 'read aloud switch');
+      expect(section.querySelector('select[aria-label="Narrator voice"]'), 'narrator voice');
+      const seg = (label) => [...section.querySelectorAll('.sf-seg-item')].find((b) => b.textContent.trim() === label);
+      const server = section.querySelector('.set-voice-server');
+      expect(server && server.hidden, 'server settings hidden for browser voices');
+      seg('A voice server').click();
+      await waitFor(() => !server.hidden);
+      expect(app.settings.speech.engine === 'server', 'engine saved');
+      expect(server.querySelector('input[aria-label="Speech server address"]') && server.querySelector('.set-voice-find') && server.querySelector('.set-voice-test'), 'address, Find voice servers and Test');
+      seg('This browser').click();
+      await waitFor(() => server.hidden && app.settings.speech.engine === 'browser');
+      const mic = section.querySelector('[data-setting="mic"]');
+      expect(mic && (mic.querySelector('.voice-mic') || mic.querySelector('.set-note')), 'speech input: a microphone or a note why not');
+      expect(!JSON.stringify(await app.store.get('settings', 'app')).includes('storyforge.key'), 'no key in stored settings');
+    }
+  },
+  {
     name: 'settings: add a provider from a template and remove it',
     async run(app, { go, click, waitFor, expect }) {
       await go('#/settings?tab=models');
@@ -337,25 +358,38 @@ export const steps = [
     }
   },
   {
-    name: 'onboarding opens, previews live and finishes',
+    name: 'first run: one screen checks, previews live and finishes',
     async run(app, { waitFor, expect, click }) {
       const { showOnboarding } = await import('../views/onboarding.js');
-      const done = showOnboarding(app);
+      const setupBefore = app.settings.setup;
+      // No launcher answer (detect injected): the check runs on what is set, nothing is applied.
+      const done = showOnboarding(app, { detect: async () => null, apply: false });
       await waitFor('.onb');
-      expect(document.querySelectorAll('.onb-route').length === 4, 'four routes on step 1');
+      expect(document.querySelectorAll('.onb .setup-line[data-area]').length === 4, 'words, pictures, voice and the look line');
+      const words = await waitFor(() => {
+        const el = document.querySelector('.onb .setup-line[data-area="words"]');
+        return el && el.dataset.state !== 'busy' ? el : null;
+      }, 12000);
+      expect(words.dataset.state === 'ok', `the words are proven (${words.dataset.state}: ${words.textContent})`);
+      expect(document.querySelector('.onb .setup-line[data-area="voice"]').dataset.state === 'ok', 'voice line settles');
+      await click('.onb .setup-line[data-area="words"] .setup-change');
+      await waitFor('.onb-route');
+      expect(document.querySelectorAll('.onb-route').length === 4, 'Change on Words opens the four routes');
       await click('.onb-route[data-route="demo"]');
       expect(app.settings.roles.writer.providerId === 'mock', 'demo route selects the mock writer');
-      await click('.onb-next');
+      expect(/offline demo/.test(document.querySelector('.onb .setup-line[data-area="words"] .setup-sentence').textContent), 'the line says what was chosen');
+      await click('.onb-more-change');
       await waitFor('.rating-card');
-      expect(document.querySelectorAll('.rating-card').length >= 5, 'rating cards on step 2');
-      await click('.onb-next');
+      expect(document.querySelectorAll('.rating-card').length >= 5, 'rating cards behind Stories and look');
       await waitFor('.onb-theme');
       await click('.onb-theme[data-theme="dusk"]');
       expect(document.documentElement.dataset.theme === 'dusk', 'theme previews live');
       await click('.onb-theme[data-theme="oled"]');
-      await click('.onb-next');
+      await click('.onb-start');
       await done;
       expect(!document.querySelector('.onb') && app.settings.onboarded === true, 'onboarding closed and recorded');
+      expect(app.settings.setup && app.settings.setup.text && app.settings.setup.text.ok === true, 'the check was recorded');
+      app.settings.setup = setupBefore;
     }
   },
   {

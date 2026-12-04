@@ -15,7 +15,7 @@ everything public is re-exported by the main module. Errors are `Error` subclass
 | `deepClone(value)` | Plain data, Date, Map, Set, typed arrays, cycles. Functions/class instances copied by reference (unlike `structuredClone`). |
 | `createRng(seed)` | mulberry32. `{ next(), int(n), pick(arr), chance(p), shuffle(arr), state }`. `state` is a uint32 getter/setter for save/resume. String seeds are hashed. **`shuffle` returns a new array; the input is not mutated.** `pick([])` -> `undefined`. |
 | `estimateTokens(text)` | `Math.ceil(length / 3.6)`; `''`/null -> 0. |
-| `renderMacros(text, vars)` | `{{name}}` -> `vars[name]` (exact, then case-insensitive; `{{ name }}` trimmed; function values are called). Unknown or null/undefined values stay as written. `{{// ...}}` removed (multi-line ok). |
+| `renderMacros(text, vars, env?)`, `expandMacros(text, env)` | Re-exported from `macros.js` (below): `{{name}}` -> `vars[name]` (exact, then case-insensitive; `{{ name }}` trimmed; function values are called), then the SillyTavern macro set. Unknown or null/undefined values stay as written. `{{// ...}}` removed (multi-line ok). |
 | `nowIso()` | `new Date().toISOString()`. |
 | `sleep(ms, signal)` | Rejects with `AbortedError` (`name 'AbortError'`, `code 'aborted'`) on abort. |
 | `wordCount(text)` | Whitespace words; each CJK character (Han/Kana/Hangul) counts as one word. |
@@ -38,6 +38,7 @@ everything public is re-exported by the main module. Errors are `Error` subclass
 | `providerFromTemplate(templateId, partial?)` | Mutable Provider copy (`id` defaults to the template id, `templateId` recorded, hint fields dropped). null for unknown ids. |
 | `templateFor(provider)` | Template by `templateId`, `id`, then kind. |
 | `configureLLM({ proxyBase, fetchImpl, getKey, log })` | Merges the given keys; `configureLLM()` resets. `getKey(providerId) -> string`. `log(event)` gets diagnostics only (never keys or content). `fetchImpl` defaults to `globalThis.fetch` resolved per call. |
+| `embed({ provider, model?, input, signal })` | 0.3.0. POST `{baseUrl}/embeddings` `{ model, input }` -> `{ vectors, model }` (`data[].embedding`, ordered by `index`). A 404 from a base ending in `/v1` is retried once on the native `api/embed` (Ollama, `{ embeddings }`). A mock answers through `provider.embed({ model, input, signal })`; a mock without one and AI Horde reject with `LLMError('bad_request')`. Same proxy and key rules as `chat`. |
 | `chat(request)` | -> `{ text, reasoning, usage: { promptTokens, completionTokens, cost }, model, finishReason }`. See behaviour below. |
 | `listModels(provider, { signal })` | -> `ModelInfo[]` `{ id, name, context, maxOutput, free, moderated (true/false/null), vision, imageOutput, pricePrompt, priceCompletion (USD per 1M; null = unknown, 0 = free), description, queue ({ workers, queued, eta } or null) }`. |
 | `stripThinking(text)` | -> `{ text, thinking }`. Handles `<think>`/`<thinking>` blocks, an unclosed opening tag (rest is thinking) and an orphan closing tag (everything before it is thinking). Unchanged input (no trim) when nothing is removed. |
@@ -108,6 +109,12 @@ rejects with `LLMError`.
 | `entriesOfType(project, type)`, `findEntryByName(project, name)` | Name/alias match is case-insensitive and trimmed; null when none. |
 | `touch(project)` | Sets `updatedAt` and `index`; mutates and returns the project. |
 
+0.3.0 lore, recall and macro state (SPEC 6.17) is optional and normalised only when present:
+`entry.lore` (kept sparse), `session.loreState`, `session.vars`, `project.settings.lore`,
+`project.settings.recall`, `project.settings.cardPrompts`, `project.memory.documents`,
+`project.memory.loreState`, `project.memory.vars`, `project.memory.embeddings`,
+`project.story.vars`.
+
 `AppSettings.roles`: `writer` is `{ providerId, model }` (default: first provider, i.e. `horde`).
 **`utility`, `vision` and `image` default to `null`, meaning "same as writer"**; an object with
 `providerId: null` is accepted and means the same. Default `providers` is the Horde template.
@@ -120,6 +127,12 @@ and `useProxy: true`, ComfyUI also `workflow`/`workflowImg2img`; `openrouter: { 
 API-WORLD.md `images.js` and IMAGES.md; write it through `setImageProvider` / `setImageOption`
 (`core/settings.js`). `AppSettings.defaults` is `{ ratingId, styleId, artStyleId }` (used for new
 projects).
+
+Look lock (0.3.0, SPEC 6.19) adds, all filled in by the `new*` constructors, `migrateProject` and
+`migrateSettings` (older files load unchanged): character `fields.look: {}`, location `fields.variants: {}`, session and VN
+scene `outfits: {}`, `project.assetLinks: {}`, ComfyUI `workflowVideo: ''` and
+`AppSettings.imageLook` (an object; `lookSettings(settings)` fills `LOOK_SETTINGS` defaults). The
+engine functions are in API-WORLD.md `images.js`.
 
 ## store.js
 
@@ -172,10 +185,34 @@ fields exactly, and the card `description` becomes a readable composite (`Age: .
 other apps see everything. A character with only an appearance exports it unchanged.
 
 World info entries: `comment`/`name` -> name, `key`/`keys` -> keys, `content` -> body,
-`constant` -> always, `disable`/`enabled` -> enabled, `order`/`insertion_order` -> priority;
-every other entry field (secondary keys, position, depth, selective, extensions...) is kept in
-`fields.ext` and written back. Non-lore entries export with name + aliases as keys and
-body (or summary) as content.
+`constant` -> always, `disable`/`enabled` -> enabled, `order`/`insertion_order` -> priority.
+0.3.0: every activation field also maps into `entry.lore` (`ST_FIELD_MAP`, one row per setting:
+world-info camelCase key, `character_book` snake_case `extensions` key, both converters):
+`keysecondary`/`secondary_keys` -> `secondary`, `selective`, `selectiveLogic` (0 any, 1 not all, 2
+none, 3 all) -> `logic`, `position` (0 before_cast, 1 after_cast, 2 note_top, 3 note_bottom, 4
+depth, 5 examples_top, 6 examples_bottom, 7 outlet; a book's top-level `before_char`/`after_char`
+when `extensions.position` is absent), `depth`, `role` (0 system, 1 user, 2 assistant),
+`probability`, `useProbability`, `excludeRecursion`, `preventRecursion`, `delayUntilRecursion`,
+`scanDepth`, `caseSensitive`, `matchWholeWords` -> `wholeWords`, `group`, `groupOverride`,
+`groupWeight`, `useGroupScoring`, `sticky`, `cooldown`, `delay`, `ignoreBudget`, `vectorized`,
+`outletName`. Imports set `matchName: false` (SillyTavern triggers on keys only). The source entry
+stays in `fields.ext` as written (`addMemo`, `displayIndex`, `automationId`, `characterFilter`,
+`triggers`, the `match*` source flags, `use_regex`, unknown keys); export writes each lore setting
+over it and keeps the original value (type, `null`, absence) wherever the setting did not change,
+so SillyTavern files round-trip unchanged. World info export writes every setting; a
+`character_book` adds an `extensions` key only when the source had it or the value is not the
+default. A card's book is imported with `lore.scope 'character'` and `ownerId` = the character.
+Non-lore entries export with name + aliases as keys and body (or summary) as content.
+
+Card prompt helpers (`cards-prompt.js`, re-exported by `cards.js` and `prompt.js`):
+
+| Export | Notes |
+|---|---|
+| `cardFields(entry)` | `{ systemPrompt, postHistory, depthPrompt: { prompt, depth, role } \| null, creatorNotes, version, creator }` from `fields.ext.data.system_prompt`, `post_history_instructions`, `character_version`, `creator`, `fields.ext.extensions.depth_prompt` and `body`. |
+| `setCardField(entry, key, value)` | key `systemPrompt`, `postHistory`, `depthPrompt`, `depthPromptDepth`, `depthPromptRole`; writes where card export reads. |
+| `greetingsFor(entry, { project?, session?, user?, values?, vars?, now?, rng?, seed? })` | `[firstMessage, ...alternateGreetings]`, empty ones left out, macros expanded (`{{user}}` = the reader, `{{char}}` = the character). For a chat's opening swipes. |
+| `characterValues(entry \| null)` | The character macro values: `description, personality, scenario, charPrompt, charInstruction, charDepthPrompt, charCreatorNotes, charFirstMessage, charVersion, mesExamples, mesExamplesRaw`. |
+| `mesExamples(entry)`, `composeDescription(entry)` | Example dialogue with `<START>` lines; the card description. |
 
 `importSTPreset`: PromptStack `{ id, name, summary, blocks }`, Block `{ id, name, kind: 'text' |
 'slot', slot, role, position: 'system' | 'post_history' | 'depth', depth, enabled, content }`.
@@ -247,9 +284,10 @@ Builders are pure (no model calls). Matching helpers from `prompt-render.js` are
 
 | Export | Notes |
 |---|---|
-| `buildProse(opts)` | `{ project, presets?, taskId, vars?, history?, stackId?, castIds?, session?, chapterId?, contextTokens = 8192, maxOutputTokens = 512, extraSystem? }` -> `{ messages, report }`. Stack: `stackId`, else project stack; play tasks use the roleplay stack unless the project picked a non-default stack. Slots filled (wrapped in `SLOT_HEADINGS`), macros rendered once. Depth blocks are inserted counted from the end of history, with their own `role`. Budget cuts: history to a 30% floor, lore, cast, memory, world; then history below the floor and finally the latest turn (`report.cuts` lists what happened). |
+| `buildProse(opts)` | `{ project, presets?, taskId, vars?, history?, stackId?, castIds?, session?, chapterId?, contextTokens = 8192, maxOutputTokens = 512, extraSystem?, model?, turn?, loreState?, macroVars?, recall?, rng?, now?, generationType? }` -> `{ messages, report, loreState, macroVars }`. `generationType` (default `'normal'`) answers `{{lastGenerationType}}`; a session also fills the SillyTavern chat macros (`{{lastSwipeId}}`, `{{currentSwipeId}}`, `{{allChatRange}}`, `{{firstIncludedMessageId}}`, `{{firstDisplayedMessageId}}`) and the reader's last message time for `{{idleDuration}}`. Stack: `stackId`, else project stack; play tasks use the roleplay stack unless the project picked a non-default stack. Slots filled (wrapped in `SLOT_HEADINGS`); every distinct text is macro-expanded once per call, so stateful macros run once however often the budget loop reassembles. Lore runs through `lore.js` when the stack has a `lore` or `cast` slot and is placed by position (`lore` slot; around the `cast` slot; around your own directive; at depth, grouped by depth and role; outlets for `{{outlet::name}}`). The lead character (first explicit `castIds`, then `session.castIds`) brings the card's system prompt (replaces the first system text block, `{{original}}` = that text) and post-history instructions (replace the post-history text blocks, `{{original}}` = their text); every cast member's character note goes in at its depth; `project.settings.cardPrompts === false` turns all three off. Recall: `opts.recall` (array of chunks or `{ chunks, mode, note }`), else keyword recall; a stack without a `recall` slot gets it at the end of the system message. Depth blocks are inserted counted from the end of history, with their own `role`. Budget cuts: history to a 30% floor, recall (weakest first), lore (lowest priority; `ignoreBudget` entries stay), cast, memory, world; then history below the floor and finally the latest turn (`report.cuts` lists what happened). Returns the next timed-lore state and the macro variables (`{ local, global }`) for the caller to keep; the project is never written. |
 | `buildUtility(opts)` | `{ project?, presets?, taskId, vars?, images?, tail?, session?, chapterId?, ratingId?, contextTokens? }` -> `{ messages, task, report }`: one system message (JSON/TEXT/VISION system + rating when `rated` + `STORY BIBLE` digest for `digest`/`scene` + `LATEST STORY TEXT` for `scene`) and one user message (instruction + `Reply with JSON in exactly this form:` + format for json tasks; images as `image_url` parts). |
-| `activateLore(project, scanText, { max = 12 })` | Enabled non-character entries (lore, faction, item, location) whose keys (or name/aliases) appear as whole words (Unicode-aware; no word boundary needed next to CJK/Thai) plus `always` entries; priority desc, then latest mention. |
+| `activateLore(project, scanText, { max })` | `lore.js` over this text only (no timed effects, chance rolls pass, every scope counts): enabled non-character entries (lore, faction, item, location) whose keys (or name/aliases) appear as whole words (Unicode-aware; no word boundary needed next to CJK/Thai) plus `always` entries; secondary keys, regex keys and groups apply; priority desc, then latest mention. `max` defaults to the project's `maxEntries` (12). |
+| `greetingsFor`, `cardFields`, `characterValues` | Re-exported from `cards-prompt.js` (see cards.js). |
 | `castInPlay(project, { ids, scanText, max = 6, exclude })` | Explicit ids, then `always` characters, then characters named in `scanText` (latest mention first). |
 | `storyHistory(project, { chapterId, uptoBlockId })` | Prose -> assistant, directions -> user `[Direction: ...]`; notes/images skipped. |
 | `sessionHistory(project, session, { uptoMsgId })` | Messages after `summarizedUpTo`; player turns formatted by input mode; chat-mode character lines prefixed `Name: `; system -> user `[...]`. |
@@ -262,7 +300,53 @@ Builders are pure (no model calls). Matching helpers from `prompt-render.js` are
 
 `report`: `{ tokens: { system, history, post, total }, budget, contextTokens, maxOutputTokens,
 lore: [names], cast: [names], castDetail, historyTurns, droppedTurns, cuts: string[],
-kind, taskId, stackId, sections }`. `ctx.run` adds `provider`, `model`, `messages`, `calls`.
+kind, taskId, stackId, sections }`. 0.3.0 (prose) adds `loreDetail` (one row per candidate entry:
+`{ id, name, type, fired, reason, detail, position, tokens, why }`, `why` in plain words),
+`recall` (`[{ id, source, name, label, score, tokens }]`), `recallMode`, `recallNote`, `banned`
+(words from `{{banned}}`) and `card` (`{ id, name, on, systemPrompt, postHistory, depthPrompts }`
+or null). `ctx.run` adds `provider`, `model`, `messages`, `calls`.
+
+## lore.js
+
+The activation engine (SillyTavern 1.19 world info semantics). Settings helpers from
+`lore-settings.js` are re-exported.
+
+| Export | Notes |
+|---|---|
+| `runLore(opts)` | `{ entries, messages?, scanText?, extraText?, settings?, state?, turn?, timed = true, rng?, contextTokens?, max?, scene?, textOf?, expandKey?, tokens? }` -> `{ active, report, state, budget, loops }`. Characters are skipped. Scan text: `scanText` when given, else the entry's `scanDepth` messages, else the project's, else the last 1500 tokens; `extraText` (task variables) is always scanned. Keys: whole words by default, Unicode-aware, `/regex/flags` keys; name and aliases count unless `lore.matchName` is false. Secondary keys with logic any / all / none / not_all. Passes: initial, recursion (when `settings.recursive`; `preventRecursion` keeps an entry's text out, `excludeRecursion` keeps it from firing there, `delayUntilRecursion` levels fire only in recursion passes), min-activations (reads further back). Inclusion groups: a sticky member holds the group, optional scoring, `groupOverride` by priority, else a weighted roll. Chance (`roll * 100 <= probability`; sticky entries skip it), entry cap (`max`), budget (`budgetPercent` of `contextTokens`, capped by `budgetCap`; `ignoreBudget` entries pass). Timed effects keyed on `turn` (chat length): sticky, cooldown (a protected cooldown follows a sticky), delay; the chat going back before a start drops the timer. `scene` `{ castIds, sessionId, playerId, hasSession }` filters scopes (null = all). `active` is sorted by priority, then latest mention: `[{ entry, id, name, position, depth, role, outletName, reason, detail, tokens, text, priority, pos, ignoreBudget, loop }]`. `state` is the next timed state (the input is not mutated). |
+| `loreReason(row)` | Plain words for a report row (`always in context`, `key "x" matched`, `chance roll failed (rolled 63 against 40%)`, `not part of this scene (character)`...). Reasons: always, key, recursion, sticky, no-match, no-keys, secondary, chance, cooldown, delay, recursion-only, group, budget, max-entries, scope, disabled, cut, no-place. |
+| `matchKey(text, key, { caseSensitive = false, wholeWords = true })` | Last match index or -1. |
+| `parseRegexKey(key)` | RegExp for `/pattern/flags` (an unescaped `/` inside is not a regex), else null. |
+| `primaryKeys(entry, lore?)`, `inScope(lore, scene)`, `AUTO_SCAN_TOKENS` (1500) | Helpers. |
+
+`lore-settings.js`: `LORE_ENTRY_DEFAULTS`, `LORE_PROJECT_DEFAULTS`, `RECALL_DEFAULTS`,
+`normEntryLore`, `entryLore(entry)` (defaults filled, never stored), `normProjectLore`,
+`normRecall`, `normDocuments(list, makeId)`, `normLoreState(state)`, `cardPromptsOn(project)`,
+`LORE_POSITIONS`, `LORE_LOGIC`, `LORE_SCOPES`, `ST_POSITIONS`, `ST_LOGIC`, `ST_ROLES`. Shapes:
+SPEC 6.17.
+
+## macros.js
+
+The macro expander; the full list is in [MACROS.md](MACROS.md).
+
+| Export | Notes |
+|---|---|
+| `expandMacros(text, env)` | `env = { values, vars: { local, global }, rng, seed, now, banned, original, outlets }`. Caller `values` first (an own property wins even when `''`), then the built-ins; unknown macros stay; values are not re-scanned; nested macros resolve inside-out; `vars` stores are mutated by `{{setvar}}` and friends; `banned` collects `{{banned}}` words. |
+| `renderMacros(text, vars = {}, env = {})` | `expandMacros(text, { ...env, values: vars })`. |
+| `DATA_MACROS`, `BUILTIN_MACROS` | Names the app fills / the expander runs (for docs and the presets view). |
+| `formatDate(date, fmt, { utc })`, `humanizeDuration(ms)` | moment.js-style formatting and "3 hours" wording. |
+
+## recall.js
+
+Older text that fits the moment: messages before `session.summarizedUpTo`, chapters before the
+active one, and data bank documents (`project.memory.documents`) in scope.
+
+| Export | Notes |
+|---|---|
+| `keywordRecall(project, session, { query, castIds?, chapterId?, contextTokens? })` | BM25 over Unicode word tokens (CJK as character pairs); chunks scoring under a quarter of the best are dropped; `-> { chunks, mode: 'keywords' \| 'off', note }`. |
+| `recallFor(ctx, project, session, opts)` | Async. `mode 'meaning'`: embeddings through `ctx.embed`, cosine similarity (floor 0.2), vectors cached on `project.memory.embeddings = { model, vectors: { [chunkHash]: base64 Float32 } }` (at most 4000); any failure except an abort falls back to keywords with a `note`. Other modes: `keywordRecall`. |
+| `recallChunks(project, session, { castIds, chapterId, maxTokens = 160 })` | `[{ id, source: 'message' \| 'chapter' \| 'document', name, label, text, order }]` (labels from `data/lore.js` `RECALL_SOURCE_LABELS`). |
+| `bm25Scores(query, chunks, { k1 = 1.2, b = 0.75 })`, `cosine(a, b)`, `selectRecall(chunks, scores, { budgetTokens, maxChunks, minScore })`, `recallQuery(turns, vars, { turns = 4 })`, `recallBudget(project, contextTokens)`, `chunkText(text, { maxTokens })`, `chunkHash(text)`, `recallTokens(text)` | Building blocks. |
 
 ## context.js
 
@@ -270,6 +354,9 @@ kind, taskId, stackId, sections }`. `ctx.run` adds `provider`, `model`, `message
 |---|---|
 | `createContext({ store, settings, presets, fetchImpl, keyStorage, log })` | The app context (members below). `settings` defaults to `firstRunSettings()`, `presets` to `createPresets()`. `ctx.settings`/`ctx.presets` are live: replace or mutate them and the next run uses them. |
 | `ctx.run(taskId, opts)` | SPEC 6.4. opts: `project, session, vars, history, castIds, images, words, params, tail, stackId, chapterId, signal, onDelta, onReasoning, onStatus` + `validate(value) -> problem \| null` (json), `retries` (json, default 1), `extraSystem` (prose). -> `{ text, value, usage, model, report, attempts, finishReason }`. Prose: up to 3 automatic continuations on `finishReason 'length'` (streamed through `onDelta`), preface/echo lines cleaned; text still cut off after that is trimmed back to its last whole sentence (`trimIncomplete: false` keeps the fragment), so the final `text` can be shorter than what was streamed: replace the stream with it. Json: `generateJson` with one corrective retry (an `empty` answer counts as a retry). Usage is added to `project.stats`; when the provider reports none (AI Horde, some local servers) it is estimated and `usage.estimated` is true. |
+| `ctx.run` 0.3.0 extras (prose) | `recall` (precomputed chunks; otherwise `mode 'meaning'` runs `recallFor` first and keywords run inside `buildProse`), `turn`, `loreState`, `macroVars`, `now`, `persistLore` (default true). After a successful turn `persistTurnState` keeps the lore timers and `{{setvar}}` variables. |
+| `ctx.embed(texts, { model?, signal })` | Embeddings through the utility role's provider (else the writer's): `opts.model`, else the first listed model whose id contains "embed", else `LLMError('bad_request')`. -> `{ vectors, model }`. |
+| `persistTurnState(project, session, built)` | Writes `built.loreState` and `built.macroVars.local` to the session (or `project.memory.loreState` / `project.story.vars` without one) and `built.macroVars.global` to `project.memory.vars`, each only when there is something to keep or the key already exists. |
 | `ctx.on('call', fn)` | `{ phase: 'start' \| 'end' \| 'error', taskId, kind, role, providerId, model, models?, usage?, attempts?, calls?, ms?, error?, report? }`. Returns an unsubscribe function. |
 | `ctx.models(providerId, { refresh, signal })` | Cached `listModels`; failures are not cached. A mock with a `models` array returns it. |
 | `ctx.resolve(role)` | -> `{ role, provider, model, models, info, contextTokens }`. Empty model id: horde -> top 3 of `pickHordeModels` sent as `models`; openrouter -> `'openrouter/free'`; others -> first listed model; nothing -> `LLMError('bad_request')`. |
@@ -347,7 +434,99 @@ version or beat; the only possible side effect is `ensureChapter` creating an em
 | `regenerateReply(ctx, project, session, { msgId })` | Default: last narrator/character message. New active version; refuses player messages (`bad_message`). |
 | `suggestActions(ctx, project, session)` | -> `string[]`. |
 | `pickSpeakers(project, session, input)`, `sceneCast(project, session)` | Rule-based; never the player's own character. |
-| `PlayError` | `code`: `not_found`, `bad_message`, `empty_input`. |
+| `PlayError` | `code`: `not_found`, `bad_message`, `empty_input`, `nobody`. |
+
+### play.js in 0.3.0 (SPEC 6.20)
+
+`core/play.js` is the facade: it re-exports `play-group.js`, `play-actions.js`, `play-note.js`,
+`play-live.js` and `play-commands.js`, so callers import everything from `play.js`.
+
+| Export | Notes |
+|---|---|
+| `startSession(ctx, project, opts)` | Also takes `group`, `note`, `live`, `personaId`, `temporary`, `greeting`, `emptyCast`. A chat opens with `openingMessage` (no call) when `useFirstMessage`; a persona locked to a member is used unless `personaId` is given; a temporary session is not added to `play.sessions`. |
+| `openingMessage(project, session)` | The group's opening (narrator), else the first member's greetings as swipes (`greeting: true` versions). -> Msg or null. |
+| `playTurn(ctx, project, session, { input, inputMode, signal, onDelta, onStatus, onSpeaker, rng })` | -> `{ player, reply, replies, failed: [{ id, name, error }], waiting, stopped, moved, summary }`. Group: one message per member, `onSpeaker(member, i)` before each. `waiting`: "I choose" (or the director) named nobody. |
+| `continueScene(...)`, `autoReply(...)` | One more reply without the player; `autoReply` -> null when auto-play is off or the cap is reached. |
+| `speakNow(ctx, project, session, { speakerId, ... })` | This member (or `NARRATOR_ID`) speaks now; answers an unanswered player line. -> Msg. |
+| `regenerateReply(ctx, project, session, { msgId })` | Any reply; a middle one marks the later messages stale. |
+| `continueMessage(ctx, project, session, { msgId, words })` | Keep writing (`play.extend`), appended to the shown version. |
+| `writeForMe(ctx, project, session, { words })` | Write for me (`play.impersonate`) -> string; nothing is stored, lore timers do not move. |
+| `addMember(project, session, charId, { greet })`, `removeMember(session, charId)` | Mid-chat; a greeting newcomer's message is returned. |
+
+| Module | Exports |
+|---|---|
+| `play-group.js` | `groupOf`, `setGroup`, `muteMember`, `talkativeness`, `groupMembers` (-> `[{ id, entry, name, narrator, muted, talk }]`), `isGroupChat`, `lastSpeakerId`, `repliesSincePlayer`, `addressedMembers`, `chooseSpeakers(project, session, { input, fromPlayer, rng, order })`, `readDirector`, `directorPick`, `stopStrings`, `trimToSpeaker`, `otherNames`, `lastText`, `NARRATOR_ID`, `MAX_STOPS` |
+| `play-actions.js` | `editMessage`, `swipeMessage(session, msgId, index\|'next'\|'prev')`, `deleteMessage`, `deleteFrom`, `setHidden`, `lastIds`, `markStaleAfter`, `clearStale`, `branchSession(project, session, msgId, { title, activate })`, `addCheckpoint`, `removeCheckpoint`, `jumpToCheckpoint`, `duplicateSession`, `removeSession`, `chatGroupKey`, `chatsByMember(project, { charId, query })` (-> `[{ key, label, ids, sessions: [{ session, depth }] }]`), `searchChats(project, query)` (-> `[{ session, msgId, snippet }]`), `keepTemporary`, `keepReport`, `reportFor`, `REPORT_LIMIT`, `ChatError` |
+| `play-note.js` | `noteOf`, `setNote`, `charNoteOf`, `setCharNote`, `noteDue`, `notePlacement(project, session, { speakerId, turns })` (-> `{ extraSystem, depth: [{ depth, role, text }], vars }`), `spliceDepth`, `personasOf`, `savePersona`, `removePersona`, `lockPersona`, `lockedPersona`, `applyPersona`, `playAs`, `syncPersona`, `findPersonaOrCharacter`, `playerTurnCount` |
+| `play-live.js` | `liveOf`, `setLive`, `scoreExpression(text)` (-> `{ id, scores }`), `readExpression`, `chooseExpression(ctx, project, session, msg, { ask })`, `expressionAsset(entry, id)`, `placeNamedIn`, `followPlace(project, session, { messages })` (-> `{ from, to }` or null), `illustrateDue(session, { sceneChanged })` |
+| `play-commands.js` | `parseCommand`, `commandSuggestions`, `commandHelp`, `parseTime`, `runCommand(project, session, text)` (-> `{ ok, changed, message, action?, added?, session?, moved? }`), `quickRepliesFor`, `setQuickReplies`, `resolveQuickReply` |
+
+Prompt builder notes: `sessionHistory` skips `hidden` messages and labels a codex-less speaker by
+`msg.name`; `buildProse` also leaves out `session.castExclude` (a per-call view for "only the
+speaker's sheet"). `memory.transcript` and recall skip hidden messages too.
+
+UI (`app/js/ui/play-portrait.js`): `speakerPortrait(app, entry, { expression, speaking, size: 'sm'|'md'|'lg'|'stage', name })`
+-> `{ el, id, setExpression(id), setSpeaking(on), destroy() }`; `setSpeakingFor(id, on)` moves every
+face of one speaker; `voiceFor(app, entry)` -> `{ engine, voiceId, rate, pitch }` (from the voices
+module); `readAloud(app, text, entry)`.
+
+## chat-io.js
+
+| Export | Notes |
+|---|---|
+| `toSillyTavernJsonl(project, session)` | One header line (`user_name`, `character_name`, `create_date`, `chat_metadata` with the note keys and `storyforge`) and one line per message (`name`, `is_user`, `is_system` = hidden, `send_date`, `mes`, `swipes`, `swipe_id`, `swipe_info`, `extra`). |
+| `fromSillyTavernJsonl(project, text, { title })` | -> `{ session, members, unknownNames }`; codex names become members, other names stay `msg.name`. Throws `ChatFileError` (`bad_file`, `empty`). |
+| `importChatFile(project, text, opts)` | Adds the session and makes it active. |
+| `chatToText(project, session)`, `chatToMarkdown(project, session)`, `chatFileName(session, ext)` | Readable exports. |
+
+## face.js (0.3.0, talking portraits; `docs/LIVING.md`)
+
+Pixel maths and timing, DOM-free. Boxes are `{ x, y, w, h }` as fractions of the picture. Tuning in
+`FACE_MOTION` (`data/visuals.js`).
+
+| Export | Notes |
+|---|---|
+| `seededRandom(seed)`, `hashString(s)` | Deterministic helpers. |
+| `shrinkRGBA(data, w, h, maxEdge)` | -> `{ data, width, height }`, box-filtered copy for analysis. |
+| `findFace(data, w, h, opts)` | Heuristic face finder (skin, eye darkness, symmetry) -> `{ head, eyes: [box, box], mouth, confidence, method: 'heuristic', cutout }` or `null`. |
+| `diffMask(base, frame, w, h, { regions, threshold, dilate, feather, grow })` | -> `{ mask: Uint8ClampedArray, width, height, coverage, box }`: where a painted frame differs from the base, limited to the regions. |
+| `maskUsable(mask, maxCoverage)` | False for a frame that differs over too much (the wrong frame). |
+| `normMarks(m)`, `faceFromMarks(marks, aspect)`, `marksFromFace(face)` | Marks `{ eyes: [[x, y], [x, y]], mouth: [x, y], size }` <-> face boxes (`method: 'marks'`, confidence 1). |
+| `chooseFace(marks, detected, aspect, minConfidence)` | Marks win; else the detection when its confidence reaches the bar; else `null`. |
+| `assetMarksFor(project, assetId)`, `setAssetMarks(project, assetId, marks or null)`, `normAssetMarks(all)` | `project.assetMarks` (normalised by `migrateProject`). |
+| `planBlinks(seed, from, to)`, `blinkAmount(blink, t)`, `createBlinker(seed)` | Blink timing: random intervals, some double blinks; `createBlinker` -> `{ amount(t), trigger(t), busy }`. |
+| `createLevelFollower(cfg)` | `{ step(target, dt), value, reset() }`: fast attack, slower release. |
+| `syllableLevel(t, seed)`, `mouthOpening(level, t, seed, jitter)`, `syllablesIn(text)` | The rhythm without audio and the opening for a level. |
+
+## voice.js (0.3.0; `docs/VOICE.md`)
+
+DOM-free. The browser side (`app.speak`, `micButton`) is `ui/voice.js`.
+
+| Export | Notes |
+|---|---|
+| `normVoice(v)` | `{ engine: ''|'browser'|'server', voiceId, rate, pitch, style }`. |
+| `normSpeech(s)`, `normSpeechProviders(p)`, `speechSettings(settings)`, `speechServer(settings)` | `settings.speech` and `settings.speechProviders` with defaults; keys dropped. |
+| `languageTag(name)` | Story language name -> BCP 47 tag, `''` when unknown. |
+| `speechChunks(text, maxLen)`, `sentenceQueue(text, maxLen)` | Speakable pieces; the queue sends the first sentence alone. |
+| `splitSpeakers(text)` | -> `[{ kind: 'narration'|'dialogue', text }]` in order. |
+| `pronounGender(entry)`, `voiceGender(voice)` | `'female'|'male'|''`. |
+| `assignVoices(roster, voices, { lang, exclude })` | Map entry id -> voice id: stable, distinct while there are enough, fitting the pronouns. |
+| `narratorVoice(app)`, `voiceFor(app, entry)` | `{ engine, voiceId, rate, pitch, style[, auto] }`. |
+| `setCharacterVoice(entry, voice or null)` | Writes or clears `entry.fields.speechVoice`. |
+| `speechPlan(app, text, { entry, split })` | -> `[{ text, voice, kind }]`. |
+| `speechRequest(conf, { text, voice, speed, style, language, key })` | -> `{ url, init }` for OpenAI-compatible or xtts servers. |
+| `speechFetch(env, conf, url, init)`, `synthesize(env, conf, opts)` | Through the launcher proxy for loopback servers; `synthesize` -> `{ bytes, mime }`. |
+| `parseVoiceList(json)`, `listServerVoices(env, conf)`, `findVoiceServers(env, { servers, timeoutMs })` | Voice lists; never throws on a missing server. |
+| `SPEECH_KEY_ID` | `'speech-server'`, the key-store id. |
+
+## images-depth.js (0.3.0, Sharper depth; `docs/LIVING.md`)
+
+| Export | Notes |
+|---|---|
+| `detectDepthNode(objectInfo, nodes = DEPTH_NODES)` | The first known depth node in a ComfyUI object_info answer -> `{ cls, name, inputs, verified }` or `null`. |
+| `depthGraph(node, imageName)` | `LoadImage -> node -> SaveImage` API graph. |
+| `depthSupport(ctx, { signal, refresh })` | -> `{ ok, node, reason }`; ComfyUI only; cached for a minute per address. |
+| `makeDepthMap(ctx, { dataUrl, of, node, signal, onProgress })` | -> an asset with `meta: { role: 'depth', of, node }`; the caller saves it and links it with `linkAsset(project, of, 'depth', id)`. |
 
 ## demo.js
 

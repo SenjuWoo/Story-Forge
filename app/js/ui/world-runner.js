@@ -217,6 +217,30 @@ export function createRunner(app, { getProject, onTick = () => {}, onChange = ()
       if (skipAbort) skipAbort.abort();
     },
 
+    /**
+     * Run `fn(signal)` as one world change after pausing the loop: under the lock, as an app.task
+     * with Stop, then save and redraw. Used by the player turn, god tools and time skips. Resolves
+     * fn's value, or null when it failed (the error is shown or turned into a pause notice).
+     * @param {string} label task label
+     * @param {(signal: AbortSignal) => Promise<any>|any} fn
+     */
+    async act(label, fn) {
+      if (destroyed || skipping.peek()) return null;
+      if (playing.peek()) await api.pause();
+      clearResume();
+      busy.set(true);
+      let failure = null;
+      const value = await app.task(label, (sig) => lock(() => fn(sig)), { silent: true, retry: false })
+        .catch((err) => { failure = err; return null; });
+      busy.set(false);
+      if (failure) handleError(failure);
+      if (notice.peek() && notice.peek().code !== 'rate_limit' && !failure) notice.set(null);
+      app.saveProject();
+      onTick([], { quiet: false });
+      onChange();
+      return failure ? null : value;
+    },
+
     /** Clear the notice (after raising the cap or switching mode). */
     clearNotice() {
       clearResume();

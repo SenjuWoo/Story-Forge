@@ -4,6 +4,7 @@
 import { clamp, uid } from './util.js';
 import { DAY_PARTS } from '../data/simrules.js';
 import { normalizeName, resolveEntry, shortName, hasWord } from './sim-names.js';
+import { buildTree } from './sim-places.js';
 
 /** Thrown by tickSim when the simulation must stop: code call_cap | rate_limit | aborted. */
 export class SimPaused extends Error {
@@ -135,13 +136,47 @@ function linkIds(loc, locs, byId) {
 }
 
 /**
- * Static world view for one tick. Characters and places in codex order.
+ * Static world view for one tick. Characters and places in codex order, limited to the world's
+ * cast and places subsets (`sim.castIds`, `sim.placeIds`: null = all; a chosen place brings
+ * everything inside it). Entries born in another world (`fields.ext.worldId`) stay out.
  * @param {object} project
+ * @param {object} [simArg] the world (default project.sim; createSim passes the new one)
  */
-export function buildWorld(project) {
+export function buildWorld(project, simArg) {
+  const sim = simArg === undefined ? (project && project.sim) : simArg;
   const codex = Array.isArray(project && project.codex) ? project.codex : [];
-  const chars = codex.filter((e) => e && e.type === 'character' && e.enabled !== false);
-  const locs = codex.filter((e) => e && e.type === 'location' && e.enabled !== false);
+  const ownWorld = (e) => {
+    const ext = (e.fields && e.fields.ext) || {};
+    const tag = ext.worldId;
+    return !tag || (sim && (tag === sim.id || (Array.isArray(ext.worldIds) && ext.worldIds.includes(sim.id))));
+  };
+  let chars = codex.filter((e) => e && e.type === 'character' && e.enabled !== false && ownWorld(e));
+  let locs = codex.filter((e) => e && e.type === 'location' && e.enabled !== false && ownWorld(e));
+  if (sim && Array.isArray(sim.castIds)) {
+    const keep = new Set(sim.castIds);
+    chars = chars.filter((c) => keep.has(c.id) || (c.fields && c.fields.ext && c.fields.ext.worldId === sim.id));
+  }
+  if (sim && Array.isArray(sim.placeIds)) {
+    const all = new Map(locs.map((l) => [l.id, l]));
+    const fullTree = buildTree(locs, all);
+    const keep = new Set();
+    for (const id of sim.placeIds) {
+      if (!all.has(id)) continue;
+      const stack = [id];
+      while (stack.length) {
+        const cur = stack.pop();
+        if (keep.has(cur)) continue;
+        keep.add(cur);
+        stack.push(...(fullTree.children.get(cur) || []));
+      }
+    }
+    locs = locs.filter((l) => keep.has(l.id) || (l.fields && l.fields.ext && l.fields.ext.worldId === sim.id));
+    // A places subset without its own cast list brings the people who live there (and the homeless).
+    if (!Array.isArray(sim.castIds)) {
+      const kept = new Set(locs.map((l) => l.id));
+      chars = chars.filter((c) => !(c.fields && c.fields.homeId && all.has(c.fields.homeId)) || kept.has(c.fields.homeId));
+    }
+  }
   const charById = new Map(chars.map((c) => [c.id, c]));
   const locById = new Map(locs.map((l) => [l.id, l]));
   const adj = new Map(locs.map((l) => [l.id, new Set()]));
@@ -151,7 +186,12 @@ export function buildWorld(project) {
       adj.get(id).add(l.id);
     }
   }
-  const w = { project, chars, locs, charById, locById, adj, home: new Map(), work: new Map(), schedule: new Map() };
+  const factions = codex.filter((e) => e && e.type === 'faction' && e.enabled !== false && ownWorld(e));
+  const items = codex.filter((e) => e && e.type === 'item' && e.enabled !== false && ownWorld(e));
+  const w = {
+    project, sim, chars, locs, charById, locById, adj, home: new Map(), work: new Map(), schedule: new Map(),
+    tree: buildTree(locs, locById), factions, factionById: new Map(factions.map((f) => [f.id, f])), items
+  };
   for (const c of chars) {
     const f = c.fields || {};
     const home = locById.has(f.homeId) ? f.homeId : null;

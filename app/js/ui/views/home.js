@@ -4,7 +4,7 @@
 
 import {
   h, mount as mountNodes, clear, signal, onCleanup, Button, IconButton, TextInput, Segmented, Card, EmptyState,
-  Menu, pickFile, icon
+  Menu, pickFile, icon, toast
 } from '../kit.js';
 import { STARTERS } from '../../data/index.js';
 import { starterArt } from '../../data/starter-art.js';
@@ -117,6 +117,7 @@ export async function mount(el, app, params = {}) {
     refresh();
   };
   const doImport = async () => importFiles(await pickFile({ accept: '.json,.png,application/json,image/png', multiple: true }));
+  const openSillyTavern = async () => (await import('../setup.js')).openStImport(app, { onDone: () => refresh() });
 
   let starting = false; // opening a starter loads its pictures: a second click must not open a second copy
   const startStarter = async (starter) => {
@@ -134,8 +135,17 @@ export async function mount(el, app, params = {}) {
     openProject(saved.id);
   };
 
+  // "New chat with ..." (0.3.0): the story's characters, one tap starts a chat in Play.
+  const chatMenu = async (anchor, s) => {
+    const doc = await app.store.get('projects', s.id).catch(() => null);
+    const chars = ((doc && doc.codex) || []).filter((e) => e.type === 'character' && e.enabled !== false).slice(0, 16);
+    if (!chars.length) { toast('This story has no characters yet.', { tone: 'info' }); return; }
+    Menu(anchor, chars.map((c) => ({ label: c.name, icon: 'user', onClick: () => app.navigate(formatRoute('play', s.id, { query: { chatWith: c.id } })) })), { label: 'New chat with', align: 'end' });
+  };
+
   const cardMenu = (s) => (e) => Menu(e.currentTarget, [
     { label: 'Open', icon: 'book', onClick: () => openProject(s.id) },
+    { label: 'New chat with…', icon: 'message', onClick: ((anchor) => () => setTimeout(() => chatMenu(anchor, s), 0))(e.currentTarget) },
     { label: 'Export JSON', icon: 'download', hint: '.json', onClick: () => app.exportProject(s.id) },
     { label: 'Duplicate', icon: 'copy', onClick: async () => { await app.duplicateProject(s.id); refresh(); } },
     { divider: true },
@@ -191,7 +201,7 @@ export async function mount(el, app, params = {}) {
       title: st.title,
       subtitle: genres.map((g) => g.name).join(' · '),
       media: h('div.home-media', null, abstractCover(st.id, accents, coverLetter(st.title)),
-        h('img.home-cover-img', { src: starterArt(st).cover, alt: '', loading: 'lazy', onerror: (e) => e.currentTarget.remove() })),
+        starterArt(st).cover ? h('img.home-cover-img', { src: starterArt(st).cover, alt: '', loading: 'lazy', onerror: (e) => e.currentTarget.remove() }) : null),
       accent: accents[0],
       ratio: '21 / 9',
       onClick: () => startStarter(st),
@@ -242,7 +252,9 @@ export async function mount(el, app, params = {}) {
     h('p.home-lede', null, 'Forge a world from a single line, then write it, play it, watch it as a visual novel or a manga, or let its people live on their own.'),
     h('div.home-actions', null,
       Button({ label: 'Forge a story', icon: 'forge', variant: 'primary', size: 'lg', onClick: () => app.navigate('#/forge'), class: 'home-forge' }),
-      Button({ label: 'Import', icon: 'upload', variant: 'ghost', size: 'lg', onClick: doImport, title: 'Story Forge JSON or a character card (PNG/JSON)', class: 'home-import' })),
+      Button({ label: 'Import', icon: 'upload', variant: 'ghost', size: 'lg', onClick: doImport, title: 'Story Forge JSON or a character card (PNG/JSON)', class: 'home-import' }),
+      // 0.3.0 (SPEC 6.21): the whole SillyTavern library in one go (ui/setup.js).
+      Button({ label: 'Bring my SillyTavern', icon: 'users', variant: 'quiet', size: 'lg', onClick: () => openSillyTavern(), title: 'Characters, lorebooks, personas, groups, presets and chats', class: 'home-st' })),
     h('p.home-engine', null, icon('cpu', { size: 14 }), h('span', null, 'Writing with: '),
       h('strong', null, () => engine.get() || '...'),
       h('a', { href: '#/settings?tab=models' }, 'Change'))),
@@ -271,6 +283,7 @@ export async function mount(el, app, params = {}) {
   refresh();
   refreshEngine();
   if (params.query && params.query.import === '1') setTimeout(doImport, 0);
+  if (params.query && params.query.import === 'sillytavern') setTimeout(openSillyTavern, 0);
   return () => { disposers.forEach((d) => d()); clear(el); };
 }
 

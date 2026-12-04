@@ -112,7 +112,9 @@ export function worldLore(project) {
  * @returns {Promise<{ name: string, blob: Blob, bytes?: Uint8Array, card?: object }>}
  */
 export async function buildCardFile(app, project, entry, format, { withLore = false } = {}) {
-  const lore = withLore ? worldLore(project) : [];
+  // The character's own lore always travels with the card; the rest of the world when asked.
+  const own = (project.codex || []).filter((e) => e.type !== 'character' && e.lore && e.lore.scope === 'character' && e.lore.ownerId === entry.id);
+  const lore = withLore ? worldLore(project) : own;
   if (format === 'png') {
     const bytes = cardToPng(await portraitPngBytes(app, entry), entry, lore);
     return { name: safeFileName(entry.name, 'png'), blob: new Blob([bytes], { type: 'image/png' }), bytes };
@@ -173,7 +175,11 @@ export async function importCardBytes(app, project, { name = '', bytes }) {
     return { character: null, lore: lore.map((e) => addEntry(project, e)) };
   }
   const character = addEntry(project, parsed.character);
-  const lore = parsed.lore.map((e) => addEntry(project, e));
+  const lore = parsed.lore.map((e) => {
+    // The card's lorebook belongs to the character as stored here.
+    if (e.lore && e.lore.scope === 'character') e.lore = { ...e.lore, ownerId: character.id };
+    return addEntry(project, e);
+  });
   if (png) {
     try {
       const r = await importImage(app, new Blob([bytes], { type: 'image/png' }), { caption: character.name, link: { type: 'character', id: character.id }, project });

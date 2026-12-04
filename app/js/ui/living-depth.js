@@ -434,15 +434,49 @@ export function packMaps(depth, sway, breathe) {
  *   focus: [number, number], subject: number, depth: Float32Array, sway: Float32Array,
  *   breathe: Float32Array }}
  */
-export function analyzeImage(data, width, height, maxEdge = ANALYSIS_EDGE) {
+export function analyzeImage(data, width, height, maxEdge = ANALYSIS_EDGE, opts = {}) {
   const small = (width > maxEdge || height > maxEdge)
     ? downscaleRGBA(data, width, height, maxEdge)
     : { data, width, height };
   const { data: px, width: w, height: h } = small;
   const est = estimateDepth(px, w, h);
-  const { sway, breathe } = estimateMotionMasks(est.luma, est.depth, w, h, est.focus);
+  // Sharper depth (0.3.0): a depth map from a depth model (white = near) replaces the estimate;
+  // focus, saliency and the motion masks still come from the picture.
+  const ext = opts && opts.depth && opts.depth.data ? depthFromMap(opts.depth.data, opts.depth.width, opts.depth.height, w, h) : null;
+  const depth = ext || est.depth;
+  const pivot = ext ? weightedMean(depth, centerPrior(w, h)) : est.pivot;
+  const { sway, breathe } = estimateMotionMasks(est.luma, depth, w, h, est.focus);
   return {
-    width: w, height: h, maps: packMaps(est.depth, sway, breathe), pivot: est.pivot,
-    focus: est.focus, subject: est.subject, depth: est.depth, sway, breathe
+    width: w, height: h, maps: packMaps(depth, sway, breathe), pivot,
+    focus: est.focus, subject: est.subject, depth, sway, breathe, external: !!ext
   };
+}
+
+/**
+ * A depth map picture (RGBA, any size, white = near) resampled to w x h, normalised on its
+ * 2nd/98th percentiles and softened a little so the parallax never tears at its edges.
+ * @param {ArrayLike<number>} rgba
+ * @param {number} dw
+ * @param {number} dh
+ * @param {number} w
+ * @param {number} h
+ * @returns {Float32Array|null} null when the map is empty or flat
+ */
+export function depthFromMap(rgba, dw, dh, w, h) {
+  if (!rgba || !(dw > 0 && dh > 0)) return null;
+  const out = new Float32Array(w * h);
+  let lo = 1, hi = 0;
+  for (let y = 0; y < h; y++) {
+    const sy = Math.min(dh - 1, Math.floor(((y + 0.5) / h) * dh));
+    for (let x = 0; x < w; x++) {
+      const sx = Math.min(dw - 1, Math.floor(((x + 0.5) / w) * dw));
+      const i = (sy * dw + sx) * 4;
+      const v = (0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2]) / 255;
+      out[y * w + x] = v;
+      if (v < lo) lo = v; if (v > hi) hi = v;
+    }
+  }
+  if (hi - lo < 0.02) return null;
+  const soft = boxBlur(out, w, h, Math.max(1, Math.round(Math.max(w, h) / 160)), 1);
+  return normalize(soft, 0.02, 0.98, 0.5);
 }

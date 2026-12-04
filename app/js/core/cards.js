@@ -5,9 +5,11 @@ import { VERSION } from '../version.js';
 import { newEntry } from './schema.js';
 import { CardError, readPngText, writePngText, bytesToBase64, base64ToBytes, utf8Encode, utf8Decode } from './cards-png.js';
 import { importWorldInfo, toCharacterBook } from './cards-lore.js';
+import { composeDescription } from './cards-prompt.js';
 
 export { CardError, crc32, readPngText, writePngText, pngChunk, bytesToBase64, base64ToBytes, utf8Encode, utf8Decode } from './cards-png.js';
-export { importWorldInfo, exportWorldInfo, importSTPreset, toCharacterBook } from './cards-lore.js';
+export { importWorldInfo, exportWorldInfo, importSTPreset, toCharacterBook, ST_FIELD_MAP } from './cards-lore.js';
+export { composeDescription, cardFields, setCardField, mesExamples, characterValues, greetingsFor } from './cards-prompt.js';
 
 // Card data keys that map onto Entry fields. Everything else lands in fields.ext.data.
 const MAPPED = ['name', 'description', 'personality', 'scenario', 'first_mes', 'mes_example', 'creator_notes',
@@ -98,29 +100,13 @@ export function parseCard(json) {
   let lore = [];
   const book = data.character_book;
   if (book && typeof book === 'object' && (Array.isArray(book.entries) || (book.entries && typeof book.entries === 'object'))) {
-    lore = importWorldInfo({ entries: book.entries });
+    // A card's own lorebook belongs to the character: it applies while they are in the scene.
+    lore = importWorldInfo({ entries: book.entries }).map((e) => {
+      e.lore = { ...(e.lore || {}), scope: 'character', ownerId: character.id };
+      return e;
+    });
   }
   return { character, lore };
-}
-
-const DESCRIPTION_FIELDS = [['Age', 'age'], ['Species', 'species'], ['Pronouns', 'pronouns'], ['Role', 'role'],
-  ['Occupation', 'occupation'], ['Appearance', 'appearance'], ['Voice', 'voice'], ['Drives', 'drives'],
-  ['Backstory', 'backstory'], ['Secrets', 'secrets'], ['Intimacy', 'intimacy']];
-
-/**
- * Card description from structured fields. A character with only an appearance (e.g. imported
- * from a card) exports that text unchanged; otherwise labelled lines, so other apps see every field.
- */
-function composeDescription(entry) {
-  const f = entry.fields || {};
-  const goals = list(f.goals);
-  const lines = [];
-  for (const [label, key] of DESCRIPTION_FIELDS) if (str(f[key]).trim()) lines.push([label, str(f[key]).trim()]);
-  if (goals.length) lines.push(['Goals', goals.join('; ')]);
-  const summary = str(entry.summary).trim();
-  if (!summary && lines.length === 1 && lines[0][0] === 'Appearance') return str(f.appearance);
-  if (!summary && !lines.length) return '';
-  return [summary, ...lines.map(([l, v]) => `${l}: ${v}`)].filter(Boolean).join('\n');
 }
 
 function storyforgeExtension(entry) {

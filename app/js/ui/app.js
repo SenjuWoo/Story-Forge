@@ -13,6 +13,8 @@ import { VERSION } from '../version.js';
 import { explainError as explain } from './errors.js';
 import { parseRoute, toHash } from './router.js';
 import { installDataOps } from './shell-data.js';
+import { installVoice } from './voice.js';
+import { speechChunks } from '../core/voice.js';
 
 /** localStorage key of the small settings.ui mirror read by index.html before first paint. */
 export const UI_MIRROR_KEY = 'storyforge.ui';
@@ -47,32 +49,9 @@ export function addListingIndex(p) {
   return p;
 }
 
-/**
- * Split text into speakable chunks (sentences, joined up to ~maxLen chars) so long narration does
- * not get cut off by speechSynthesis.
- * @param {string} text
- * @param {number} [maxLen=220]
- * @returns {string[]}
- */
-export function speechChunks(text, maxLen = 220) {
-  const clean = String(text || '').replace(/\*+/g, '').replace(/\s+/g, ' ').trim();
-  if (!clean) return [];
-  const sentences = clean.match(/[^.!?…]+[.!?…]+["'”’)\]]*|[^.!?…]+$/g) || [clean];
-  const out = [];
-  let cur = '';
-  for (const raw of sentences) {
-    const s = raw.trim();
-    if (!s) continue;
-    if (s.length > maxLen) {
-      if (cur) { out.push(cur); cur = ''; }
-      for (let i = 0; i < s.length; i += maxLen) out.push(s.slice(i, i + maxLen));
-      continue;
-    }
-    if ((cur + ' ' + s).trim().length > maxLen) { out.push(cur); cur = s; } else cur = (cur ? `${cur} ` : '') + s;
-  }
-  if (cur) out.push(cur);
-  return out;
-}
+// speechChunks (split text into speakable sentences) lives in core/voice.js since 0.3.0; it is
+// re-exported here for older importers.
+export { speechChunks };
 
 /**
  * Build the app object.
@@ -421,36 +400,12 @@ export function createApp({ store, settings, presets, ctx, isLauncher = false, p
   };
 
   // ------------------------------------------------------------------------------------------
-  // Narration (speechSynthesis)
+  // Voices (0.3.0, ui/voice.js): app.speak(text, { voice, rate, entry, split, onLevel, onStart,
+  // onEnd, signal }) -> Promise<boolean>, app.stopSpeaking(), app.listVoices(engine),
+  // app.refreshServerVoices(), app.findVoiceServers(). Browser voices or a speech server, the
+  // character's voice for quoted dialogue and the narrator's for the rest.
   // ------------------------------------------------------------------------------------------
-  let speakRun = 0;
-  app.speak = (text, { voice, rate } = {}) => {
-    const synth = globalThis.speechSynthesis;
-    const Utter = globalThis.SpeechSynthesisUtterance;
-    if (!synth || !Utter) return Promise.resolve(false);
-    synth.cancel();
-    const run = ++speakRun;
-    const want = voice || app.settings.ui.ttsVoice || '';
-    const v = want ? synth.getVoices().find((x) => x.name === want || x.voiceURI === want) : null;
-    const chunks = speechChunks(text);
-    return new Promise((resolve) => {
-      let i = 0;
-      const next = () => {
-        if (run !== speakRun || i >= chunks.length) { resolve(run === speakRun); return; }
-        const u = new Utter(chunks[i++]);
-        if (v) u.voice = v;
-        if (rate) u.rate = Number(rate) || 1;
-        u.onend = next;
-        u.onerror = next;
-        synth.speak(u);
-      };
-      next();
-    });
-  };
-  app.stopSpeaking = () => {
-    speakRun++;
-    try { globalThis.speechSynthesis?.cancel(); } catch { /* ignore */ }
-  };
+  installVoice(app);
 
   // ------------------------------------------------------------------------------------------
   // Model label (top bar chip, Home)

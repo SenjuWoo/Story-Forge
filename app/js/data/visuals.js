@@ -126,6 +126,10 @@ export const LIVING_HINTS = [
 //   sampler / scheduler  ComfyUI and SwarmUI names; a1111 holds the Automatic1111 / Forge names
 //   shift     sigma shift (SwarmUI `sigmashift`, ComfyUI workflows `%shift%`); null = model default
 //   guidance  Flux guidance (SwarmUI `fluxguidancescale`, workflows `%guidance%`); null = default
+//   weights   true when the model family honours `(tag:1.15)` emphasis, so identity tags can be
+//             weighted (identity pressure). Proven for Anima on SwarmUI (a same-seed A/B: `(blue
+//             hair:0)` left the hair as it was, `(blue hair:1.0)` turned it blue); SDXL CLIP models
+//             have always read it. Off where unproven or where the dialect is sentences.
 // Sources: the Anima and SDXL Illustrious numbers and negatives come from tested SwarmUI presets
 // ("Anima - Author Daily (Euler + SGM)", "SDXL Illustrious - Anime Clean" / "- Quality"); the
 // "masterpiece, best quality" prefix is the one the matching Anima ComfyUI workflows use; Flux
@@ -133,26 +137,26 @@ export const LIVING_HINTS = [
 export const IMAGE_PROFILES = [
   {
     id: 'auto', name: 'Automatic (fits the model)', note: 'Uses the profile that fits a local model (Anima, Illustrious, Flux); otherwise sentences, and the server picks the sampler, steps and CFG.',
-    dialect: 'natural', family: [], steps: null, cfg: null, sampler: '', scheduler: '', shift: null, guidance: null, quality: '', negative: '',
+    dialect: 'natural', family: [], weights: false, steps: null, cfg: null, sampler: '', scheduler: '', shift: null, guidance: null, quality: '', negative: '',
     a1111: { sampler: '', scheduler: '' }
   },
   {
     id: 'sdxl-tags', name: 'SDXL / Illustrious tags', note: 'Booru tags for SDXL anime models (Illustrious, NoobAI, Pony-style merges).',
-    dialect: 'tags', family: ['illustrious', 'noob', 'sdxl', 'stablediffusionxl'], detect: ['illustrious', 'noob', 'pony', 'animagine'], steps: 28, cfg: 4.5, sampler: 'euler_ancestral', scheduler: 'sgm_uniform', shift: null, guidance: null,
+    dialect: 'tags', weights: true, family: ['illustrious', 'noob', 'sdxl', 'stablediffusionxl'], detect: ['illustrious', 'noob', 'pony', 'animagine'], steps: 28, cfg: 4.5, sampler: 'euler_ancestral', scheduler: 'sgm_uniform', shift: null, guidance: null,
     quality: 'masterpiece, best quality',
     negative: 'worst quality, bad quality, lowres, blurry, jpeg artifacts, watermark, signature, artist name, text',
     a1111: { sampler: 'Euler a', scheduler: 'SGM Uniform' }
   },
   {
     id: 'anima-tags', name: 'Anima tags', note: 'Booru tags for Anima models: Euler, SGM uniform, 28 steps, CFG 4.5, shift 3.',
-    dialect: 'tags', family: ['anima'], detect: ['anima'], detectNot: ['xl', 'sdxl'], steps: 28, cfg: 4.5, sampler: 'euler', scheduler: 'sgm_uniform', shift: 3, guidance: null,
+    dialect: 'tags', weights: true, family: ['anima'], detect: ['anima'], detectNot: ['xl', 'sdxl'], steps: 28, cfg: 4.5, sampler: 'euler', scheduler: 'sgm_uniform', shift: 3, guidance: null,
     quality: 'masterpiece, best quality',
     negative: 'worst quality, low quality, lowres, blurry, jpeg artifacts, chromatic aberration, watermark, username, artist name, text, bad hands, missing fingers, extra fingers',
     a1111: { sampler: 'Euler', scheduler: 'SGM Uniform' }
   },
   {
     id: 'flux-natural', name: 'Flux / natural language', note: 'Plain sentences for Flux-style models: Euler, simple, 28 steps, CFG 1, guidance 3.5.',
-    dialect: 'natural', family: ['flux'], detect: ['flux'], steps: 28, cfg: 1, sampler: 'euler', scheduler: 'simple', shift: null, guidance: 3.5, quality: '', negative: '',
+    dialect: 'natural', weights: false, family: ['flux'], detect: ['flux'], steps: 28, cfg: 1, sampler: 'euler', scheduler: 'simple', shift: null, guidance: 3.5, quality: '', negative: '',
     a1111: { sampler: 'Euler', scheduler: 'Simple' }
   }
 ];
@@ -162,7 +166,18 @@ export const DEFAULT_IMAGE_PROFILE_ID = 'auto';
 // painted from (image to image), so face, hair and clothes hold. strength = how far the new picture
 // may move away from the reference (0 keeps it, 1 ignores it). variation = the gallery's
 // "Variation" action.
-export const LOOK_REFERENCE = { strength: 0.55, variation: 0.5 };
+//   frames        strength per frame: a bust keeps the portrait close, a full body or a scene must be
+//                 free to recompose (the reference only holds colours and identity)
+//   outfitChange  strength when the picture asks for another outfit than the reference shows: at
+//                 0.55 Anima kept the old clothes, at 0.75 it half changed them (new jewellery, old
+//                 colours), at 0.85 it painted the new outfit and kept face, hair, freckles and scars
+//   repaintStep / repaintFloor  each automatic repaint after a failed look check holds the
+//                 reference tighter by this much, never below the floor
+export const LOOK_REFERENCE = {
+  strength: 0.55, variation: 0.5,
+  frames: { portrait: 0.55, bust: 0.55, sprite: 0.65, scene: 0.75, panel: 0.75, cover: 0.75 },
+  outfitChange: 0.85, repaintStep: 0.1, repaintFloor: 0.3
+};
 
 // The picture Settings > Pictures > Test asks for.
 export const IMAGE_TEST_PROMPT = 'a lighthouse on a cliff at night, warm window light, painterly';
@@ -243,3 +258,245 @@ export const COMFY_WORKFLOW_EXAMPLES = [
     }
   }
 ];
+
+// ---------- Look lock: keeping a character the same person in every picture ----------
+// All of it is plain data and can be edited. core/images-look.js reads it; nothing here filters a
+// prompt, it only adds what holds a look in place.
+
+// Splitting a character's visual tags into identity (never changes) and outfit (what they wear).
+// A tag is read by its head: the words before the first `split` word ("silver rings on every
+// finger" is about rings, "burn scar on left forearm" is about a scar). In the head the word that
+// ends last decides, as in English the noun comes last ("short skirt" is a skirt, "leather eyepatch"
+// an eyepatch; a longer phrase wins a tie, so "hair ring" is hair). Identity word: identity; outfit
+// word: outfit; no known word: identity. `props` at the start of a tag ("holding a lamp") make it outfit.
+export const LOOK_WORDS = {
+  identity: [
+    'woman', 'man', 'girl', 'boy', 'female', 'male', 'adult', 'elderly', 'old', 'older', 'young', 'middle aged', 'middle-aged',
+    'hair', 'hair ring', 'haircut', 'hairstyle', 'bob', 'undercut', 'ponytail', 'braid', 'braids', 'bun', 'twintails', 'bangs', 'fringe', 'pixie', 'bald', 'shaved',
+    'eyes', 'eye', 'eyebrows', 'eyelashes', 'lashes', 'pupils', 'heterochromia', 'glasses', 'spectacles', 'eyepatch',
+    'skin', 'complexion', 'freckles', 'freckled', 'mole', 'birthmark', 'scar', 'scars', 'scarred', 'tattoo', 'tattoos', 'tattooed', 'piercing', 'piercings', 'wrinkles',
+    'beard', 'moustache', 'mustache', 'stubble', 'face', 'features', 'nose', 'lips', 'mouth', 'jaw', 'chin', 'cheekbones', 'teeth', 'fangs',
+    'ears', 'ear', 'horns', 'horn', 'tail', 'wings', 'elf', 'pointy ears',
+    'build', 'tall', 'short', 'small', 'petite', 'slender', 'lean', 'wiry', 'muscular', 'athletic', 'heavyset', 'stocky', 'curvy', 'plump', 'thin', 'chubby', 'fat', 'skinny', 'toned',
+    'shoulders', 'hips', 'waist', 'breasts', 'chest', 'abs', 'thighs', 'legs', 'arms', 'arm', 'hands', 'fingers', 'fingertips', 'head', 'body', 'figure',
+    'prosthetic', 'cybernetic', 'cyborg', 'posture', 'stooped'
+  ],
+  outfit: [
+    'shirt', 'blouse', 'top', 'tank top', 'crop top', 'tshirt', 't-shirt', 'jacket', 'coat', 'overcoat', 'trench coat', 'cloak', 'cape', 'robe', 'robes', 'gown', 'dress', 'skirt',
+    'trousers', 'pants', 'jeans', 'shorts', 'leggings', 'stockings', 'thighhighs', 'pantyhose', 'socks', 'boots', 'shoes', 'sandals', 'heels', 'gloves', 'gauntlets',
+    'hat', 'cap', 'hood', 'hoodie', 'helmet', 'crown', 'tiara', 'circlet', 'veil', 'scarf', 'apron', 'vest', 'waistcoat', 'suit', 'tie', 'necktie', 'uniform', 'kimono', 'yukata',
+    'armor', 'armour', 'chainmail', 'breastplate', 'pauldrons', 'belt', 'sash', 'sleeves', 'sleeveless', 'collar', 'collared', 'cardigan', 'sweater', 'jumper', 'overalls',
+    'bikini', 'swimsuit', 'lingerie', 'bra', 'panties', 'underwear', 'corset', 'bodysuit', 'leotard', 'harness', 'choker', 'garter', 'nude', 'naked', 'topless', 'bottomless',
+    'necklace', 'pendant', 'amulet', 'ring', 'rings', 'earrings', 'bracelet', 'bracelets', 'bangle', 'chain', 'keys', 'brooch', 'jewelry', 'jewellery',
+    'ribbon', 'ribbons', 'headband', 'hairband', 'hairclip', 'hairpin', 'scrunchie', 'ornament', 'bandana', 'goggles', 'mask', 'headphones',
+    'satchel', 'bag', 'backpack', 'pouch', 'pouches', 'purse', 'sword', 'longsword', 'dagger', 'knife', 'staff', 'spear', 'bow', 'gun', 'pistol', 'rifle', 'shield',
+    'lamp', 'lantern', 'umbrella', 'tablet', 'compass', 'book', 'oilskin', 'fur', 'velvet', 'silk', 'leather', 'mesh', 'lace', 'latex'
+  ],
+  props: ['holding', 'wielding', 'carrying'],
+  split: ['on', 'in', 'behind', 'to', 'with', 'of', 'over', 'under', 'around', 'across', 'covering', 'at', 'from'],
+  // Identity tags with these words describe a mood, not the body: they are never weighted, so an
+  // expression sprite can still change the face.
+  unweighted: ['smile', 'smiling', 'grin', 'smirk', 'expression', 'frown', 'glare', 'calm', 'tired', 'stern', 'kindly', 'calculating', 'unsettling', 'mild', 'bright', 'sad', 'angry', 'happy', 'posture', 'stooped']
+};
+
+// The outfit called "none": a valid choice for any character.
+export const LOOK_NONE_OUTFIT = { id: 'none', name: 'Nothing on', tags: 'nude, completely nude', note: '' };
+
+// Opposites: what the negative prompt rules out once the identity names a hair colour, eye colour,
+// hair length or skin tone. A colour counts only when it sits in the same tag as a hair (or eye,
+// or skin) word, so "electric blue undercut" is blue hair and "salt-and-pepper beard" is no hair
+// colour at all. `allows` lists colours that must never be pushed away with it (auburn is red and
+// brown at once); `tag` is what goes into the negative. Small and correct over large.
+export const LOOK_OPPOSITES = {
+  hairWords: ['hair', 'haircut', 'hairstyle', 'bob', 'undercut', 'ponytail', 'braid', 'braids', 'bun', 'twintails', 'bangs', 'pixie'],
+  eyeWords: ['eyes', 'eye', 'pupils'],
+  skinWords: ['skin', 'complexion'],
+  hair: [
+    { id: 'black', words: ['black', 'raven', 'jet'], tag: 'black hair' },
+    { id: 'brown', words: ['brown', 'brunette', 'chestnut'], tag: 'brown hair' },
+    { id: 'blonde', words: ['blonde', 'blond', 'golden', 'platinum'], tag: 'blonde hair', allows: ['white'] },
+    { id: 'red', words: ['red', 'ginger', 'copper', 'crimson', 'scarlet'], tag: 'red hair', allows: ['orange'] },
+    { id: 'auburn', words: ['auburn'], tag: '', allows: ['red', 'brown', 'orange'] },
+    { id: 'orange', words: ['orange'], tag: 'orange hair', allows: ['red'] },
+    { id: 'white', words: ['white', 'snow-white'], tag: 'white hair', allows: ['grey', 'blonde'] },
+    { id: 'grey', words: ['grey', 'gray', 'silver', 'salt-and-pepper'], tag: 'grey hair', allows: ['white'] },
+    { id: 'blue', words: ['blue', 'azure', 'navy'], tag: 'blue hair' },
+    { id: 'pink', words: ['pink'], tag: 'pink hair', allows: ['purple'] },
+    { id: 'purple', words: ['purple', 'violet', 'lavender'], tag: 'purple hair', allows: ['pink'] },
+    { id: 'green', words: ['green', 'emerald'], tag: 'green hair' }
+  ],
+  eyes: [
+    { id: 'blue', words: ['blue', 'azure', 'sapphire'], tag: 'blue eyes' },
+    { id: 'green', words: ['green', 'emerald', 'jade'], tag: 'green eyes' },
+    { id: 'brown', words: ['brown', 'hazel', 'chocolate'], tag: 'brown eyes', allows: ['amber'] },
+    { id: 'grey', words: ['grey', 'gray', 'silver', 'steel'], tag: 'grey eyes' },
+    { id: 'amber', words: ['amber', 'gold', 'golden', 'yellow'], tag: 'yellow eyes', allows: ['brown', 'orange'] },
+    { id: 'orange', words: ['orange'], tag: 'orange eyes', allows: ['amber'] },
+    { id: 'red', words: ['red', 'crimson', 'scarlet'], tag: 'red eyes', allows: ['pink'] },
+    { id: 'purple', words: ['purple', 'violet'], tag: 'purple eyes', allows: ['pink'] },
+    { id: 'pink', words: ['pink'], tag: 'pink eyes' },
+    { id: 'black', words: ['black'], tag: 'black eyes' }
+  ],
+  // Any of these in an identity tag about eyes means the eyes differ on purpose: no eye opposites.
+  eyesSkip: ['heterochromia', 'one', 'mismatched', 'clouded', 'blind', 'eyepatch', 'missing'],
+  // Added once exactly one eye colour is named.
+  singleEyeColour: 'heterochromia',
+  hairLength: [
+    { words: ['short', 'very short', 'bob', 'undercut', 'pixie', 'cropped', 'buzz cut'], negative: 'long hair, very long hair' },
+    { words: ['long', 'very long', 'waist-length', 'floor-length'], negative: 'short hair' }
+  ],
+  // Read without a hair word: a bare head.
+  bareHead: { words: ['bald', 'shaved head'], negative: 'long hair' },
+  skin: [
+    { words: ['dark', 'brown', 'tan', 'tanned', 'dark-skinned', 'ebony'], negative: 'pale skin' },
+    { words: ['pale', 'fair', 'porcelain'], negative: 'dark skin' }
+  ],
+  // Exactly one character in the picture: keep a second one out.
+  solo: { woman: '2girls, multiple girls', man: '2boys, multiple boys', person: 'multiple people' }
+};
+
+// What the switches in Settings > Pictures > "Keeping characters consistent" start as.
+//   pressure    identity tags weighted where the model reads weights, opposites in the negative
+//   weight      the emphasis on identity tags
+//   faceFix     'auto' (on where the server has proven it can), 'on', 'off'
+//   lookCheck   'off' | 'colours' | 'model' (colours + a question to a model that can see)
+//   repaints    automatic repaints after a failed look check
+//   writerSees  "my writer can see pictures" for local text servers that do not report it
+//   references  full-body and scene pictures start from the closest reference picture
+export const LOOK_SETTINGS = { pressure: true, weight: 1.15, faceFix: 'auto', lookCheck: 'colours', repaints: 2, writerSees: false, references: true };
+
+// Face pass ("Sharpen faces"). SwarmUI refines the face region after the picture with the prompt
+// after `<segment:target,creativity,threshold>` (its Prompt Syntax docs; CLIPSeg finds the region).
+// Automatic1111 runs the ADetailer extension when its script list has it.
+export const FACE_PASS = {
+  swarm: { target: 'face', creativity: 0.45, threshold: 0.5 },
+  adetailer: { model: 'face_yolov8n.pt', denoise: 0.4 },
+  // Identity tags with these words describe the face region and go into the face prompt.
+  faceWords: ['hair', 'haircut', 'bob', 'undercut', 'ponytail', 'braid', 'bangs', 'eyes', 'eye', 'eyebrows', 'skin', 'freckles', 'scar', 'scars', 'mole', 'beard', 'moustache', 'mustache', 'stubble', 'face', 'nose', 'lips', 'ears', 'glasses', 'eyepatch', 'tattoo', 'piercing', 'horns', 'woman', 'man', 'girl', 'boy']
+};
+
+// Reference sheet: the views painted with the character's seed and identity tags. strength is how
+// far each view may move from the portrait (a turned head needs more than a straight one); null
+// paints from the prompt alone. Real check on Anima (SwarmUI): a three-quarter turn needs 0.75 and a
+// profile 0.8; full body and back stayed an upper-body front view even at 0.85 / 0.9, so those two
+// are painted fresh and the same seed and identity tags carry the likeness.
+export const REFERENCE_VIEWS = [
+  { id: 'front', name: 'Front', frame: 'portrait', strength: 0.45, prompt: 'character portrait, upper body, front view, facing viewer, plain dark background', tags: 'solo, upper body, front view, looking at viewer, simple background, dark background' },
+  { id: 'threeQuarter', name: 'Three-quarter', frame: 'portrait', strength: 0.75, prompt: 'upper body, three-quarter view, head turned slightly to the side, plain dark background', tags: 'solo, upper body, three-quarter view, looking to the side, simple background, dark background' },
+  { id: 'profile', name: 'Profile', frame: 'portrait', strength: 0.8, prompt: 'upper body, side profile view, plain dark background', tags: 'solo, upper body, profile, from side, simple background, dark background' },
+  { id: 'fullBody', name: 'Full body', frame: 'sprite', strength: null, prompt: 'full body, standing, front view, the whole figure from head to feet, plain dark background', tags: 'solo, full body, standing, front view, looking at viewer, simple background, dark background' },
+  { id: 'back', name: 'Back', frame: 'sprite', strength: null, prompt: 'full body, standing, seen from behind, back view, plain dark background', tags: 'solo, full body, standing, from behind, back, simple background, dark background' }
+];
+
+// Frames for living sprites: the same picture with the eyes closed and with the mouth open, painted
+// from it at a low strength with the same seed. Tags with a `drop` word leave the request (a "wide-eyed"
+// expression cannot blink). Real check on Anima: 0.3 and 0.4 with plain "closed eyes" left the eyes
+// open; 0.4 with "(closed eyes:1.4)" and "open eyes" in the negative closed them; the mouth opened
+// at 0.35 without a weight. `plain` = the strength for models that do not read weights.
+export const LIVING_FRAMES = {
+  blink: { name: 'Blink', prompt: 'eyes closed', tags: 'closed eyes', weight: 1.4, strength: 0.4, plain: 0.5, negative: 'open eyes', drop: ['eyes', 'eyed', 'eye', 'looking at viewer', 'facing viewer', 'looking away', 'glaring'] },
+  talk: { name: 'Talk', prompt: 'mouth open, talking', tags: 'open mouth, talking', weight: 1.2, strength: 0.35, plain: 0.45, negative: 'closed mouth', drop: ['mouth', 'lips', 'teeth'] }
+};
+
+// Places stay the same place: time of day and weather painted from the place's own picture with
+// its seed. strength = how far the variant may move from the picture.
+export const PLACE_VARIANTS = {
+  strength: 0.5,
+  list: [
+    { id: 'dawn', name: 'Dawn', prompt: 'at dawn, soft pink and gold light, long shadows', tags: 'dawn, sunrise, morning, orange sky', negative: 'night' },
+    { id: 'day', name: 'Day', prompt: 'in clear daylight', tags: 'day, daylight, blue sky', negative: 'night, dark sky' },
+    { id: 'dusk', name: 'Dusk', prompt: 'at dusk, orange and purple sky, lights coming on', tags: 'dusk, sunset, evening, orange sky', negative: '' },
+    { id: 'night', name: 'Night', prompt: 'at night, moonlight, lit windows', tags: 'night, night sky, moonlight, dark', negative: 'daylight, blue sky' },
+    { id: 'rain', name: 'Rain', prompt: 'in heavy rain, wet surfaces, overcast sky', tags: 'rain, wet, overcast, puddle', negative: 'sunny, clear sky' },
+    { id: 'snow', name: 'Snow', prompt: 'in falling snow, snow-covered ground', tags: 'snow, snowing, winter, snow on ground', negative: 'green grass, summer' }
+  ]
+};
+
+// Picture to video. A SwarmUI video model is recognised by its family: `words` are whole words of
+// its name or architecture, `needs` must appear in the squashed name too, and `i2v` marks the
+// image-to-video builds of a family (empty: every build takes a starting picture). Parameter names
+// are the ones SwarmUI's ListT2IParams reports (videomodel, videoframes, videofps, videoformat,
+// videosteps, videocfg); with init creativity 0 the still is used as it is.
+export const VIDEO_FAMILIES = [
+  { id: 'wan', name: 'Wan', words: ['wan'], needs: '', i2v: ['i2v', 'imagetovideo', 'image2video', 'flf2v'] },
+  { id: 'ltx', name: 'LTX Video', words: ['ltx', 'ltxv'], needs: '', i2v: [] },
+  { id: 'hunyuan', name: 'Hunyuan Video', words: ['hunyuan'], needs: 'video', i2v: ['i2v', 'imagetovideo', 'image2video'] },
+  { id: 'svd', name: 'Stable Video Diffusion', words: ['svd'], needs: '', i2v: [] },
+  { id: 'svd', name: 'Stable Video Diffusion', words: ['stable'], needs: 'videodiffusion', i2v: [] },
+  { id: 'cosmos', name: 'Cosmos', words: ['cosmos'], needs: '', i2v: ['video2world', 'i2v', 'image2world'] }
+];
+export const VIDEO_DEFAULTS = { frames: 33, fps: 16, format: 'webm', steps: 20, cfg: null };
+
+// Look check: after a character picture arrives it is compared with the portrait. The colour
+// signature is a soft palette histogram (Oklab: lightness x green-red x blue-yellow) of the
+// upper-centre region where hair and face are; transparent pixels (cut-out sprites) are skipped.
+// similarity is histogram intersection, 0..1. Region and `pass` were set from real Anima pictures
+// on SwarmUI, scored against their portrait: blink/talk frames 0.97, outfit swap at 0.55 0.97 and
+// at 0.75 0.91, the same seed with blue hair 0.73, another art style (LoRA) 0.78. A head-only
+// region keeps an outfit change from reading as a different person. See docs/IMAGES.md.
+export const LOOK_CHECK = {
+  region: { x0: 0.25, x1: 0.75, y0: 0, y1: 0.4 },
+  size: 96, alphaMin: 128,
+  bins: { l: 5, a: 7, b: 7 }, range: { l: [0, 1], a: [-0.24, 0.24], b: [-0.24, 0.24] },
+  pass: 0.85,
+  modelPass: 0.8
+};
+
+// Talking portraits (0.3.0, ui/talking.js, core/face.js). Every amplitude is capped here: subtle and
+// convincing beats large and uncanny. Times in seconds, sizes as fractions of the box or picture.
+// blink: interval min..max, chance of a double blink, the gap inside one, and the close / hold / open
+// phases. eyelid.margin and mouth.margin: how far the feathered patch reaches past the box. mouth:
+// stretch = the most the lower lip drops (in mouth heights), reach = how far below the lip seam the
+// chin is compressed to make room, cavity = the darkness of the open mouth, teeth = how much of a
+// light band shows at the top of the gap, jitter =
+// how much the level wobbles so it reads as syllables. breathe / bob: vertical fraction of the
+// picture; tilt in degrees; pulse = the speaking swell of a picture with no face found.
+// diff (painted frames): per-pixel difference threshold (0..1), dilate and feather in mask pixels,
+// maxCoverage = a frame that differs over more of the region than this is not used (wrong frame).
+// detect.minConfidence: below it the face finder says "no face" and the portrait uses breathing only.
+// Set high on purpose: on painted art a wrong face (glasses, face paint, a hand at the chin) blinks
+// a smear on the picture, which is worse than breathing alone; "Mark the face" covers the rest.
+export const FACE_MOTION = {
+  blink: { min: 2, max: 6, double: 0.18, doubleGap: 0.1, close: 0.07, hold: 0.04, open: 0.11 },
+  eyelid: { margin: 0.5, lash: 0.5, closeAt: 0.62 },
+  mouth: { stretch: 0.85, cavity: 0.85, teeth: 0.55, margin: 0.55, reach: 1.7, jitter: 0.22 },
+  breathe: 0.0045, bob: 0.0022, tilt: 0.3, pulse: 0.012,
+  fps: 30, idleFps: 15,
+  syllable: { rate: 4.4, wordEvery: 2.6, wordGap: 0.16 },
+  follow: { attack: 28, release: 9 },
+  diff: { threshold: 0.075, dilate: 2, feather: 3, maxCoverage: 0.35 },
+  detect: { minConfidence: 0.68, edge: 320 }
+};
+
+// Sharper depth (0.3.0, core/images-depth.js): ComfyUI depth preprocessor nodes, best first. `cls` is
+// the node class as /object_info names it (comfyui_controlnet_aux); `inputs` are values we set,
+// every other required input takes the server's default or first choice. verified: false = the class
+// name comes from the node pack's source, not from a run against a server here.
+export const DEPTH_NODES = [
+  { cls: 'DepthAnythingV2Preprocessor', name: 'Depth Anything V2', inputs: { resolution: 512 }, verified: false },
+  { cls: 'DepthAnythingPreprocessor', name: 'Depth Anything', inputs: { resolution: 512 }, verified: false },
+  { cls: 'Zoe_DepthAnythingPreprocessor', name: 'Zoe Depth Anything', inputs: { resolution: 512 }, verified: false },
+  { cls: 'MiDaS-DepthMapPreprocessor', name: 'MiDaS', inputs: { resolution: 512 }, verified: false },
+  { cls: 'Zoe-DepthMapPreprocessor', name: 'ZoeDepth', inputs: { resolution: 512 }, verified: false },
+  { cls: 'LeReS-DepthMapPreprocessor', name: 'LeReS', inputs: { resolution: 512 }, verified: false }
+];
+
+// Talking portraits (0.3.0): where the eyes and the mouth are on the pictures that ship with the
+// starter worlds (the portrait and its cut-out sprite share one layout), measured by hand on the
+// 704 x 1029 files. Stored as each picture's marks when a starter opens, so every starter character
+// blinks and talks from the first minute; a user can move them with "Mark the face". Keyed by
+// the art file slug (data/starter-art.js artSlug of the name).
+export const STARTER_FACE_MARKS = {
+  'edda-vane': { eyes: [[0.433, 0.422], [0.575, 0.42]], mouth: [0.511, 0.509], size: 0.037 },
+  'ines-okafor': { eyes: [[0.459, 0.226], [0.607, 0.232]], mouth: [0.526, 0.303], size: 0.045 },
+  'maren-holt': { eyes: [[0.383, 0.216], [0.509, 0.197]], mouth: [0.459, 0.29], size: 0.05 },
+  'tobias-renn': { eyes: [[0.429, 0.24], [0.529, 0.222]], mouth: [0.514, 0.31], size: 0.032 },
+  'dex-marrow': { eyes: [[0.4015, 0.148], [0.4855, 0.134]], mouth: [0.464, 0.207], size: 0.025 },
+  'inspector-halloran-pike': { eyes: [[0.434, 0.221], [0.516, 0.2015]], mouth: [0.479, 0.2924], size: 0.03 },
+  'juno-vasquez-lim': { eyes: [[0.4105, 0.276], [0.5266, 0.2626]], mouth: [0.475, 0.345], size: 0.042 },
+  'seraphine-kray': { eyes: [[0.5046, 0.2558], [0.633, 0.265]], mouth: [0.566, 0.345], size: 0.046 },
+  'brother-caddoc': { eyes: [[0.461, 0.2277], [0.566, 0.2246]], mouth: [0.506, 0.313], size: 0.03 },
+  'lord-chancellor-oswin-thale': { eyes: [[0.456, 0.282], [0.5645, 0.2846]], mouth: [0.5195, 0.3615], size: 0.034 },
+  'queen-maelis-vohr': { eyes: [[0.4348, 0.254], [0.549, 0.244]], mouth: [0.487, 0.3226], size: 0.037 },
+  'ser-ysolde-karrow': { eyes: [[0.442, 0.2087], [0.5447, 0.209]], mouth: [0.4998, 0.279], size: 0.034 }
+};

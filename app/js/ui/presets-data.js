@@ -5,6 +5,7 @@
 
 import { RATINGS, SLOT_HEADINGS, AMBIENCE, TASKS, ADULTS_ONLY } from '../data/index.js';
 import { uid, deepClone } from '../core/util.js';
+import { DATA_MACROS, BUILTIN_MACROS } from '../core/macros.js';
 
 export { moveItem } from './codex-data.js';
 
@@ -110,7 +111,8 @@ export const AMBIENCE_IDS = Object.keys(AMBIENCE);
 export const SLOT_LABELS = {
   rating: 'Content rating', style: 'Style, point of view, tense', genre: 'Genre', custom: 'Your own directive',
   world: 'World', cast: 'Characters in play', lore: 'Lore that applies now', memory: 'Story so far',
-  continuity: 'Continuity ledger', persona: 'Who the reader plays', task: 'This turn'
+  continuity: 'Continuity ledger', persona: 'Who the reader plays', task: 'This turn',
+  recall: 'Recalled from earlier'
 };
 
 /** Every slot id the engine fills (from data/stacks.js SLOT_HEADINGS). */
@@ -173,8 +175,10 @@ export function macrosIn(text) {
 export function taskVariables(task) {
   const declared = Array.isArray(task && task.vars) ? task.vars.slice() : [];
   const used = macrosIn(task && task.instruction);
+  // The engine also fills the SillyTavern macro set (core/macros.js, docs/MACROS.md).
+  const builtin = new Set([...DATA_MACROS, ...BUILTIN_MACROS].map((n) => n.toLowerCase()));
   const known = new Set([...declared, ...GLOBAL_MACROS]);
-  return { declared, used, unknown: used.filter((v) => !known.has(v)) };
+  return { declared, used, unknown: used.filter((v) => !known.has(v) && !builtin.has(v.toLowerCase())) };
 }
 
 /**

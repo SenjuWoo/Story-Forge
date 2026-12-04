@@ -1,25 +1,38 @@
-// Play: roleplay and adventure with the story's characters (SPEC 7.6). Sessions list, scene bar
-// (place, who is present, the scene picture, soundscape), the conversation, the input bar with
-// Do / Say / Story, Continue, suggested actions, and the continuity drawer. `?session=<id>` opens
-// that session (the World view's "possess" links here). Views never build prompts: every model
-// call goes through the play/memory/images engines inside `app.task`.
+// Play: roleplay, chat and group chat with the story's characters (SPEC 7.6, 6.20). Chats panel
+// (grouped by who is in them, search, import), scene bar (place, who is present or the member bar,
+// the scene picture, soundscape, notes, settings), the conversation as Messages or Stage, the input
+// bar with Do / Say / Story, quick replies, slash commands, Write for me, Continue and suggestions.
+// `?session=<id>` opens that session (the World view's "possess" links here); `?chatWith=<charId>`
+// starts a chat with that character. Views never build prompts: every model call goes through the
+// play/memory/images engines inside `app.task`.
 
 import {
-  h, clear, signal, effect, Button, IconButton, TextArea, Segmented, EmptyState, Menu, Drawer,
-  promptDialog, confirmDialog, toast, shortcut
+  h, clear, signal, effect, Button, IconButton, TextArea, Segmented, EmptyState, Menu, Drawer, Modal,
+  confirmDialog, promptDialog, toast, shortcut
 } from '../kit.js';
-import { entriesOfType, getEntry } from '../../core/schema.js';
-import { startSession, playTurn, continueScene, suggestActions, pickSpeakers, playerName } from '../../core/play.js';
-import { LivingFrame, ambience } from '../media.js';
+import { entriesOfType, getEntry, msgText } from '../../core/schema.js';
+import {
+  startSession, playTurn, continueScene, suggestActions, playerName, speakNow, autoReply, writeForMe, runCommand,
+  groupOf, isGroupChat, liveOf, setLive, illustrateDue, chooseExpression, keepTemporary, removeSession, NARRATOR_ID
+} from '../../core/play.js';
+import { sceneImageRequest } from '../../core/images.js';
+import { LivingFrame, ambience, outfitMenu, makeImage } from '../media.js';
 import { formatRoute } from '../router.js';
 import { createMessageList, avatar } from '../play-messages.js';
+import { createStage } from '../play-stage.js';
 import { newSessionDialog, continuityDrawer, manuscriptDialog, whoDialog } from '../play-dialogs.js';
+import { memberBar, addMemberMenu, chatSettingsDrawer } from '../play-members.js';
+import { noteDialog, personasDialog } from '../play-notes.js';
+import { chatList, importChat, exportChat } from '../play-chats.js';
+import { quickReplyRow, quickReplyEditor, slashAutocomplete } from '../play-composer.js';
+import { micButton } from '../voice.js';
+import { quietAll, readAloud, setSpeakingFor } from '../play-portrait.js';
 import {
-  INPUT_MODES, nextMode, placeholderFor, modeForSuggestion, lastLine, playerTurns, sceneBannerAsset, ambienceFor
+  INPUT_MODES, nextMode, placeholderFor, modeForSuggestion, playerTurns, sceneBannerAsset, ambienceFor
 } from '../play-logic.js';
-import { relativeTime } from './home.js';
 
 const SUMMARY_EVERY = 6;
+const status = (task) => (q) => task.setStatus(q && q.queuePosition ? `Queue position ${q.queuePosition}` : '');
 
 /**
  * @param {HTMLElement} el
@@ -36,12 +49,23 @@ export async function mount(el, app, params = {}) {
   const listRev = signal(0);    // sessions list / scene bar refresh (not app.revision: saves would re-render mid-edit)
   const mode = signal('do');
   const suggestions = signal([]);
+  const query = signal('');
+  const failed = signal([]);    // group members that could not answer this turn: [{ id, name, message }]
+  const moved = signal(null);   // { from, to } after the scene followed a place
+  const autoNext = signal(0);   // seconds until the next member speaks on their own (0 = off)
   const amb = ambience(app);
   const soundOn = signal(amb.on);
+  let temp = null;              // a temporary chat: not in project.play.sessions until kept
+  let autoTimer = null;
+  let autoTick = null;
+  let alive = true;
 
   const sessions = () => project.play.sessions;
-  const session = () => sessions().find((s) => s.id === activeId.peek()) || null;
+  const session = () => sessions().find((s) => s.id === activeId.peek()) || (temp && temp.id === activeId.peek() ? temp : null);
   const bump = () => listRev.set(listRev.peek() + 1);
+  // Stop every voice reading and every face speaking (Stop, another chat, leaving the view).
+  let readRun = 0; // a read-aloud queue stops when this moves
+  const hush = () => { readRun++; quietAll(); try { if (typeof app.stopSpeaking === 'function') app.stopSpeaking(); } catch { /* nothing playing */ } };
 
   // Which session: ?session=, else the active one, else the newest.
   const wanted = params.query && params.query.session;
@@ -53,17 +77,26 @@ export async function mount(el, app, params = {}) {
   }
   if (wanted && !sessions().some((s) => s.id === wanted)) toast('That play session no longer exists.', { tone: 'warn' });
 
-  const list = createMessageList(app, { project: () => project, session, busy, changed: bump });
+  const ctl = { project: () => project, session, busy, changed: bump, open: (id) => select(id) };
+  const list = createMessageList(app, ctl);
+  const stage = createStage(app, ctl);
+  const layout = () => { const s = session(); return s ? liveOf(s).layout : 'messages'; };
+  const surface = () => (layout() === 'stage' ? stage : list);
+  const render = () => { list.render(); if (layout() === 'stage') stage.render(); };
+  const reset = () => { list.reset(); stage.reset(); };
 
   // ---- input -------------------------------------------------------------------------------
   const input = TextArea({ rows: 1, maxRows: 8, autosize: true, read: true, class: 'play-input-box', ariaLabel: 'Your turn' });
+  const slash = slashAutocomplete(input);
   const syncPlaceholder = () => {
     const s = session();
     input.placeholder = placeholderFor(mode.get(), s ? playerName(project, s) : 'You');
   };
   disposers.push(effect(() => { mode.get(); listRev.get(); syncPlaceholder(); }));
+  input.addEventListener('input', () => { slash.update(); stopAuto(); });
   input.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
+    if (slash.keydown(e)) return;
     if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault();
       mode.set(nextMode(mode.peek()));
@@ -74,58 +107,135 @@ export async function mount(el, app, params = {}) {
   });
   const modeSwitch = Segmented({ value: mode, size: 'sm', ariaLabel: 'Input mode', class: 'play-modes', options: INPUT_MODES });
 
-  async function send() {
+  // The face of whoever is about to speak, for the writing bubble.
+  const bubbleFor = (member) => {
+    if (!member) return { role: 'narrator' };
+    if (member.narrator || member.id === NARRATOR_ID) return { role: session() && session().mode === 'chat' ? 'character' : 'narrator', name: 'Narrator' };
+    return { role: 'character', entry: member.entry || getEntry(project, member.id), name: member.name };
+  };
+
+  // Runs one model job that writes replies; each speaker gets its own writing bubble.
+  async function writeReplies(label, fn) {
     const s = session();
-    const text = input.getValue().trim();
-    if (!s || !text || busy.peek()) return;
+    if (!s || busy.peek()) return null;
     busy.set(true);
+    stopAuto();
     suggestions.set([]);
-    input.setValue('');
-    const inputMode = mode.peek();
-    const speaker = s.mode === 'chat' ? pickSpeakers(project, s, text)[0] : null;
+    failed.set([]);
     let st = null;
-    const run = app.task('Playing your turn', (signal, task) => playTurn(app.ctx, project, s, {
-      input: text, inputMode, signal,
-      onDelta: (d) => st && st.push(d),
-      onStatus: (q) => task.setStatus(q && q.queuePosition ? `Queue position ${q.queuePosition}` : '')
-    }));
-    // playTurn stores the player's message before its first await: show it, then the reply streams.
-    list.render();
-    st = list.pending({ role: speaker ? 'character' : 'narrator', entry: speaker });
-    const r = await run.catch(() => null);
-    st.done();
-    list.clearPending();
+    const surf = surface();
+    const onSpeaker = (member) => {
+      if (st) st.done();
+      surf.render();
+      st = surf.pending(bubbleFor(member));
+    };
+    const run = app.task(label, (signal, task) => fn(s, { signal, onStatus: status(task), onSpeaker, onDelta: (d) => st && st.push(d) }));
+    surf.render();
+    let failure = null;
+    const out = await run.catch((err) => { failure = err; return null; });
+    if (st) st.done();
+    surf.clearPending();
     busy.set(false);
-    if (!r) {
+    return { out, failure, session: s };
+  }
+
+  async function send(over) {
+    const s = session();
+    const text = (over && over.text !== undefined ? over.text : input.getValue()).trim();
+    if (!s || !text || busy.peek()) return;
+    if (text.startsWith('/')) { command(text, !over); return; }
+    const inputMode = (over && over.mode) || mode.peek();
+    if (!over) input.setValue('');
+    moved.set(null);
+    const r = await writeReplies('Playing your turn', (sess, o) => playTurn(app.ctx, project, sess, { input: text, inputMode, ...o }));
+    if (!r || !r.out) {
       // Stopped or failed: the engine removed the player's message; give the words back.
-      if (!input.getValue()) input.setValue(text);
-      list.render();
+      if (!over && !input.getValue()) input.setValue(text);
+      render();
       return;
     }
-    app.saveProject();
-    list.render();
-    bump();
+    const t = r.out;
+    afterReplies(r.session, t.replies, { moved: t.moved, failed: t.failed });
+    if (t.waiting && t.replies.length === 0 && s.mode === 'chat') toast('Your move is in. Tap a face to pick who answers.', { tone: 'info', ms: 3200 });
     // The engine folds old turns into the summary in the background after every turn; save when it did.
-    r.summary.then((x) => { if (x && x.updated) app.saveProject(); }).catch(() => {});
-    if (playerTurns(s) % SUMMARY_EVERY === 0) r.summary.then(() => app.saveProject()).catch(() => {});
+    t.summary.then((x) => { if (x && x.updated) app.saveProject(); }).catch(() => {});
+    if (playerTurns(s) % SUMMARY_EVERY === 0) t.summary.then(() => app.saveProject()).catch(() => {});
     input.focus();
   }
 
   async function goOn() {
-    const s = session();
-    if (!s || busy.peek()) return;
-    busy.set(true);
-    suggestions.set([]);
-    const speaker = s.mode === 'chat' ? pickSpeakers(project, s, '')[0] : null;
-    const st = list.pending({ role: speaker ? 'character' : 'narrator', entry: speaker });
-    const msg = await app.task('The scene goes on', (signal, task) => continueScene(app.ctx, project, s, {
-      signal, onDelta: (d) => st.push(d), onStatus: (q) => task.setStatus(q && q.queuePosition ? `Queue position ${q.queuePosition}` : '')
-    })).catch(() => null);
-    st.done();
-    list.clearPending();
-    busy.set(false);
-    if (msg) { app.saveProject(); bump(); }
-    list.render();
+    const r = await writeReplies('The scene goes on', (sess, o) => continueScene(app.ctx, project, sess, o));
+    if (r && r.out) afterReplies(r.session, [r.out], {});
+    else render();
+  }
+
+  async function speak(id) {
+    const r = await writeReplies('Speaking now', (sess, o) => {
+      const member = { id, entry: getEntry(project, id), name: id === NARRATOR_ID ? 'Narrator' : (getEntry(project, id) || {}).name, narrator: id === NARRATOR_ID };
+      o.onSpeaker(member);
+      return speakNow(app.ctx, project, sess, { speakerId: id, signal: o.signal, onDelta: o.onDelta, onStatus: o.onStatus });
+    });
+    if (r && r.out) {
+      failed.set(failed.peek().filter((f) => f.id !== id));
+      afterReplies(r.session, [r.out], {});
+    } else render();
+  }
+
+  /** After replies came in: save, the moved-to line, failures, faces, read aloud, pictures, auto-play. */
+  function afterReplies(s, replies, { moved: mv = null, failed: fl = [] } = {}) {
+    app.saveProject();
+    render();
+    bump();
+    if (mv) { moved.set(mv); applySound(); }
+    if (fl && fl.length) failed.set(fl.map((f) => ({ id: f.id, name: f.name, message: (f.error && f.error.message) || 'it failed' })));
+    if (!replies.length || session() !== s) return;
+    // Sound hook: anything (a chime, the soundscape) can react to new replies.
+    try { app.emit('play:reply', { sessionId: s.id, messages: replies }); } catch { /* a listener failed */ }
+    const live = liveOf(s);
+    if (live.askExpression) {
+      for (const m of replies.filter((x) => x.charId)) {
+        chooseExpression(app.ctx, project, s, m, { ask: true })
+          .then((id) => { if (id && id !== m.expression) { m.expression = id; app.saveProject(); render(); } })
+          .catch(() => { /* quiet: the rule's face stays */ });
+      }
+    }
+    if (live.readAloud) {
+      const mine = readRun;
+      (async () => {
+        for (const m of replies) {
+          if (!alive || session() !== s || mine !== readRun) break;
+          await readAloud(app, msgText(m), m.charId ? getEntry(project, m.charId) : null);
+        }
+      })();
+    }
+    if (illustrateDue(s, { sceneChanged: !!mv })) {
+      // Never blocks the chat; a failure stays quiet.
+      list.illustrate(replies[replies.length - 1], { quiet: true }).catch(() => {});
+    }
+    scheduleAuto(s);
+  }
+
+  // ---- auto-play: the members keep talking with a pause, up to the cap ------------------------
+  function stopAuto() {
+    if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
+    if (autoTick) { clearInterval(autoTick); autoTick = null; }
+    autoNext.set(0);
+  }
+
+  function scheduleAuto(s) {
+    stopAuto();
+    const g = groupOf(s);
+    if (!alive || !g.autoPlay || !isGroupChat(project, s) || session() !== s) return;
+    const delay = Math.max(0, g.autoDelay);
+    autoNext.set(Math.max(1, Math.ceil(delay)));
+    autoTick = setInterval(() => autoNext.set(Math.max(1, autoNext.peek() - 1)), 1000);
+    autoTimer = setTimeout(async () => {
+      stopAuto();
+      if (!alive || busy.peek() || session() !== s || input.getValue().trim()) return;
+      const r = await writeReplies('They keep talking', (sess, o) => autoReply(app.ctx, project, sess, o));
+      if (r && r.out) afterReplies(r.session, [r.out], {});
+      else render();
+    }, delay * 1000);
   }
 
   async function suggest() {
@@ -147,34 +257,99 @@ export async function mount(el, app, params = {}) {
     input.focus();
   };
 
+  // Write for me: the model drafts your next line in your voice, into the box (nothing is sent).
+  async function draftForMe() {
+    const s = session();
+    if (!s || busy.peek()) return;
+    busy.set(true);
+    stopAuto();
+    const before = input.getValue();
+    let acc = '';
+    const out = await app.task('Writing your next line', (signal, task) => writeForMe(app.ctx, project, s, {
+      signal, onStatus: status(task), onDelta: (d) => { acc += d; input.setValue(acc); }
+    })).catch(() => null);
+    busy.set(false);
+    if (typeof out === 'string' && out) { input.setValue(out); input.focus(); } else if (!out) input.setValue(before);
+  }
+
+  // ---- slash commands and quick replies -------------------------------------------------------
+  function command(text, fromBox) {
+    const s = session();
+    if (!s) return;
+    const r = runCommand(project, s, text);
+    if (!r.ok) { toast(r.message, { tone: 'warn', ms: 4200 }); return; } // the text stays in the box
+    if (fromBox) input.setValue('');
+    slash.close();
+    if (r.moved) { moved.set(r.moved); applySound(); }
+    if (r.changed !== false || r.added) { app.saveProject(); render(); bump(); }
+    const a = r.action;
+    if (a && a.type === 'continue') goOn();
+    else if (a && a.type === 'regenerate') { const m = s.messages.find((x) => x.id === a.msgId); if (m) surfaceRegenerate(m); }
+    else if (a && a.type === 'imagine') imagine(s, a.text);
+    else if (a && a.type === 'open') { app.saveProject(); select(a.sessionId); }
+    if (/^\/help\b/i.test(text.trim())) {
+      Modal({ title: 'Commands', icon: 'zap', size: 'md', body: h('pre.play-help', null, r.message), actions: [{ label: 'Done', variant: 'primary' }] });
+    } else if (r.message) toast(r.message, { tone: 'ok', ms: 2600 });
+  }
+
+  const surfaceRegenerate = (m) => {
+    if (layout() === 'stage') { setLive(session(), { layout: 'messages' }); syncLayout(); }
+    return list.regenerate(m);
+  };
+
+  async function imagine(s, text) {
+    const last = s.messages[s.messages.length - 1];
+    if (last) { await list.illustrate(last, { text }); return; }
+    const req = await app.task('Imagining the picture', (signal) => sceneImageRequest(app.ctx, project, { text, castIds: s.castIds, outfits: s.outfits, locationId: s.locationId || '', signal })).catch(() => null);
+    if (req) await makeImage(app, req, { label: 'Painting it', caption: text.slice(0, 120), link: { type: 'session', id: s.id }, project }).catch(() => null);
+  }
+
+  function useQuickReply(r) {
+    if (r.command) { if (r.send) command(r.text, false); else { input.setValue(r.text); input.focus(); } return; }
+    if (r.send) { send({ text: r.text, mode: r.mode }); return; }
+    mode.set(r.mode);
+    input.setValue(r.text);
+    input.focus();
+  }
+
   // ---- sessions ----------------------------------------------------------------------------
-  function select(id) {
-    if (activeId.peek() === id) return;
+  function select(id, msgId = null) {
+    if (!id) { activeId.set(null); reset(); bump(); return; }
+    if (activeId.peek() === id && !msgId) return;
+    if (temp && temp.id !== id) temp = null; // leaving a temporary chat lets it go
+    stopAuto();
+    hush();
     activeId.set(id);
-    project.play.activeSessionId = id;
+    if (sessions().some((s) => s.id === id)) project.play.activeSessionId = id;
     suggestions.set([]);
-    list.reset();
-    list.render();
+    failed.set([]);
+    moved.set(null);
+    reset();
+    syncLayout();
+    render();
     app.saveProject();
     bump();
     applySound();
+    if (msgId) setTimeout(() => { list.el.querySelector(`[data-msg-id="${msgId}"]`)?.scrollIntoView({ block: 'center' }); }, 30);
   }
 
-  async function newSession(initial) {
-    if (busy.peek()) return;
-    const opts = await newSessionDialog(app, project, initial);
-    if (!opts) return;
+  async function begin(opts) {
     busy.set(true);
+    stopAuto();
     let st = null;
     let failure = null;
+    const before = project.play.activeSessionId;
     const run = app.task('Opening the scene', (signal, task) => startSession(app.ctx, project, {
-      ...opts, signal, onDelta: (d) => st && st.push(d), onStatus: (q) => task.setStatus(q && q.queuePosition ? `Queue position ${q.queuePosition}` : '')
+      ...opts, signal, onDelta: (d) => st && st.push(d), onStatus: status(task)
     }), { retry: false });
-    // startSession adds the session (and makes it active) before its first await.
-    const created = project.play.sessions.find((x) => x.id === project.play.activeSessionId);
+    // startSession adds the session (and makes it active) before its first await; a temporary
+    // chat is only shown once it has opened.
+    const created = opts.temporary ? null : project.play.sessions.find((x) => x.id === project.play.activeSessionId) || null;
     if (created) {
+      temp = null;
       activeId.set(created.id);
-      list.reset();
+      reset();
+      syncLayout();
       bump();
       const solo = opts.mode === 'chat' && created.castIds.length === 1 ? getEntry(project, created.castIds[0]) : null;
       st = list.pending({ role: solo ? 'character' : 'narrator', entry: solo });
@@ -186,82 +361,86 @@ export async function mount(el, app, params = {}) {
     if (!s) {
       // Stopped or failed: drop the empty session and bring the dialog back with the same choices.
       const empty = (failure && failure.session) || created;
-      if (empty && !empty.messages.length) {
-        project.play.sessions = project.play.sessions.filter((x) => x !== empty);
+      if (empty && !empty.messages.length) project.play.sessions = project.play.sessions.filter((x) => x !== empty);
+      if (!project.play.sessions.some((x) => x.id === project.play.activeSessionId)) {
         const last = project.play.sessions[project.play.sessions.length - 1];
-        project.play.activeSessionId = last ? last.id : null;
-        activeId.set(project.play.activeSessionId);
+        project.play.activeSessionId = project.play.sessions.some((x) => x.id === before) ? before : (last ? last.id : null);
       }
-      list.reset();
-      list.render();
+      activeId.set(project.play.activeSessionId);
+      reset();
+      render();
       bump();
-      if (failure) newSession(opts);
-      return;
+      return { failure, opts };
     }
+    if (s.temp) temp = s;
     activeId.set(s.id);
     app.saveProject();
-    list.render();
+    syncLayout();
+    render();
     bump();
     applySound();
     input.focus();
+    return { session: s };
   }
 
-  async function rename(s) {
-    const t = await promptDialog({ title: 'Rename session', label: 'Title', value: s.title || '' });
-    if (t === null) return;
-    s.title = t.trim() || s.title;
+  async function newSession(initial) {
+    if (busy.peek()) return;
+    const opts = await newSessionDialog(app, project, initial);
+    if (!opts) return;
+    const r = await begin(opts);
+    if (r && r.failure) newSession(opts);
+  }
+
+  // "New chat with ...": straight in, no dialog (a locked persona is used).
+  async function chatWith(charId) {
+    const e = getEntry(project, charId);
+    if (!e || busy.peek()) return;
+    // The link is used once: Back or a reload must not start yet another chat.
+    const swap = (query) => { try { globalThis.history.replaceState(globalThis.history.state, '', formatRoute('play', project.id, query ? { query } : {})); } catch { /* no history */ } };
+    swap(null);
+    const r = await begin({ mode: 'chat', castIds: [charId], title: e.name });
+    if (r && r.session && !r.session.temp) swap({ session: r.session.id });
+  }
+
+  function keepTemp() {
+    const s = session();
+    if (!s || !s.temp) return;
+    keepTemporary(project, s);
+    temp = null;
     app.saveProject();
     bump();
+    toast('Kept: it is saved with your chats.', { tone: 'ok', ms: 2200 });
   }
 
-  async function removeSession(s) {
-    const ok = await confirmDialog({ title: `Delete “${s.title || 'this session'}”?`, body: `${s.messages.length} messages will be gone. This cannot be undone.`, confirmLabel: 'Delete', danger: true });
-    if (!ok) return;
-    project.play.sessions = project.play.sessions.filter((x) => x !== s);
-    if (activeId.peek() === s.id) {
-      const last = project.play.sessions[project.play.sessions.length - 1];
-      activeId.set(last ? last.id : null);
-      project.play.activeSessionId = last ? last.id : null;
-      list.reset();
-      list.render();
-    }
-    app.saveProject();
-    bump();
-  }
-
-  const sessionMenu = (s) => (e) => Menu(e.currentTarget, [
-    { label: 'Rename', icon: 'edit', onClick: () => rename(s) },
-    { label: 'Who you are', icon: 'user', onClick: () => whoDialog(app, project, s, () => { bump(); list.reset(); list.render(); }) },
+  const sessionExtras = (s) => [
+    { label: 'Who you are', icon: 'user', onClick: () => whoDialog(app, project, s, () => { bump(); reset(); render(); }) },
     { label: 'Turn into a visual novel', icon: 'theater', onClick: () => app.navigate(formatRoute('vn', project.id, { query: { from: `session:${s.id}` } })) },
-    { label: 'Add to the manuscript', icon: 'book', onClick: () => manuscriptDialog(app, project, s) },
-    { divider: true },
-    { label: 'Delete', icon: 'trash', danger: true, onClick: () => removeSession(s) }
-  ], { align: 'end' });
+    { label: 'Add to the manuscript', icon: 'book', onClick: () => manuscriptDialog(app, project, s) }
+  ];
 
-  function sessionList(onPick) {
-    return h('div.play-sessions-list', null, () => {
-      listRev.get();
-      const all = [...sessions()].reverse();
-      if (!all.length) return h('p.play-sessions-none', null, 'No sessions yet.');
-      return all.map((s) => h('div', { class: ['play-session', { 'is-active': s.id === activeId.get() }] },
-        h('button', { type: 'button', class: 'play-session-hit', 'aria-current': s.id === activeId.get() ? 'true' : null, onClick: () => { select(s.id); onPick?.(); } },
-          h('span.play-session-title', null, h('span', null, s.title || 'Untitled session'), h('span.play-session-mode', null, s.mode === 'chat' ? 'Chat' : 'Adventure')),
-          h('span.play-session-last', null, lastLine(project, s) || 'Not started'),
-          h('span.play-session-time', null, relativeTime(s.updatedAt))),
-        IconButton({ icon: 'more', title: 'Session actions', size: 'sm', tipPos: 'left', class: 'play-session-more', onClick: sessionMenu(s) })));
-    });
-  }
+  const chatsBody = (onPick) => chatList(app, project, {
+    listRev, activeId, query,
+    onPick: (id, msgId) => { select(id, msgId); onPick?.(); },
+    onChange: () => { bump(); if (!session()) { reset(); render(); } },
+    extraMenu: sessionExtras
+  });
 
-  const sessionsPanel = h('aside.play-sessions', null,
-    h('div.play-sessions-head', null, h('h2', null, 'Sessions'),
-      Button({ label: 'New', icon: 'plus', size: 'sm', class: 'play-new-btn', onClick: () => newSession() })),
-    sessionList());
+  const doImport = async () => {
+    const s = await importChat(app, project);
+    if (s) select(s.id);
+  };
+
+  const panelHead = (close) => h('div.play-sessions-head', null, h('h2', null, 'Chats'),
+    h('div.play-sessions-acts', null,
+      IconButton({ icon: 'user', title: 'Personas: who you are', size: 'sm', class: 'play-personas-btn', onClick: () => { close?.(); personasDialog(app, project, session(), { onChange: () => { bump(); reset(); render(); } }); } }),
+      IconButton({ icon: 'upload', title: 'Import a SillyTavern chat (.jsonl)', size: 'sm', class: 'play-import-btn', onClick: () => { close?.(); doImport(); } }),
+      Button({ label: 'New', icon: 'plus', size: 'sm', class: 'play-new-btn', onClick: () => { close?.(); newSession(); } })));
+
+  const sessionsPanel = h('aside.play-sessions', null, panelHead(), chatsBody());
 
   const openSessionsDrawer = () => {
-    const d = Drawer({ side: 'left', title: 'Sessions', size: '320px', body: [
-      Button({ label: 'New session', icon: 'plus', variant: 'primary', onClick: () => { d.close(); newSession(); } }),
-      sessionList(() => d.close())
-    ] });
+    let d = null;
+    d = Drawer({ side: 'left', title: 'Chats', size: '320px', body: [panelHead(() => d && d.close()), chatsBody(() => d && d.close())] });
   };
 
   // ---- scene bar ---------------------------------------------------------------------------
@@ -270,24 +449,22 @@ export async function mount(el, app, params = {}) {
     if (amb.on && s) amb.play(ambienceFor(project, app.presets, s));
   };
 
+  const setPlace = (s, id) => { s.locationId = id; moved.set(null); app.saveProject(); bump(); applySound(); render(); };
   const locationMenu = (e) => {
     const s = session();
     if (!s) return;
     const places = entriesOfType(project, 'location');
     Menu(e.currentTarget, [
-      { label: 'No set place', checked: !s.locationId, onClick: () => { s.locationId = null; app.saveProject(); bump(); applySound(); } },
+      { label: 'No set place', checked: !s.locationId, onClick: () => setPlace(s, null) },
       ...(places.length ? [{ divider: true }] : []),
-      ...places.map((p) => ({ label: p.name, checked: s.locationId === p.id, onClick: () => { s.locationId = p.id; app.saveProject(); bump(); applySound(); } }))
+      ...places.map((p) => ({ label: p.name, checked: s.locationId === p.id, onClick: () => setPlace(s, p.id) }))
     ], { label: 'Where' });
   };
 
-  const addCastMenu = (e) => {
-    const s = session();
-    if (!s) return;
-    const others = entriesOfType(project, 'character').filter((c) => !s.castIds.includes(c.id) && c.id !== s.playerId);
-    if (!others.length) { toast('Everyone is already here. Add characters in the Codex.', { tone: 'info' }); return; }
-    Menu(e.currentTarget, others.map((c) => ({ label: c.name, icon: 'user', onClick: () => { s.castIds.push(c.id); app.saveProject(); bump(); } })), { label: 'Add to the scene' });
-  };
+  const onAdded = (msg) => { app.saveProject(); bump(); render(); if (msg) list.toEnd(); };
+  const addCastMenu = (e) => { const s = session(); if (s) addMemberMenu(e.currentTarget, project, s, onAdded); };
+  const openSettings = () => { const s = session(); if (s) chatSettingsDrawer(app, project, s, { onChange: () => { bump(); syncLayout(); render(); } }); };
+  const openNotes = () => { const s = session(); if (s) noteDialog(app, project, s, { onChange: bump }); };
 
   const banner = LivingFrame(app, { ratio: '', label: 'The scene', class: 'play-banner-frame' });
   disposers.push(() => banner.destroy());
@@ -298,7 +475,7 @@ export async function mount(el, app, params = {}) {
     activeId.get();
     const s = session();
     const id = s ? sceneBannerAsset(project, s) : null;
-    bannerWrap.hidden = !id;
+    bannerWrap.hidden = !id || layout() === 'stage';
     if (id !== bannerId) {
       bannerId = id;
       const loc = s && s.locationId ? getEntry(project, s.locationId) : null;
@@ -306,8 +483,13 @@ export async function mount(el, app, params = {}) {
     }
   }));
 
+  const outfitsButton = (s) => (s.castIds.length ? IconButton({
+    icon: 'layers', title: 'What they wear in this scene (pictures paint them in it)', size: 'sm', class: 'play-cast-outfits',
+    onClick: (e) => outfitMenu(e.currentTarget, s.castIds.map((id) => getEntry(project, id)), s, () => { app.saveProject(); bump(); })
+  }) : null);
+
   const sceneBar = h('header.play-scenebar', null,
-    IconButton({ icon: 'list', title: 'Sessions', class: 'play-sessions-toggle', onClick: openSessionsDrawer }),
+    IconButton({ icon: 'list', title: 'Chats', class: 'play-sessions-toggle', onClick: openSessionsDrawer }),
     () => {
       listRev.get();
       activeId.get();
@@ -315,30 +497,116 @@ export async function mount(el, app, params = {}) {
       if (!s) return h('span.play-scene-title', null, 'Play');
       const loc = s.locationId ? getEntry(project, s.locationId) : null;
       const player = s.playerId ? getEntry(project, s.playerId) : null;
-      return [
-        h('button', { type: 'button', class: 'play-scene-title', title: 'Rename', onClick: () => rename(s) }, s.title || 'Untitled session'),
-        h('button', { type: 'button', class: 'play-place', 'aria-label': `Where: ${loc ? loc.name : 'no set place'}. Change`, onClick: locationMenu },
-          h('span.play-place-label', null, 'at'), h('span.play-place-name', null, loc ? loc.name : 'no set place')),
-        h('div.play-cast', { role: 'list', 'aria-label': 'Who is present' },
+      const who = s.mode === 'chat'
+        ? h('div.play-cast.play-cast--chat', null,
+          memberBar(app, { project, session: s, busy, onSpeak: speak, onSettings: openSettings, onAdd: addCastMenu, onChange: () => { app.saveProject(); bump(); } }),
+          outfitsButton(s))
+        : h('div.play-cast', { role: 'list', 'aria-label': 'Who is present' },
           s.castIds.map((id) => getEntry(project, id)).filter(Boolean).map((c) => h('span.play-cast-chip', { role: 'listitem' },
             h('a', { href: formatRoute('codex', project.id, { rest: [c.id] }), class: 'play-cast-link', title: `${c.name} in the Codex` }, avatar(app, c, { size: 'sm' }), h('span.play-cast-name', null, c.name.split(' ')[0])),
             h('button', { type: 'button', class: 'play-cast-x', 'aria-label': `Remove ${c.name} from the scene`, onClick: () => { s.castIds = s.castIds.filter((x) => x !== c.id); app.saveProject(); bump(); } }, '×'))),
-          IconButton({ icon: 'plus', title: 'Add someone to the scene', size: 'sm', class: 'play-cast-add', onClick: addCastMenu })),
-        h('span.play-you', { title: 'Who you are' }, player ? `You are ${player.name}` : `You are ${(s.persona && s.persona.name) || 'You'}`)
+          IconButton({ icon: 'plus', title: 'Add someone to the scene', size: 'sm', class: 'play-cast-add', onClick: addCastMenu }),
+          outfitsButton(s));
+      return [
+        h('button', { type: 'button', class: 'play-scene-title', title: 'Rename', onClick: () => renameActive(s) }, s.title || 'Untitled session'),
+        h('button', { type: 'button', class: 'play-place', 'aria-label': `Where: ${loc ? loc.name : 'no set place'}. Change`, onClick: locationMenu },
+          h('span.play-place-label', null, 'at'), h('span.play-place-name', null, loc ? loc.name : 'no set place')),
+        who,
+        h('button', { type: 'button', class: 'play-you', title: 'Who you are: change or pick a persona', onClick: () => whoDialog(app, project, s, () => { bump(); reset(); render(); }) },
+          player ? `You are ${player.name}` : `You are ${(s.persona && s.persona.name) || 'You'}`)
       ];
     },
     h('span.grow'),
+    () => {
+      listRev.get();
+      const s = session();
+      if (!s) return null;
+      const stageOn = liveOf(s).layout === 'stage';
+      return IconButton({
+        icon: stageOn ? 'list' : 'theater', title: stageOn ? 'Show as messages' : 'Show as a stage (visual novel style)', class: 'play-layout-btn', active: stageOn,
+        onClick: () => { setLive(s, { layout: stageOn ? 'messages' : 'stage' }); app.saveProject(); syncLayout(); render(); bump(); }
+      });
+    },
+    IconButton({ icon: 'feather', title: 'Notes: the note for this chat and each character\'s own (author\'s note)', class: 'play-note-btn', disabled: () => !activeId.get(), onClick: openNotes }),
+    IconButton({ icon: 'sliders', title: 'Chat settings: who speaks, auto-play, how it feels', class: 'play-settings-btn', disabled: () => !activeId.get(), onClick: openSettings }),
     () => IconButton({
       icon: soundOn.get() ? 'volume' : 'volume-off', title: soundOn.get() ? 'Soundscape on' : 'Soundscape off', active: soundOn.get(), class: 'play-sound',
       onClick: () => { const s = session(); soundOn.set(amb.toggle(s ? ambienceFor(project, app.presets, s) : 'dust')); }
     }),
     IconButton({ icon: 'scroll', title: 'Continuity and summary', class: 'play-cont-btn', disabled: () => (listRev.get(), !activeId.get()), onClick: () => openContinuity() }),
-    IconButton({ icon: 'more', title: 'More', tipPos: 'left', disabled: () => !activeId.get(), onClick: (e) => { const s = session(); if (s) sessionMenu(s)(e); } }));
+    IconButton({ icon: 'more', title: 'More', tipPos: 'left', disabled: () => !activeId.get(), onClick: (e) => activeMenu(e) }));
+
+  async function renameActive(s) {
+    const t = await promptDialog({ title: 'Rename chat', label: 'Title', value: s.title || '' });
+    if (t === null) return;
+    s.title = t.trim() || s.title;
+    app.saveProject();
+    bump();
+  }
+
+  const activeMenu = (e) => {
+    const s = session();
+    if (!s) return;
+    Menu(e.currentTarget, [
+      { label: 'Rename', icon: 'edit', onClick: () => renameActive(s) },
+      { label: 'Personas', icon: 'user', onClick: () => personasDialog(app, project, s, { onChange: () => { bump(); reset(); render(); } }) },
+      ...sessionExtras(s),
+      { divider: true },
+      { label: 'Save as a SillyTavern chat (.jsonl)', icon: 'download', onClick: () => exportChat(project, s, 'jsonl') },
+      { label: 'Save as text', icon: 'download', onClick: () => exportChat(project, s, 'txt') },
+      { label: 'Save as Markdown', icon: 'download', onClick: () => exportChat(project, s, 'md') },
+      { label: 'Import a SillyTavern chat', icon: 'upload', onClick: doImport },
+      { divider: true },
+      {
+        label: 'Delete', icon: 'trash', danger: true,
+        onClick: async () => {
+          if (s.temp) { temp = null; select(sessions()[sessions().length - 1]?.id || null); return; }
+          const ok = await confirmDialog({ title: `Delete “${s.title || 'this chat'}”?`, body: `${s.messages.length} messages will be gone. This cannot be undone.`, confirmLabel: 'Delete', danger: true });
+          if (!ok) return;
+          removeSession(project, s);
+          app.saveProject();
+          select(project.play.activeSessionId);
+        }
+      }
+    ], { align: 'end' });
+  };
 
   const openContinuity = () => {
     const s = session();
     if (s) continuityDrawer(app, project, s, { onChange: bump });
   };
+
+  // ---- lines between the conversation and the composer ----------------------------------------
+  const notices = h('div.play-notices', { 'aria-live': 'polite' },
+    () => {
+      listRev.get();
+      activeId.get();
+      const s = session();
+      return s && s.temp ? h('div.play-notice.play-temp', null,
+        h('span', null, 'Temporary chat: it is not saved.'),
+        Button({ label: 'Keep it', icon: 'save', size: 'sm', variant: 'primary', class: 'play-keep', onClick: keepTemp })) : null;
+    },
+    () => {
+      const mv = moved.get();
+      const s = session();
+      if (!mv || !s) return null;
+      const to = getEntry(project, mv.to);
+      const from = mv.from ? getEntry(project, mv.from) : null;
+      return h('div.play-notice.play-moved', null,
+        h('span', null, `The scene moved to ${to ? to.name : 'a new place'}.`),
+        h('button', { type: 'button', class: 'play-moved-undo', onClick: () => setPlace(s, mv.from || null) }, from ? `Back to ${from.name}` : 'Undo'));
+    },
+    () => {
+      const fl = failed.get();
+      if (!fl.length) return null;
+      return h('div.play-notice.play-failed', null,
+        h('span', null, fl.length === 1 ? `${fl[0].name} could not answer: ${fl[0].message}` : `${fl.map((f) => f.name).join(', ')} could not answer.`),
+        fl.map((f) => Button({ label: `Try ${f.name.split(' ')[0]} again`, icon: 'refresh', size: 'sm', class: 'play-failed-retry', disabled: busy, onClick: () => speak(f.id) })),
+        IconButton({ icon: 'x', title: 'Dismiss', size: 'sm', onClick: () => failed.set([]) }));
+    },
+    () => (autoNext.get() > 0 ? h('div.play-notice.play-auto', null,
+      h('span', null, `They keep talking: next line in ${autoNext.get()} s.`),
+      h('button', { type: 'button', class: 'play-auto-stop', onClick: stopAuto }, 'Let me speak')) : null));
 
   // ---- composer ----------------------------------------------------------------------------
   const chips = h('div.play-suggest', { 'aria-live': 'polite' }, () => {
@@ -350,43 +618,79 @@ export async function mount(el, app, params = {}) {
     ];
   });
 
+  const quick = h('div.play-qr-wrap', null, () => {
+    listRev.get();
+    activeId.get();
+    const s = session();
+    if (!s) return null;
+    return quickReplyRow(project, s, {
+      onUse: useQuickReply, disabled: () => busy.get(),
+      onEdit: () => quickReplyEditor(app, project, s, bump)
+    });
+  });
+
+  // Speak instead of typing: the words land in the box (hidden where the browser cannot listen).
+  let spokenBase = '';
+  const say = (text, done) => {
+    const joined = [spokenBase, String(text || '').trim()].filter(Boolean).join(' ');
+    input.value = joined;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    if (done) spokenBase = joined;
+  };
+  const mic = micButton(app, { label: 'Speak your turn', class: 'play-mic', onPartial: (t) => say(t, false), onText: (t) => say(t, true) });
+  mic.el.addEventListener('pointerdown', () => { spokenBase = input.value.trim(); });
+  disposers.push(() => mic.destroy());
+
   const composer = h('footer.play-composer', null,
     chips,
+    quick,
     h('div.play-inputrow', null,
       modeSwitch,
-      h('div.play-inputwrap', null, input,
+      h('div.play-inputwrap', null, slash.el, input,
         h('div.play-input-actions', null,
+          mic.el,
+          IconButton({ icon: 'wand', title: 'Write for me: the model drafts your next line (impersonate)', class: 'play-impersonate', disabled: busy, onClick: draftForMe }),
           IconButton({ icon: 'sparkles', title: 'Suggest three moves', class: 'play-suggest-btn', disabled: busy, onClick: suggest }),
           IconButton({ icon: 'skip', title: 'Continue: the scene goes on without you', class: 'play-continue', disabled: busy, onClick: goOn }),
           () => (busy.get()
-            ? Button({ label: 'Stop', icon: 'stop', variant: 'ghost', class: 'play-stop', onClick: () => app.stopTask() })
-            : Button({ label: 'Send', icon: 'send', variant: 'primary', class: 'play-send', title: 'Send (Enter)', onClick: send }))))),
-    h('div.play-hints', null, 'Enter sends · Shift+Enter new line · Tab switches Do / Say / Story'));
+            ? Button({ label: 'Stop', icon: 'stop', variant: 'ghost', class: 'play-stop', onClick: () => { app.stopTask(); hush(); } })
+            : Button({ label: 'Send', icon: 'send', variant: 'primary', class: 'play-send', title: 'Send (Enter)', onClick: () => send() }))))),
+    h('div.play-hints', null, 'Enter sends · Shift+Enter new line · Tab switches Do / Say / Story · / for commands'));
 
   // ---- layout ------------------------------------------------------------------------------
   const empty = EmptyState({
     icon: 'theater', title: 'Step into the story',
-    body: 'Start a session: an adventure run by a narrator, or a conversation with the characters. You can act, speak or narrate, and steer it any way you like.',
+    body: 'Start a chat with one character or a whole group, or an adventure run by a narrator. Act, speak or narrate, and steer it any way you like.',
     action: { label: 'New session', icon: 'plus', onClick: () => newSession() }
   });
   // Persistent nodes stay put (a reactive region would dispose them on every re-render); only
   // their visibility follows the state.
   const emptyWrap = h('div.play-empty', null, empty);
   const beginWrap = h('div.play-begin', null, Button({ label: 'Begin the scene', icon: 'play', variant: 'primary', onClick: () => goOn() }));
-  const stage = h('div.play-stage', null, emptyWrap, bannerWrap, list.el, beginWrap, composer);
+  const stageWrap = h('div.play-stage', null, emptyWrap, bannerWrap, list.el, stage.el, beginWrap, notices, composer);
+  function syncLayout() {
+    const has = !!session();
+    const st = has && layout() === 'stage';
+    list.el.hidden = !has || st;
+    stage.el.hidden = !st;
+    stageWrap.classList.toggle('is-theatre', st);
+    if (st) stage.render();
+  }
   disposers.push(effect(() => {
     listRev.get();
     const has = !!activeId.get();
     const s = session();
     emptyWrap.hidden = has;
-    list.el.hidden = !has;
     composer.hidden = !has;
+    notices.hidden = !has;
     beginWrap.hidden = !(has && s && !s.messages.length && !busy.get());
+    syncLayout();
   }));
 
-  const root = h('section.play', null, sessionsPanel, h('div.play-main', null, sceneBar, stage));
+  const root = h('section.play', null, sessionsPanel, h('div.play-main', null, sceneBar, stageWrap));
   el.appendChild(root);
-  list.render();
+  syncLayout();
+  render();
   setTimeout(() => list.toEnd(), 0);
   applySound();
 
@@ -397,10 +701,22 @@ export async function mount(el, app, params = {}) {
     app.commands.register({ id: 'play.new', title: 'New play session', hint: 'Play', icon: 'plus', run: () => newSession() }),
     app.commands.register({ id: 'play.continue', title: 'Continue the scene', hint: 'Play', icon: 'skip', when, run: goOn }),
     app.commands.register({ id: 'play.suggest', title: 'Suggest moves', hint: 'Play', icon: 'sparkles', when, run: suggest }),
+    app.commands.register({ id: 'play.writeForMe', title: 'Write for me (draft my next line)', hint: 'Play', icon: 'wand', when, run: draftForMe }),
+    app.commands.register({ id: 'play.notes', title: 'Notes for this chat (author\'s note)', hint: 'Play', icon: 'feather', when, run: openNotes }),
+    app.commands.register({ id: 'play.settings', title: 'Chat settings', hint: 'Play', icon: 'sliders', when, run: openSettings }),
+    app.commands.register({ id: 'play.personas', title: 'Personas', hint: 'Play', icon: 'user', run: () => personasDialog(app, project, session(), { onChange: bump }) }),
+    app.commands.register({ id: 'play.import', title: 'Import a SillyTavern chat', hint: 'Play', icon: 'upload', run: doImport }),
     app.commands.register({ id: 'play.continuity', title: 'Continuity ledger and summary', hint: 'Play', icon: 'scroll', when, run: openContinuity }),
     app.commands.register({ id: 'play.vn', title: 'Turn this session into a visual novel', hint: 'Play', icon: 'theater', when, run: () => app.navigate(formatRoute('vn', project.id, { query: { from: `session:${session().id}` } })) }),
     app.commands.register({ id: 'play.manuscript', title: 'Add this session to the manuscript', hint: 'Play', icon: 'book', when, run: () => manuscriptDialog(app, project, session()) })
   );
+
+  // ?chatWith=<charId>: a new chat with that character, straight in.
+  const withId = params.query && params.query.chatWith;
+  if (withId) {
+    if (getEntry(project, withId)) setTimeout(() => chatWith(withId), 0);
+    else toast('That character is not in this story.', { tone: 'warn' });
+  }
 
   // Screenshot states (demo only): ?shot=play-new | play-chat
   const shot = new URLSearchParams(globalThis.location.search).get('shot') || '';
@@ -409,9 +725,14 @@ export async function mount(el, app, params = {}) {
   }
 
   return () => {
+    alive = false;
+    stopAuto();
+    hush();
+    setSpeakingFor(null, false);
     for (const d of disposers.splice(0)) { try { d(); } catch { /* already gone */ } }
     amb.stop();
     list.destroy();
+    stage.destroy();
     clear(el);
   };
 }

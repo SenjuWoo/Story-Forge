@@ -7,7 +7,9 @@ import {
   crc32, readPngText, writePngText, cardFromPng, cardToPng, parseCard, toCardV2, toCardV3, importWorldInfo,
   exportWorldInfo, importSTPreset, bytesToBase64, base64ToBytes, utf8Encode, utf8Decode, CardError
 } from '../app/js/core/cards.js';
-import { newEntry } from '../app/js/core/schema.js';
+import { newEntry, newProject, newSession } from '../app/js/core/schema.js';
+import { cardFields, setCardField, greetingsFor, characterValues, mesExamples, toCharacterBook } from '../app/js/core/cards.js';
+import { buildProse } from '../app/js/core/prompt.js';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 
@@ -327,4 +329,108 @@ test('importSTPreset without prompt_order keeps prompt list order', () => {
   ] });
   assert.deepEqual(stack.blocks.map((b) => [b.name, b.position, b.enabled]), [['Main', 'system', true], ['JB', 'post_history', false]]);
   assert.deepEqual(sampler, {});
+});
+
+test('world info: every SillyTavern 1.19 field round-trips byte for byte and maps into entry.lore', () => {
+  const src = fixture('worldinfo-st-full.json');
+  const entries = importWorldInfo(src);
+  const [tower, tide] = entries;
+  assert.deepEqual(tower.lore, {
+    matchName: false, secondary: ['night', 'storm'], selective: true, logic: 'all', position: 'depth', depth: 3, role: 'assistant',
+    probability: 65, useProbability: true, excludeRecursion: true, preventRecursion: true, delayUntilRecursion: 2, scanDepth: 6,
+    caseSensitive: true, wholeWords: false, group: 'towers, landmarks', groupOverride: true, groupWeight: 250, useGroupScoring: true,
+    sticky: 3, cooldown: 5, delay: 2, ignoreBudget: true, vectorized: true, outletName: ''
+  });
+  assert.equal(tide.lore.position, 'outlet');
+  assert.equal(tide.lore.outletName, 'tides');
+  assert.equal(tide.lore.delayUntilRecursion, true);
+  assert.equal(tide.lore.useProbability, false);
+  assert.deepEqual(exportWorldInfo(entries), src, 'unchanged settings keep their exact form (null, true, numbers)');
+
+  // An edited setting is written back in SillyTavern's form.
+  tower.lore.position = 'note_bottom';
+  tower.lore.logic = 'not_all';
+  tower.lore.role = 'user';
+  tide.lore.sticky = 4;
+  const out = exportWorldInfo(entries).entries;
+  assert.equal(out['0'].position, 3);
+  assert.equal(out['0'].selectiveLogic, 1);
+  assert.equal(out['0'].role, 1);
+  assert.equal(out['1'].sticky, 4);
+  assert.equal(out['1'].caseSensitive, null);
+});
+
+test('character_book: SillyTavern extensions map both ways; scope is the character; the card round-trips', () => {
+  const src = fixture('card-v2-book-full.json');
+  const { character, lore } = parseCard(src);
+  const [fog, lamp] = lore;
+  assert.equal(fog.lore.scope, 'character');
+  assert.equal(fog.lore.ownerId, character.id);
+  assert.equal(fog.lore.position, 'depth');
+  assert.equal(fog.lore.depth, 1);
+  assert.equal(fog.lore.role, 'user');
+  assert.equal(fog.lore.logic, 'none');
+  assert.equal(fog.lore.sticky, 2);
+  assert.equal(fog.lore.groupWeight, 150);
+  assert.equal(lamp.lore.position, 'before_cast');
+  assert.equal(lamp.lore.selective, false);
+  const card = toCardV2(character, lore);
+  assert.deepEqual(card.data.character_book.entries, src.data.character_book.entries);
+  assert.deepEqual(card.data.alternate_greetings, ['The lamp is lit, {{user}}.'], 'empty greetings are dropped on import');
+  for (const k of ['system_prompt', 'post_history_instructions', 'extensions', 'mes_example']) {
+    if (k === 'extensions') assert.deepEqual(card.data.extensions.depth_prompt, src.data.extensions.depth_prompt);
+    else assert.deepEqual(card.data[k], src.data[k], k);
+  }
+  fog.lore.position = 'after_cast';
+  lamp.lore.probability = 30;
+  const [f2, l2] = toCharacterBook(lore).entries;
+  assert.equal(f2.extensions.position, 1, 'a changed setting that existed is rewritten');
+  assert.equal(f2.position, 'after_char');
+  assert.deepEqual(l2.extensions, { probability: 30 }, 'only non-default settings are added');
+  const native = toCharacterBook([newEntry('lore', { name: 'N', keys: ['n'], body: 'x' })]).entries[0];
+  assert.deepEqual(native.extensions, {});
+  assert.equal(native.name, 'N');
+  assert.equal(native.case_sensitive, false);
+});
+
+test('card prompt fields: system prompt, post-history, depth prompt, examples, greetings', () => {
+  const { character } = parseCard(fixture('card-v2-book-full.json'));
+  const f = cardFields(character);
+  assert.equal(f.systemPrompt, 'You are {{char}}. {{original}}');
+  assert.deepEqual(f.depthPrompt, { prompt: '{{char}} never leaves the tower.', depth: 2, role: 'system' });
+  assert.equal(f.version, '1.2');
+  assert.equal(mesExamples(character), '<START>\n{{user}}: Who are you?\n{{char}}: The one who keeps the light.\n<START>\n{{char}}: Tea?');
+  assert.equal(characterValues(character).charInstruction, "Stay in {{char}}'s voice. {{original}}");
+  const p = newProject();
+  const s = newSession({ persona: { name: 'Ines' } });
+  assert.deepEqual(greetingsFor(character, { project: p, session: s }), ["You're awake. Ines, is it? The fog brought you.", 'The lamp is lit, Ines.']);
+  setCardField(character, 'depthPromptDepth', 6);
+  setCardField(character, 'systemPrompt', 'New.');
+  assert.equal(cardFields(character).depthPrompt.depth, 6);
+  assert.equal(toCardV2(character).data.system_prompt, 'New.');
+  const blank = newEntry('character', { name: 'B' });
+  setCardField(blank, 'depthPrompt', 'Hi');
+  assert.deepEqual(blank.fields.ext.extensions.depth_prompt, { prompt: 'Hi', depth: 4, role: 'system' });
+});
+
+test('card instructions in the prompt: {{original}} wraps the stack text, depth prompt injected, setting turns them off', () => {
+  const p = newProject();
+  const { character } = parseCard(fixture('card-v2-book-full.json'));
+  p.codex.push(character);
+  const history = [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }, { role: 'user', content: 'c' }];
+  const on = buildProse({ project: p, taskId: 'write.continue', history, castIds: [character.id], contextTokens: 32000 });
+  const sys = on.messages[0].content;
+  assert.ok(sys.startsWith('You are Ilse Varn. You are the author'), sys.slice(0, 80));
+  const post = on.messages[on.messages.length - 1].content;
+  assert.match(post, /Stay in Ilse Varn's voice\. Output only the story text/);
+  const depthAt = on.messages.findIndex((m) => m.content === 'Ilse Varn never leaves the tower.');
+  assert.equal(on.messages[depthAt + 1].content, 'b', 'two messages from the end');
+  assert.deepEqual(on.report.card, { id: character.id, name: 'Ilse Varn', on: true, systemPrompt: true, postHistory: true, depthPrompts: ['Ilse Varn'] });
+  assert.ok(sys.includes('Example dialogue'), 'multi-line samples are sent as dialogue');
+  p.settings.cardPrompts = false;
+  const off = buildProse({ project: p, taskId: 'write.continue', history, castIds: [character.id], contextTokens: 32000 });
+  assert.ok(off.messages[0].content.startsWith('You are the author'));
+  assert.ok(!off.messages.some((m) => m.content === 'Ilse Varn never leaves the tower.'));
+  const unnamed = buildProse({ project: { ...p, settings: { ...p.settings, cardPrompts: true } }, taskId: 'write.continue', history, contextTokens: 32000 });
+  assert.ok(unnamed.messages[0].content.startsWith('You are the author'), 'card instructions need the character as lead');
 });

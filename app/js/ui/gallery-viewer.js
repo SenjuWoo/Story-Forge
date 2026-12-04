@@ -7,7 +7,10 @@
 
 import { h, signal, Modal, Button, IconButton, TextInput, Select, Slider, Field, Badge, Menu, toast, confirmDialog, copyText, downloadBlob } from './kit.js';
 import { LivingFrame, makeImage } from './media.js';
-import { pickLivingPreset, dataUrlToBytes, artStyleFor, imageCaps, IMAGE_PROVIDERS, repeatImageRequest } from '../core/images.js';
+import { lifePanel } from './living-panel.js';
+import {
+  pickLivingPreset, dataUrlToBytes, artStyleFor, imageCaps, IMAGE_PROVIDERS, repeatImageRequest
+} from '../core/images.js';
 import { LOOK_REFERENCE } from '../data/index.js';
 import { GALLERY_FILTERS, linkCategory, linkTarget, intensityPreset, removeGalleryItem, referencesAsset, sizeLine, extFor } from './gallery-data.js';
 import { slugify } from './manga-geom.js';
@@ -29,6 +32,14 @@ function madeWith(asset) {
   if (samp) rows.push(['Sampler', samp]);
   if (m.init) rows.push(['Painted from', `another picture (strength ${m.strength})`]);
   else if (m.initNote) rows.push(['Painted from', 'the prompt (the image source cannot use a starting picture)']);
+  // Look lock: outfit, LoRAs, face pass and the look check score.
+  if (m.outfitId && m.outfitId !== 'default') rows.push(['Outfit', m.outfitId === 'none' ? 'nothing on' : m.outfitId]);
+  if (Array.isArray(m.loras) && m.loras.length) rows.push(['LoRAs', m.loras.map((l) => `${fileName(l.name)} ${l.weight}`).join(', ')]);
+  if (m.face) rows.push(['Face', 'sharpened in a second pass']);
+  if (m.look && Number.isFinite(Number(m.look.score))) {
+    const tries = Array.isArray(m.look.tries) ? m.look.tries.length : 1;
+    rows.push(['Look check', `${Math.round(m.look.score * 100)}% ${m.look.passed ? 'like the portrait' : 'like the portrait (below the bar)'}${tries > 1 ? `, best of ${tries}` : ''}`]);
+  }
   if (Number.isFinite(Number(m.seconds)) && m.seconds > 0) rows.push(['Took', `${m.seconds} s`]);
   return rows;
 }
@@ -65,6 +76,19 @@ export function openGalleryViewer(app, { project, items, startId, onChange }) {
 
   const frame = LivingFrame(app, { fit: 'contain', interactive: true, label: 'Picture', class: 'gv-frame' });
 
+  // Brought to life (ui/living-panel.js): 'picture' (the living image), 'frames' (the talking
+  // portrait: blink and talk on any picture), 'video'. The overlay covers the living image.
+  const over = h('div.gv-over');
+  const charOf = (it, meta) => {
+    const id = (meta.meta && meta.meta.charId) || (it.link && it.link.type === 'character' ? it.link.id : null);
+    return id ? (project.codex || []).find((e) => e.id === id && e.type === 'character') || null : null;
+  };
+  const life = lifePanel(app, {
+    project, over, item: () => itemPeek(), charOf, metaOf: (it) => metas.get(it.assetId) || {},
+    refresh: () => rev.update((n) => n + 1), reapply: () => applyFrame()
+  });
+  const clearOver = () => life.reset();
+
   const presetFor = (it) => {
     const id = it.livingPresetId || pickLivingPreset(`${it.prompt || ''} ${it.caption || ''}`);
     const k = Number.isFinite(Number(it.livingIntensity)) ? Number(it.livingIntensity) : 1;
@@ -92,6 +116,7 @@ export function openGalleryViewer(app, { project, items, startId, onChange }) {
 
   const show = (id) => {
     cur.set(id);
+    clearOver();
     applyFrame();
     loadMeta(itemPeek());
   };
@@ -221,6 +246,7 @@ export function openGalleryViewer(app, { project, items, startId, onChange }) {
         madeWith(meta).map(([k, v]) => [h('dt', null, k), h('dd', { class: k === 'Model' ? 'gv-meta-model' : null }, v)]),
         date ? [h('dt', null, 'Made'), h('dd', null, new Date(date).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))] : null),
       (meta.meta && meta.meta.negative) ? h('details.gv-negative', null, h('summary', null, 'Negative prompt'), h('p.gv-prompt-text', null, meta.meta.negative)) : null,
+      life.render(it, meta),
       h('div.gv-actions', null,
         Button({ label: isCover ? 'This is the cover' : 'Set as cover', icon: 'star', variant: isCover ? 'ghost' : 'primary', size: 'sm', class: 'gv-cover', disabled: isCover, onClick: setCover }),
         Button({ label: 'Same again', icon: 'refresh', size: 'sm', class: 'gv-again', title: 'Same prompt, seed and settings. The old picture stays.', onClick: () => paintFrom('again') }),
@@ -236,15 +262,17 @@ export function openGalleryViewer(app, { project, items, startId, onChange }) {
         Button({ label: 'Delete', icon: 'trash', variant: 'danger', size: 'sm', class: 'gv-delete', onClick: remove })));
   };
 
+  over.hidden = true;
   const stage = h('div.gv-stage', null,
     frame.el,
+    over,
     IconButton({ icon: 'chevron-left', title: 'Previous (Left arrow)', class: 'gv-nav gv-prev', onClick: () => step(-1) }),
     IconButton({ icon: 'chevron-right', title: 'Next (Right arrow)', tipPos: 'left', class: 'gv-nav gv-next', onClick: () => step(1) }));
 
   const modal = Modal({
     title: 'Picture', size: 'full', class: 'gallery-viewer',
     body: h('div.gv', null, stage, h('aside.gv-side', null, side)),
-    onClose: () => { frame.destroy(); onChange(); }
+    onClose: () => { life.destroy(); frame.destroy(); onChange(); }
   });
   modal.panel.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;

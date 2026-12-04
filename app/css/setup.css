@@ -1,0 +1,70 @@
+/* Setup checklist (first run and Settings > Models > Setup) and the "Bring my SillyTavern" sheet. */
+
+.setup-list { display: flex; flex-direction: column; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+.setup-line {
+  display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: start; gap: var(--s-3);
+  padding: var(--s-3) var(--s-4); border: 1px solid var(--line); border-radius: var(--r-3); background: var(--surface-1);
+}
+.setup-mark { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; border-radius: 50%; background: var(--surface-3); color: var(--text-dim); }
+.setup-line[data-state="ok"] .setup-mark { color: var(--ok); }
+.setup-line[data-state="problem"] { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.setup-line[data-state="problem"] .setup-mark { color: var(--warn); }
+.setup-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.setup-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-2); }
+.setup-title { font-size: 14px; }
+.setup-hint { font-size: 12px; }
+.setup-sentence { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
+.setup-fix { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--warn); }
+.setup-actions { display: flex; gap: var(--s-2); align-items: center; }
+.setup-problems { margin: var(--s-2) 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--text-dim); }
+.setup-problems li { display: flex; gap: 6px; align-items: flex-start; }
+.setup-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); margin-top: var(--s-3); }
+.setup-when { font-size: 12px; }
+.setup-voice { display: flex; flex-direction: column; gap: var(--s-3); }
+.setup-voice-server { display: flex; flex-direction: column; gap: var(--s-2); }
+
+/* First run: one screen */
+.onb-one { max-width: 860px; gap: var(--s-3); }
+.onb-nolauncher { justify-content: center; }
+.onb-detail { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3) 0; }
+.onb-detail-q { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-dim); }
+.onb-lede-left { text-align: left; margin: 0; max-width: none; }
+.onb-st { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); margin-top: var(--s-2); font-size: 12.5px; }
+.onb-foot-one { justify-content: flex-end; }
+.onb-foot-note { margin-right: auto; font-size: 12.5px; }
+.onb-start { min-width: 180px; }
+
+/* Bring my SillyTavern */
+.st-sheet { display: flex; flex-direction: column; gap: var(--s-4); min-height: 260px; }
+.st-steps { display: flex; gap: var(--s-4); margin: 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--text-faint); }
+.st-steps li[aria-current="step"] { color: var(--text); font-weight: 600; }
+.st-step { display: flex; flex-direction: column; gap: var(--s-3); }
+.st-found-list { display: flex; flex-direction: column; gap: var(--s-2); }
+.st-found {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-3);
+  border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface-1); color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.st-found:hover { border-color: var(--accent-ring); }
+.st-found-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.st-path-row .sf-input { flex: 1; min-width: 0; }
+.st-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: 12.5px; }
+.st-err { display: flex; gap: 6px; align-items: flex-start; margin: 0; color: var(--warn); font-size: 13px; }
+.st-kinds { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.st-kind { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: 6px 0; border-bottom: 1px solid var(--line); }
+.st-kind-note { grid-column: 2 / -1; font-size: 12px; }
+.st-kind-count { font-variant-numeric: tabular-nums; }
+.st-skipped ul { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; }
+.st-shape { display: flex; flex-direction: column; gap: var(--s-2); }
+.st-shape-q { margin: 0; font-weight: 600; font-size: 13px; }
+.st-current { margin: 0; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-summary { margin: 0; font-size: 14px; }
+.st-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.st-table th, .st-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+.st-table td:not(:first-child), .st-table th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.st-failures ul { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
+.st-projects { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+
+@media (max-width: 640px) {
+  .setup-line { grid-template-columns: 28px minmax(0, 1fr); }
+  .setup-actions { grid-column: 2; }
+}

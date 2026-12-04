@@ -970,3 +970,383 @@ ms)`, `expect(cond, message)`, `text(sel)`.
   (`app/js/version.js`, `package.json`, the top `CHANGELOG.md` heading) and a test compares them.
 - **Launcher CLI**: `serve`, `doctor`, `capabilities`, `route`, `verify`, `version`; every command
   takes `--json` (`docs/SERVER.md`).
+
+### 6.17 Amendments in 0.3.0: lore, macros, recall (binding)
+
+Story Forge covers what SillyTavern 1.19's World Info, character-card prompt fields and macro
+engine do, behind plain-word controls. References: `docs/API.md` (lore.js, macros.js, recall.js,
+cards.js), `docs/MACROS.md`.
+
+- **Entry lore settings** (`entry.lore`, optional, stored sparse; `lore-settings.js` fills the
+  defaults): `{ matchName: true, secondary: [], logic: 'any' | 'not_all' | 'none' | 'all',
+  selective: true, caseSensitive: null, wholeWords: null, probability: 100, useProbability: true,
+  scanDepth: null, excludeRecursion: false, preventRecursion: false, delayUntilRecursion: 0
+  (a level, or true = 1), sticky: null, cooldown: null, delay: null, group: '', groupOverride:
+  false, groupWeight: 100, useGroupScoring: null, position: 'lore' | 'before_cast' | 'after_cast' |
+  'note_top' | 'note_bottom' | 'depth' | 'examples_top' | 'examples_bottom' | 'outlet', depth: 4,
+  role: 'system' | 'user' | 'assistant', outletName: '', ignoreBudget: false, vectorized: false,
+  scope: 'project' | 'character' | 'session' | 'persona', ownerId: null }`. `null` means "the
+  project setting". Defaults reproduce 0.2.0: name and aliases are keys, whole words, any script.
+- **Project lore settings** (`project.settings.lore`, optional): `{ scanDepth: null (the last 1500
+  tokens) | messages, budgetPercent: 100, budgetCap: 0, maxEntries: 12, recursive: false,
+  recursionSteps: 0, minActivations: 0, minActivationsDepthMax: 0, caseSensitive: false,
+  wholeWords: true, useGroupScoring: false }`.
+- **Activation** (`core/lore.js`, SillyTavern semantics): keys, `/regex/` keys, secondary keys and
+  logic, inclusion groups (sticky holder, scoring, override, weighted roll), chance, entry cap,
+  token budget, recursion with prevent / exclude / delay levels, min activations, timed effects
+  keyed on chat length (sticky, cooldown, delay; a protected cooldown after a sticky), scopes
+  (character lore only while its owner is in the scene; session lore only in that chat; persona
+  lore only in play). The prompt reports every candidate with its reason in plain words.
+- **Placement**: `lore` -> the lore slot (else after the cast); before/after the cast and the
+  example-dialogue positions -> around the cast slot (else the lore slot); author-note positions
+  -> around your own directive (else the lore slot); `depth` -> into the history at that depth
+  with its role, grouped by depth and role; `outlet` -> only where `{{outlet::name}}` is written,
+  outside the budget. An entry with no place on the stack is reported (`no-place`), not sent.
+- **Timed state and variables**: `session.loreState` / `project.memory.loreState` = `{ sticky: {
+  [entryId]: { start, end } }, cooldown: { [entryId]: { start, end, protected? } } }`;
+  `session.vars` / `project.story.vars` (local) and `project.memory.vars` (global) hold
+  `{{setvar}}` variables. Written only after a successful turn, and only when there is something
+  to keep or the key exists.
+- **Card prompt fields** stay where card import keeps them (`fields.ext.data.system_prompt`,
+  `post_history_instructions`, `fields.ext.extensions.depth_prompt`). The lead character's system
+  prompt replaces the stack's first system text block and its post-history instructions replace
+  the post-history text blocks; `{{original}}` stands for what they replace. Every cast member's
+  character note goes in at its depth. `project.settings.cardPrompts` (default true, "Use the
+  card's own instructions") turns all three off. Example dialogue (multi-line speech samples) is
+  sent as dialogue. `greetingsFor(entry)` gives the first message and alternate greetings with
+  macros expanded.
+- **SillyTavern fidelity**: world info and `character_book` map every activation field both ways
+  and keep the source entry; unchanged settings are written back in their original form, so files
+  round-trip exactly. A card's lorebook imports as character lore owned by the character, and the
+  character's own lore always travels with its card.
+- **Macros**: one expander (`core/macros.js`) for every prompt text: names and card fields, text,
+  chance, time, variables, `{{if}}` blocks, `{{banned}}`, `{{original}}`, `{{outlet}}`. Task
+  variables win over built-ins of the same name; substituted values are never re-scanned;
+  stateful macros run once per request.
+- **Recall** (`project.settings.recall`, optional): `{ mode: 'off' | 'keywords' (default) |
+  'meaning', budgetPercent: 10, maxChunks: 6, model: '' }`. Sources: messages already folded into
+  the session summary, chapters before the active one, and the data bank
+  (`project.memory.documents = [{ id, name, scope: 'project' | 'character' | 'session', ownerId,
+  text, createdAt }]`). Keywords: BM25; meaning: embeddings from the text provider's embeddings
+  endpoint, cached on `project.memory.embeddings`, falling back to keywords on any failure. A
+  `recall` slot places it; stacks without one get it at the end of the system message. Recall is
+  cut before lore.
+- **Codex**: every lore-like entry has "When this is used" (also-needs words, where it goes,
+  chance, who it belongs to, advanced switches folded away with their SillyTavern names); a
+  character has "Card instructions"; the codex menu opens Lore rules and the Data bank.
+
+### 6.18 Amendments in 0.3.0: worlds at every scale (binding)
+
+The living world (6.12) runs a house, a town, a city, a country or the whole world, with the user
+watching, living in it as one character, or playing god, and several worlds per project. Nothing is
+filtered or softened at any scale; every rule, event row, line and preset is data in
+`app/js/data/simrules.js` and stays user-editable. Reference: `docs/API-WORLD.md` ("Worlds at every
+scale"); the World view is `docs/SHELL.md` section 10.
+
+- **Scales** (`SCALES`): `house`, `town`, `city`, `country`, `world`, each a preset of tick lengths,
+  needs, sleep, travel, factions, level of detail, event chance, crowd sizes and director note.
+  `sim.scale` defaults to `town`; worlds saved before 0.3.0 are towns and tick exactly as before
+  under the same seed. Country and world clocks show a calendar (30-day months, 360-day years).
+- **Randomness**: people use `sim.rngState`; society, events and weather use `sim.worldRngState`.
+  Everything stays deterministic under a seed; nothing reads the wall clock.
+- **Nested places**: `fields.parentId` on a location puts it inside another. Travel goes through the
+  parents, "who is here" works at any level, the map zooms with a breadcrumb. A world without any
+  parent is flat and behaves as in 0.2.0.
+- **Factions and crowds** act at city scale and up: resources (treasury, food, force, influence),
+  stances, one decision per faction per tick (model or rules), wars and battles; crowds carry
+  population, mood, wealth, loyalty and a ruler. Characters join through optional
+  `fields.factionId` / `fields.factionRole`. Event rows have conditions and effects; users add their
+  own in `sim.customEvents`. Items keep an owner and a place.
+- **Level of detail** at country and world scale: only the place in view (and around the main
+  characters) runs named people; the rest are dormant and catch up with one memory when they wake.
+- **Budget**: at most 3 model calls per tick at every scale, the call cap pauses the world, rules
+  mode is free. User-started tools are one call each, counted, not capped.
+- **Roles** (`sim.role`): `watch`, `live`, `god`, switchable at any time. Live in it offers the
+  player turn API (`sim-player.js`: `setRole`, `playerView`, `playerOptions`, `parsePlayerInput`,
+  `suggestPlayerActions`, `playerTurn`); a conversation is mirrored into a play session. God tools
+  (`sim-god.js`): weather, season, bless, curse, disaster, plague, festival, any event row, war,
+  peace, make two people meet, make someone fall for, want, hate, trust or fear someone, kill,
+  revive, newcomers (always adults, age 18 or more), time skip with a summary, rewind to a
+  checkpoint, fork. Tools used outside god throw `SimError('not_allowed')`.
+- **Checkpoints**: a capped ring on `sim.checkpoints` (automatic every `checkpointEvery` ticks,
+  `checkpointMax` entries, `checkpointBytes` characters; each keeps the last 200 feed lines).
+- **Several worlds**: `project.sim` is the active world, `project.sims` the parked ones (create,
+  switch, rename, fork, delete). Entries a god tool adds are tagged with their world
+  (`fields.ext.worldId`).
+- **Starters** may carry `scale` (preselected on the start screen) and `art: false` (no bundled
+  pictures). Two such starters ship: a shared house (house scale) and a kingdom of four factions
+  (country scale).
+- **Tasks** added to `data/tasks.js`: `sim.society`, `sim.reply`, `sim.suggest`, `sim.newcomer`.
+
+### 6.19 Amendments in 0.3.0: look lock (binding)
+
+Independent systems that keep a character, an outfit and a place recognisable on local image
+models. Each works on its own, is on by default where the route supports it and steps aside
+silently where it cannot run; none blocks a picture and none filters content (a negative only ever
+holds look tags and the profile's quality negative). References: `docs/API-WORLD.md` (images.js,
+images-look.js, images-check.js, images-sets.js), `docs/IMAGES.md` (Look lock). Every vocabulary
+and number is in `app/js/data/visuals.js` and user-editable: `LOOK_WORDS`, `LOOK_OPPOSITES`,
+`LOOK_NONE_OUTFIT`, `LOOK_SETTINGS`, `LOOK_REFERENCE`, `LOOK_CHECK`, `FACE_PASS`,
+`REFERENCE_VIEWS`, `LIVING_FRAMES`, `PLACE_VARIANTS`, `VIDEO_FAMILIES`, `VIDEO_DEFAULTS`; the
+vision prompt is the `look.check` task in `data/tasks.js`.
+
+- **Schema** (all optional, stored sparse, filled by the constructors and migrations):
+  - character `fields.look = { identity: 'tags', outfits: [{ id, name, tags, note }],
+    defaultOutfitId, negative: 'tags', loras: [{ name, weight }], triggerWords: 'tags',
+    references: { front?, threeQuarter?, profile?, fullBody?, back?: assetId }, composed }`.
+    `composed` is the visual line the editor wrote; the saved look counts while
+    `fields.visual === composed`, otherwise identity and the default outfit are split from
+    `fields.visual` (hand edits keep working). Saving composes `fields.visual` = identity + the
+    default outfit. Outfit id `'none'` is the built-in "Nothing on".
+  - location `fields.variants = { [variantId]: assetId }` (`PLACE_VARIANTS` ids).
+  - session `outfits = { [charId]: outfitId }`; VN scene `outfits = { [charId]: outfitId }`
+    (data only in 0.3.0: sprites are shared per character).
+  - `project.assetLinks = { [baseAssetId]: { blink?, talk?, video?: assetId } }`.
+  - `AppSettings.imageLook = { pressure: true, weight: 1.15, faceFix: 'auto' | 'on' | 'off',
+    lookCheck: 'off' | 'colours' | 'model', repaints: 2, writerSees: false, references: true }`
+    (missing keys take `LOOK_SETTINGS`); `imageProviders.comfyui.workflowVideo: ''`;
+    `imageProviders.<id>.features = { faceFix: true }` once "Test face sharpening" came back.
+- **Capabilities** (`IMAGE_PROVIDERS[].caps`, new keys): `lora` (a1111, swarmui, comfyui),
+  `faceFix` (a1111, swarmui), `video` (swarmui, comfyui). Cloud routes have none of them.
+  `probeImageFeatures` reports what the running server proves.
+- **Shaping** (`shapeRequest`, inside `generateImage` unless `raw`): identity tags weighted
+  `(tag:weight)` on profiles that read weights (`parts.emphasis` weighted too); negative = request
+  negative + opposites of the identity shared by every character in the picture + each
+  character's own negative (minus what another character shows) + the single-character tags only
+  when exactly one character is in it + the profile negative; LoRAs of the characters (or
+  `request.loras`) where `caps.lora`; a face pass for one character, not on backgrounds, when the
+  setting is `on` or `auto` with the server proven; `init.strengthPlain` for profiles without
+  weights; a starting picture marked `initFrom: 'reference'` is dropped when "Paint from
+  references" is off.
+- **Routes**: SwarmUI gets `<lora:path:weight>` and `<segment:face,creativity,threshold> face
+  prompt` in the prompt text; Automatic1111 `<lora:name:weight>` and an ADetailer
+  `alwayson_scripts` entry when its script list has ADetailer; ComfyUI a LoraLoader chain on the
+  built-in graph (LoRAs its LoraLoader does not list are left out), a pasted workflow only through
+  `%loras%`.
+- **References**: portrait and bust frames start from the portrait; sprite, scene, panel and cover
+  frames from the full-body reference (a sprite falls back to the portrait). Strengths
+  `LOOK_REFERENCE.frames`; another outfit raises it to `outfitChange` (0.85) and puts the default
+  outfit's leftover tags in the negative. A scene with no characters and a place with a picture
+  starts from the place picture.
+- **Look check**: a request carrying `lookCheck: { referenceAssetId, identity }` is painted
+  through `lockLook`: scored against the reference (colour signature of `LOOK_CHECK.region`, and
+  with mode `model` the `look.check` vision task), repainted on a miss up to `repaints` times with
+  `repaintSeed(seed, n)` and a starting strength `repaintStep` lower each time (floor
+  `repaintFloor`), the best kept. A stop or a failed repaint keeps the best. The kept asset has
+  `meta.look = { score, passed, colours, model, traits, note, tries: [{ n, seed, strength, score,
+  passed }] }`.
+- **Asset roles** (`asset.meta.role`, with `meta.of` = the picture it was made from):
+  `'reference'` (+ `view`), `'frame'` (+ `frame: 'blink' | 'talk'`, `expression`), `'variant'`
+  (+ `variant`), `'video'` (+ `frames`, `fps`). Frames and videos stay out of the gallery and are
+  found through `project.assetLinks`; `livingFramesFor(project, assetId)` -> `{ base, blink, talk }`.
+  Every generated picture's meta also records `charId`, `outfitId`, `loras` and `face`.
+- **Picture to video**: `videoSupport(ctx)` -> `{ ok, providerId, models, reason }`;
+  `generateVideo(ctx, { init, prompt, ... })` -> a video asset (`meta.role 'video'`). SwarmUI uses a
+  listed image-to-video model (`VIDEO_FAMILIES`), ComfyUI the video workflow, which must load
+  `%image%`. The UI offers the button only when `videoSupport` is ok.
+- **UI**: Settings > Pictures > "Keeping characters consistent" (the `imageLook` switches, what the
+  server supports after Test, "Test face sharpening" on SwarmUI, the ComfyUI video workflow);
+  Codex character "Keeping the look" (identity, outfits with a default, negative, LoRAs with
+  "From the server", trigger words, the reference sheet) and "Make it able to blink and talk";
+  Codex location "Times and weather"; a look score badge and repaint button per sprite; the
+  gallery viewer's "Made with" rows (Outfit, LoRAs, Face, Look check) and its picture / frames /
+  video switch with a talk toggle; Play's cast bar outfit menu.
+
+### 6.20 Amendments in 0.3.0: chat and group chat (binding)
+
+SillyTavern chat parity with plain words. References: `docs/CHAT.md` (the guide and the "Coming
+from SillyTavern" table), `docs/API.md` (play.js and its modules, chat-io.js). Every default, word
+list and command is in `app/js/data/play.js` and user-editable: `TURN_ORDERS`, `GROUP_DEFAULTS`,
+`DEFAULT_TALKATIVENESS`, `NOTE_DEFAULTS`, `LIVE_DEFAULTS`, `QUICK_REPLIES`, `EXPRESSION_CUES`,
+`SLASH_COMMANDS`; prompts are the `play.reply`, `play.impersonate`, `play.extend`, `play.director`
+and `play.expression` tasks in `data/tasks.js`. Nothing is filtered; the adults-only line stays in
+the adult presets.
+
+- **Schema** (all optional and sparse; a 0.2.0 session loads unchanged):
+  - session `group = { order: 'natural'|'list'|'random'|'manual'|'director', selfReply, autoPlay,
+    autoDelay (s), autoCap, sheets: 'all'|'speaker', narrator, talk: { [charId]: 0-100 },
+    muted: [id], greeting }`; `note = { text, position: 'depth'|'instructions', depth, interval,
+    role: 'system'|'user'|'assistant' }`; `live = { layout: 'messages'|'stage', followPlace,
+    autoIllustrate: 'off'|'every'|'scene', illustrateEvery, readAloud, askExpression }`;
+    `checkpoints = [{ id, name, msgId, createdAt, gone? }]`; `parentId`, `branchMsgId` (a branch);
+    `pinned`; `temp` (a temporary chat, never in `play.sessions` until kept); `personaId`;
+    `time = 'HH:MM'`; `outfits` as in 6.19.
+  - message `hidden` (not sent: history, summary roll-up and recall skip it), `stale` (written
+    before an earlier message changed), `expression`, `name` (a speaker who is not in the codex);
+    version `edited`, `greeting`, `manual`.
+  - `project.play.personas = [{ id, name, description, assetId, loreId }]`,
+    `personaLocks = { [charId]: personaId }`, `charNotes = { [charId]: note }`,
+    `quickReplies = { chat?: [...], adventure?: [...] }`. They travel with the project export.
+- **Group turn**: a chat with more than one member answers member by member, each in its own
+  message (`play.reply`, the speaker leads `castIds`; with `sheets: 'speaker'` the others go in
+  `session.castExclude` for that call only). Natural: members addressed or named answer, else each
+  unmuted member by chance of their talkativeness, at least one; without the player in between a
+  member never answers itself unless `selfReply`. In turn: everyone after the player, else the
+  next in the list. Muted members only answer when tapped (`speakNow`). Stop strings `"\nName:"` for the player and the others (at most four, merged with the
+  sampler's); a reply that opens as another speaker is trimmed to the speaker's own words. A failed
+  member is listed in `failed` and the others go on; a stop ends the round; with no reply at all the
+  player message is removed and the abort rethrown. A single-member chat and an adventure keep
+  `play.turn` / `play.continue`.
+- **Messages**: edits are new versions; a new version, swipe or edit of a middle message marks the
+  later ones stale; a branch copies the messages up to the cut with new ids; jumping to a
+  checkpoint makes a branch; each reply keeps its context report in memory (last 40, never saved)
+  for "Why this reply".
+- **Greetings**: a chat opens with the group's own opening (narration) when set, else the first
+  member with greetings, all of them as swipes, with no model call.
+- **Notes**: placed per reply by `notePlacement`: "with the instructions" through `extraSystem`,
+  "near the end" spliced into the history at `depth` with its role; `{{authorsNote}}` and
+  `{{charAuthorsNote}}` always read them.
+- **Commands and quick replies**: `runCommand` parses `/name args`; an unknown command fails and
+  sends nothing; the view acts on `action` (`continue`, `regenerate`, `imagine`, `open`).
+- **Alive**: `scoreExpression` by rule, `chooseExpression` with the optional `play.expression` call;
+  `followPlace` moves `locationId` to a codex place named in the turn (undo in the view);
+  `illustrateDue` for pictures on their own. In the UI, every face in Play goes through
+  `speakerPortrait(app, entry, { expression, speaking, size })` (`ui/play-portrait.js`), and a
+  face speaks while its reply streams or is read aloud (`voiceFor(app, entry)`).
+- **Files**: `core/chat-io.js` reads and writes SillyTavern chat JSONL (single and group: header
+  with `chat_metadata` note keys, swipes, `is_system` for hidden, `extra.type: 'narrator'`) with
+  Story Forge's fields under `extra.storyforge` and `chat_metadata.storyforge`, and writes readable
+  text and Markdown.
+- **UI**: Chats panel grouped by member (search, pin, rename, duplicate, delete, import, export,
+  branches under their parent, checkpoints); member bar (tap to speak, drag to order, right-click
+  menu); Chat settings drawer; Notes dialog; Personas dialog; quick replies row and editor; slash
+  autocomplete; Write for me; Messages / Stage layouts; moved-to, failed-speaker, auto-play and
+  temporary-chat lines. `?chatWith=<charId>` starts a chat; the Codex sheet and Home offer
+  "New chat with ...".
+
+### 6.21 Amendments in 0.3.0: setup and SillyTavern import (binding)
+
+Getting from a fresh download to a working story in one screen, and bringing a SillyTavern library
+over in one go. References: `docs/SETUP.md` (users), `docs/SERVER.md` (endpoints and checks),
+`docs/SHELL.md` (`setupStatus`, the screens and selectors), `SECURITY.md`. No content filter is
+added anywhere; keys are never read, written or moved by any of it.
+
+- **Launcher endpoints** (GET and HEAD only; a present `Origin` must be ours and `Sec-Fetch-Site`
+  must be `same-origin` or `none`, else 403 `bad_origin`):
+  - `GET /api/detect` -> `{ app, ok, ms, servers: [{ id, kind: text|image|voice, name, url, port,
+    provider, source, ok, models, loadedModel, version, context, needsKey?, diffusionModels?,
+    note }] }`. One probe table (`SERVER_TABLE` in `server/storyforge.py`) is shared by detect,
+    `doctor` (whose `local` items stay `{ name, url, up }`) and `capabilities.local_servers`.
+    A server counts only when its identifying call answers. Probes run in parallel and the answer
+    comes within about 6 s. Loopback addresses saved in the settings are probed too (at most 8).
+  - `GET /api/st/find` -> `{ found: [{ path, users, characters }] }`; `GET /api/st/scan?path=`
+    -> `{ root, users: [{ name, settings, kinds }], limits }`; `GET /api/st/file?path=&rel=` ->
+    the bytes of one file in a known SillyTavern folder, or for `<user>/settings.json` only the
+    persona projection `{ personas, persona_descriptions, default_persona, world_info:
+    { globalSelect, charLore } }`. Absolute local paths only; realpath confinement; extension
+    allow-list (`415 bad_type`); 40 MB per file (`413 too_large`); `404 not_sillytavern`; symlinks
+    and junctions skipped; `secrets.json` never read; nothing ever written to the folder.
+  - `capabilities` gains `endpoints` and `sillytavern.found`; `local_servers` rows gain `id,
+    provider, source, source_note`. `route` answers setup ("set up pictures", "is it working",
+    "first run") and SillyTavern import requests.
+- **core/setup.js** (DOM-free): `detectServers({ fetchImpl, base, signal, timeoutMs })` ->
+  detect answer or `null`; `pickTextModel(models, { hints })`; `makePlan(detect, settings,
+  { hasKey })` -> `{ launcher, text, textCandidates, picture, voice, problems, sentences, found }`
+  (words: a local server with a loaded model, then LM Studio / Ollama with a listed model, then
+  OpenRouter with a saved key, then AI Horde, the offline demo last; pictures: SwarmUI, ComfyUI
+  with a checkpoint, Stable Diffusion WebUI, else Pollinations; voice: a speech server, else the
+  browser); `applyPlan(settings, plan, { text, picture, voice })` returns new settings (the input
+  is not changed; the context budget is set only while it is on Automatic); `proveText(ctx)` and
+  `provePicture(ctx)` never throw and answer `{ ok, cause? }` in plain words; `statusFrom(settings,
+  last, { launcher, hasKey })`; `textCause(err, provider)`. Model-name hints and the screen words
+  are data: `MODEL_HINTS`, `SETUP_WORDS` in `app/js/data/setup.js`.
+- **First run** (`ui/views/onboarding.js`, `ui/setup.js`): one screen. Detect runs at once and a
+  live checklist shows Words, Pictures and Voice, each with Change (the four route cards with
+  OpenRouter sign-in and key; the picture settings; the voice choice). "Stories and look" keeps the
+  rating (default unchanged), prose style, theme and reading options. One Start. Without the
+  launcher one sentence says so and the free route is used. The plan is applied only on a real
+  first run (no `settings.setup` yet, the writer still the shipped AI Horde default, not demo or
+  self-test); otherwise the screen only checks. Start or Skip during the check stops it: nothing
+  more is applied, nothing is recorded as failed, a candidate already in place stays; a route the
+  user picks wins. "Check again" looks once more. Plans are merged into the live settings in place.
+- **Settings > Models > Setup**: the same lines from `setupStatus(app)` (exported by
+  `ui/setup.js`), "Check everything again" (detect, one test line, one small test picture; never
+  changes choices), one fix per problem, "Use it" when another program works, and "Bring my
+  SillyTavern". The rest of the tab is in plain words with the technical term in brackets.
+- **Settings addition**: `settings.setup = { at, text: { ok, cause? }, picture?: { ok, cause? },
+  plan: { problems: [{ area, server?, message, fix }] } }` (optional; no key, no prompt).
+- **core/st-import.js** (DOM-free): sources `launcherSource({ fetchImpl, path, user })` and
+  `filesSource(await scanStFiles(files))` share one scan shape; `runStImport({ source, scan,
+  selection, shape: 'world'|'per-character', sink, ledger, defaults, title, onProgress, signal,
+  loadChatIo })` -> `{ shape, projects: [{ id, title, isNew }], counts: { <kind>: { imported,
+  already, failed, skipped, notYet } }, items: [{ kind, file, status, reason? }],
+  chatsNotImported, cancelled, ledger }`. One file is read at a time and a cancel stops between
+  files, keeping what came over. Cards, world info and chat presets go through `parseCard` /
+  `cardFromPng`, `importWorldInfo` and `importSTPreset`; text-completion settings become sampler
+  presets (`ST_IMPORT.textgenSampler`); chats go through `core/chat-io.js`
+  (`fromSillyTavernJsonl`), loaded by a feature-detected dynamic import, and are listed as "not
+  imported yet" when it is missing. A card's linked world (`extensions.world`, plus the extra
+  books of `settings.json`) becomes lore scoped to that character; global books
+  (`world_info.globalSelect`) go into every project; personas become player characters tagged
+  `persona` with their avatars; backgrounds become places with a gallery picture only when ticked;
+  instruct, context, system prompt templates and Quick Replies are listed as not needed, with the
+  reason (`ST_IMPORT.notNeeded`).
+- **Schema additions** (optional, kept by the constructors as unknown keys): `sillytavern: { kind,
+  file, hash }` on imported codex entries, sessions and groups (the hash is cyrb53 of the source
+  bytes); `project.ext.sillytavern.groups: [{ id, name, memberIds, order, selfReply, muted, chats,
+  sillytavern }]`; a group chat's `session.group` uses `GROUP_DEFAULTS` with the group's turn
+  order (`ST_IMPORT.groupOrder`), self replies and muted members. Store document
+  `settings/sillytavern-imports`: `{ id, items, projects: { world, chars, groups }, updatedAt }`.
+- **Idempotent re-import**: the same file with the same content is "already here" (entries,
+  sessions and groups by their `sillytavern` marker, presets by the ledger while they still exist);
+  a changed card comes in again next to the earlier copy.
+- **UI**: the "Bring my SillyTavern" sheet (where / what / result) on Home, on the first-run
+  screen and in Settings > Models > Setup; `#/home?import=sillytavern` opens it.
+
+### 6.22 Amendments in 0.3.0: living people and voices (binding)
+
+Any still picture of a person blinks, breathes and talks, every character has a voice, and the mouth
+follows it. References: `docs/LIVING.md` ("Talking portraits", "Sharper depth", "Bring this picture
+to life"), `docs/VOICE.md`, `docs/API.md` (face.js, voice.js, images-depth.js), `docs/SHELL.md`
+(`app.speak`, events, self-test). No model is downloaded and no dependency is added. Reduced motion
+and the "Living images" switch are honoured. Nothing is filtered.
+
+- **Talking portrait** (`ui/talking.js`): `talkingPortrait(app, entry, { assetId, expression, size,
+  fit, align, cutout, frames, marks, living, label, class, onInfo })` -> `{ el, ready, setExpression,
+  setAsset, setSpeaking, setLevel, pulse, blink, step, info, tier, destroy }`. Tier A: painted blink
+  and talk frames shown only where they differ from the base (difference mask limited to the eyes or
+  mouth). Tier B: the face from marks, else FaceDetector, else the built-in finder at confidence 0.68
+  or more; eyelids and an opening mouth are drawn from the picture's own colours. Tier C: breathing,
+  bob, tilt and a speaking swell. One 2D canvas per picture. 30 fps while moving, 15 idle. Paused
+  off-screen, in a hidden tab, and when nothing moves.
+- **Mark the face** (`ui/living-marks.js` `markFace`): three markers and an eye size with a live
+  preview; offered in the gallery viewer and the Codex look panel. Marks beat detection.
+- **Voice follow**: `setLevel` (AnalyserNode RMS of server audio, word boundaries of browser
+  voices), `pulse(text)` for streaming text, `setSpeaking` for a rhythm with no audio.
+- **Visual novel**: busts are talking portraits. The framed-or-cut-out check is cached per picture
+  (no flash), expression changes cross-fade, the speaker's mouth moves while its line types, and
+  with Read aloud on each line is read in the speaker's voice (`split: 'one'`).
+- **Bring this picture to life** (gallery viewer, `ui/living-panel.js`): breathe and move (with
+  Sharper depth), blink and talk (tier in words, Talk, Mark the face, paint frames), a short film.
+  `FramePlayer` in `ui/media.js` is a thin wrapper over the talking portrait with the same export.
+- **Sharper depth** (`core/images-depth.js`): with a ComfyUI depth node (`DEPTH_NODES`, unverified),
+  a depth map is stored as a linked asset (`project.assetLinks[baseId].depth`) and used by the
+  living image (`createLivingImage({ depthSrc })`, `setDepth(src)`, `setSource(src, { depth })`).
+- **Voices** (`core/voice.js` DOM-free, `ui/voice.js`): per-character and narrator voices with
+  automatic assignment (stable, distinct, fitting the pronouns, the story's language first);
+  `voiceFor(app, entry)` -> `{ engine, voiceId, rate, pitch, style, auto }`; a sentence queue; a
+  narration / dialogue splitter with the setting "Who reads a reply"; speech servers with an
+  OpenAI-compatible endpoint or xtts-api-server through the launcher proxy (Kokoro 8880, AllTalk
+  7851, XTTS 8020 known by port, all unverified). `app.speak(text, { voice, rate, entry, split,
+  onLevel, onStart, onEnd, signal })` stays compatible with its older callers.
+- **Speech input**: `micButton(app, { onText, onPartial, lang, label, class })` -> `{ el, start,
+  stop, listening, destroy }` (tap or hold; hidden without SpeechRecognition); a "try it" box in
+  Settings.
+- **Settings > Interface > Voices**: Read aloud, Voices from, the server (address, kind, model, key,
+  Find, Test), narrator voice, Who reads a reply, speed, character voices, speech input.
+- **Schema additions** (optional; a 0.2.0 project loads unchanged):
+  - `project.assetMarks = { [assetId]: { eyes: [[x, y], [x, y]], mouth: [x, y], size } }`
+    (fractions of the picture; normalised on load).
+  - `project.assetLinks[baseId].depth = assetId`.
+  - `entry.fields.speechVoice = { engine: ''|'browser'|'server', voiceId, rate, pitch, style }`
+    (`fields.voice` keeps its meaning: prose about how a character sounds).
+  - `settings.speech = { engine: 'browser'|'server', split: 'narrator'|'one', rate, narrator:
+    { engine, voiceId, rate, pitch, style }, mic: 'toggle'|'hold' }`.
+  - `settings.speechProviders = { server: { kind: 'openai'|'xtts', baseUrl, model, format,
+    useProxy } }`. The key lives in the key store under `speech-server`, never in settings,
+    projects, exports or logs.
+- **Data**: `FACE_MOTION`, `STARTER_FACE_MARKS`, `DEPTH_NODES` in `data/visuals.js`; `VOICE_SERVERS`,
+  `OPENAI_VOICES`, `VOICE_GENDER_WORDS`, `SPEECH_DEFAULTS`, `SPEECH_SERVER_DEFAULTS`,
+  `LANGUAGE_CODES`, `VOICE_LINES` in `data/voices.js`. Starter pictures get their marks when a
+  starter opens.
+- **Events**: `marks:changed { assetId, marks }`, `voices:changed { engine }`.

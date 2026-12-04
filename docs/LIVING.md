@@ -14,9 +14,16 @@ in front, and matching synthesised ambient sound. No model, no download, no asse
 | `app/css/living.css` | Component and fallback styles |
 | `app/living-demo.html` | Demo and QA page (`?autotest=1` runs the headless self-check) |
 | `tests/living.test.js` | `node --test` suite for the pure parts |
+| `app/js/ui/talking.js` | `talkingPortrait`: a portrait that blinks, breathes and talks (0.3.0) |
+| `app/js/core/face.js` | DOM-free pixel maths: face finding, frame difference masks, marks, blink and mouth timing |
+| `app/js/ui/living-marks.js` | "Mark the face" dialog (`markFace`) |
+| `app/js/ui/living-panel.js` | The gallery viewer's "Bring this picture to life" panel (`lifePanel`) |
+| `app/js/core/images-depth.js` | Sharper depth: a depth map from a ComfyUI depth node |
+| `tests/living-face.test.js`, `tests/images-depth.test.js` | `node --test` suites for those |
 
 Presets and ambiences are data in `app/js/data/visuals.js` (`LIVING_PRESETS`, `AMBIENCE`,
-`LIVING_HINTS`). The renderer imports them; it never copies them.
+`LIVING_HINTS`, and for faces `FACE_MOTION`, `STARTER_FACE_MARKS`, `DEPTH_NODES`). The code imports
+them; it never copies them.
 
 ## API
 
@@ -30,7 +37,8 @@ const live = createLivingImage(container, {
   interactive: true,   // pointer parallax (+ device tilt on touch devices, no permission prompt)
   fit: 'cover',        // 'cover' | 'contain' (contain letterboxes with pure #000)
   reduceMotion: false, // true = one static graded frame, no particles
-  seed: 1              // optional: particle layout seed
+  seed: 1,             // optional: particle layout seed
+  depthSrc: null       // optional: a depth map picture (white = near) used instead of the estimate
 });
 // SPEC 7.5 surface
 live.el; live.setSource(src); live.setPreset('storm'); live.pause(); live.resume();
@@ -43,6 +51,8 @@ live.setReduceMotion(true);
 live.setDebugView(1);  // 0 picture, 1 depth map, 2 sway mask, 3 breathe mask
 live.getInfo();        // { mode, webgl, logs, size, fps, throttled, frames, rafFrames, analysis, ... }
 live.snapshot({ particles: false });
+live.setSource(src, { depth: depthUrl }); // swap picture and depth map together (null depth = estimate)
+await live.setDepth(depthUrl);            // resolves false when the depth picture did not load
 
 const sound = createSoundscape();
 sound.play('rain', { volume: 0.35 }); // cross-fades ~1.5 s; 'none' stops
@@ -232,6 +242,123 @@ a radial-gradient `::after`. Particles still run.
   the canvases and removes the element.
 - `livingStats()` counts live instances, listeners, observers, pending frames and GL contexts. Every
   counter returns to 0 when every instance is destroyed.
+
+## Talking portraits (`talking.js`, 0.3.0)
+
+A character's picture blinks, breathes and moves its mouth while it speaks. It is used for the
+visual novel busts, the gallery viewer's "Blink and talk" option, the "Mark the face" preview and
+`FramePlayer` in `ui/media.js`.
+
+```js
+import { talkingPortrait } from './ui/talking.js';
+
+const p = talkingPortrait(app, entry, {
+  assetId,             // the picture (else the entry's expression sprite or portrait)
+  expression: 'happy', // an expression sprite of the entry
+  size, fit: 'contain', align: 'bottom', cutout,
+  frames,              // { blink, talk } painted frames; default: the ones linked to the picture
+  marks,               // face marks to use instead of the stored ones (the marking preview)
+  living: true,        // false = no breathing, bob or blinks for this portrait
+  label, class: 'vn-bust-img', onInfo
+});
+host.appendChild(p.el);
+await p.ready;              // resolves with the tier 'A' | 'B' | 'C'
+p.setExpression('angry');   // cross-fades to that sprite
+p.setAsset(id);             // cross-fades to another picture
+p.setSpeaking(true);        // syllable rhythm with no audio
+p.setLevel(0.6);            // a voice level 0..1 (app.speak onLevel)
+p.pulse(text);              // a streaming reply: rhythm for as long as the text takes to say
+p.blink(); p.step(1 / 30);  // a blink now; advance and draw (tests, captures)
+p.info();                   // { tier, face, confidence, boxes, ... }
+p.destroy();
+```
+
+`p.el` is `div.talking` with `data-tier`, `data-face` (`marks`, `detector` or `heuristic`) and
+`data-state`, and gets `is-speaking` while it speaks.
+
+### Tiers
+
+| Tier | When | What moves |
+|---|---|---|
+| A | painted blink or talk frames are linked to the picture and differ only around the eyes or mouth | the painted frame fades in only where it differs from the base (a feathered difference mask), so the rest of the picture never jumps |
+| B | the face is known: marks, the browser's FaceDetector, else the built-in finder above `FACE_MOTION.detect.minConfidence` | eyelids drawn from the picture's own skin and lash colours close over the eyes; the lower lip drops along a curve and the gap shows the inside of the mouth |
+| C | no face | breathing, a slow bob and tilt, and a gentle swell while speaking |
+
+Every tier breathes, bobs and tilts a little. A painted frame that differs over more than
+`FACE_MOTION.diff.maxCoverage` of its region is treated as the wrong frame and not used.
+
+### Mark the face
+
+The automatic finder is right on clear, front-facing portraits and wrong on glasses, face paint or
+a hand at the chin. A wrong face looks worse than none, so the confidence bar is high (0.68). "Mark
+the face" (gallery viewer, Codex look panel) shows the picture with three draggable markers (two
+eyes and the middle of the mouth), an eye-size slider, and a live preview with Blink and Talk. The
+markers can also be moved with the arrow keys (Shift for bigger steps), and a click moves the nearest
+one. Marks are stored per picture and always beat detection:
+
+```js
+project.assetMarks[assetId] = { eyes: [[x, y], [x, y]], mouth: [x, y], size } // 0..1 of the picture
+```
+
+The pictures that ship with the starter worlds have marks measured by hand (`STARTER_FACE_MARKS`,
+keyed by the art file slug, shared by the portrait and its cut-out). They are stored when a starter
+opens, so every starter character is tier B from the first minute. All starter faces measured in a
+real browser reach tier B with face `marks`.
+
+### Following the voice
+
+The mouth opening follows, in order: an external level (`setLevel`, fresh within 0.3 s), then a
+syllable rhythm while speaking or while a pulsed text lasts. A follower with a fast attack and a
+slower release smooths it, and a small jitter makes it read as syllables. See `docs/VOICE.md` for
+where levels come from.
+
+### Rendering and cost
+
+- One 2D canvas per picture. The picture and the eye and mouth patches are drawn under one transform
+  (breathing, bob, tilt). Nothing uses WebGL, so cut-out transparency stays and a page full of
+  portraits does not hit the browser's WebGL context limit.
+- 30 fps while something moves, 15 fps idle. The loop stops off-screen, in a hidden tab, and when
+  nothing moves.
+- Reduced motion (the setting or the media query) and the "Living images" switch turn off
+  breathing, bob, tilt and blinks. Reduced motion also keeps the mouth still; the `is-speaking`
+  class still marks who speaks.
+- `pictureInfo` analyses each picture once: a copy of at most 640 px, whether it is a cut-out, and
+  the face. The results go in a 40-entry cache, which the visual novel also uses for its
+  framed-or-cut-out check, so a bust no longer flashes a frame before it is known.
+
+## Sharper depth (`core/images-depth.js`)
+
+When the picture server is a ComfyUI with a depth preprocessor node installed (for example from
+comfyui_controlnet_aux; candidates in `DEPTH_NODES`, all unverified against a running server here),
+the "Bring this picture to life" panel offers **Sharper depth**. It uploads the picture, runs
+`LoadImage -> <depth node> -> SaveImage`, and stores the answer as a linked asset
+(`project.assetLinks[baseId].depth`). `LivingFrame` then passes it to the living image as
+`depthSrc`, replacing the estimate. **Use the estimate** removes the link; **Depth map again** asks
+once more.
+
+```js
+depthSupport(ctx, { signal, refresh })       // -> { ok, node, reason }; asks /object_info/<cls>, cached 1 min
+makeDepthMap(ctx, { dataUrl, of, node, signal, onProgress }) // -> asset { meta: { role: 'depth', of, node } }
+detectDepthNode(objectInfo, nodes)           // -> { cls, name, inputs, verified } | null
+depthGraph(node, imageName)                  // the three-node API graph
+```
+
+## Bring this picture to life
+
+The gallery viewer's panel (`ui/living-panel.js`) offers three ways, each with one sentence saying
+what it does for this picture:
+
+1. **Make it breathe and move**: the living image (depth, sway, light), with Sharper depth when
+   available.
+2. **Make it blink and talk**: the talking portrait with its tier in words, a Talk switch, "Mark the
+   face", and "Paint blink and talk frames" when the picture source can edit pictures. Without a
+   linked character the frames are painted from the picture's own prompt.
+3. **Make a short film of it**: plays the video, or makes one when a video model is set up. The
+   option is hidden when neither is there.
+
+`FramePlayer(app, { base, blink, talk, fit, label, class, entry })` in `ui/media.js` is now a thin
+wrapper over the talking portrait (`{ el, portrait, talk(on), setLevel, pulse, destroy }`); its
+callers (Play's `speakerPortrait`) keep working unchanged.
 
 ## Soundscapes (`soundscape.js`)
 

@@ -6,10 +6,11 @@ import { clamp } from './util.js';
 import { NEEDS, ACTIVITIES, SMALL_TALK, MOODS, SIM_DEFAULTS, MEMORY } from '../data/simrules.js';
 import { addMemory } from './sim-memory.js';
 import {
-  WORK_PARTS, intendedPlace, segmentFor, nextHop, neighbours, nameOf, placeOf, fillLine, makeEvent,
+  WORK_PARTS, intendedPlace, segmentFor, nextHop, nameOf, placeOf, fillLine, makeEvent,
   locationInText, relationOf, shiftRelation
 } from './sim-world.js';
 import { namedIn } from './sim-names.js';
+import { travel as travelOn, wanderOptions } from './sim-places.js';
 
 const ACT = Object.fromEntries(ACTIVITIES.map((a) => [a.id, a]));
 /** Activity energy costs are scaled down: the base drift in NEEDS already models a day's fatigue. */
@@ -43,10 +44,14 @@ export function record(tc, type, { actorId = null, targetId = null, locationId =
   return ev;
 }
 
-/** Step 1: needs drift for one tick (sleepers do not tire, get lonely or bored; hunger rises half as fast). */
-export function driftNeeds(agent, minutes) {
+/**
+ * Step 1: needs drift for one tick (sleepers do not tire, get lonely or bored; hunger rises half as
+ * fast). `needs` (ids) limits which needs drift at this scale; null = all.
+ */
+export function driftNeeds(agent, minutes, needs = null) {
   const hours = minutes / 60;
   for (const n of NEEDS) {
+    if (needs && !needs.includes(n.id)) continue;
     let rate = n.perHour;
     if (agent.asleep) {
       if (n.id === 'energy' || n.id === 'social' || n.id === 'fun' || n.id === 'drive') rate = 0;
@@ -56,12 +61,13 @@ export function driftNeeds(agent, minutes) {
   }
 }
 
-/** Apply an activity's effects scaled to the tick length. */
-export function applyEffects(agent, activityId, minutes) {
+/** Apply an activity's effects scaled to the tick length (`needs`: only these ids; null = all). */
+export function applyEffects(agent, activityId, minutes, needs = null) {
   const a = ACT[activityId];
   if (!a || !a.effects) return;
   const k = minutes / 30;
   for (const [need, v] of Object.entries(a.effects)) {
+    if (needs && !needs.includes(need)) continue;
     const scale = need === 'energy' && v < 0 && activityId !== 'sleep' ? ENERGY_EFFECT_SCALE : 1;
     agent.needs[need] = clamp((Number(agent.needs[need]) || 0) + v * k * scale, 0, 100);
   }
@@ -69,8 +75,9 @@ export function applyEffects(agent, activityId, minutes) {
 
 /** Whether a character should be asleep now and where their bed is. */
 export function sleepPlan(tc, charId) {
-  const seg = segmentFor(tc.w, charId, tc.part.id);
   const home = tc.w.home.get(charId) || null;
+  if (tc.scale && tc.scale.sleep === false) return { time: false, bed: home };
+  const seg = segmentFor(tc.w, charId, tc.part.id);
   if (seg.sleep) return { time: true, bed: seg.locationId || home };
   if (tc.part.id === 'night' || tc.part.id === 'late') {
     const target = intendedPlace(tc.w, charId, tc.part.id);
@@ -138,29 +145,30 @@ export function decideRules(tc, id) {
   const workHours = WORK_PARTS.includes(part.id);
   const target = intendedPlace(w, id, part.id);
   const n = agent.needs;
-  const go = (to, label) => ({ activityId: 'wander', moveTo: nextHop(w, here, to), label });
+  const go = (to, label) => travelAction(tc, id, to, label);
+  const on = (need) => !tc.needs || tc.needs.includes(need);
 
   // 0. Starving beats everything, even bed.
-  if (n.hunger >= 90) return { activityId: 'eat' };
+  if (on('hunger') && n.hunger >= 90) return { activityId: 'eat' };
   // 1. Sleep at night (or when the schedule says so), at home.
   const sp = sleepPlan(tc, id);
   if (dueForBed(tc, id)) {
-    if (n.hunger > 40 && agent.activityId !== 'sleep') return { activityId: 'eat' }; // supper before bed
+    if (on('hunger') && n.hunger > 40 && agent.activityId !== 'sleep') return { activityId: 'eat' }; // supper before bed
     if (!sp.bed || here === sp.bed) return { activityId: 'sleep' };
     return go(sp.bed, 'heading home to sleep');
   }
   // 2. Pressing needs.
-  if (n.hunger > ACT.eat.above) return { activityId: 'eat' };
-  if (n.drive > ACT.flirt.above && others.length) {
+  if (on('hunger') && n.hunger > ACT.eat.above) return { activityId: 'eat' };
+  if (on('drive') && n.drive > ACT.flirt.above && others.length) {
     const b = bestBy(tc, agent, others, 'attraction');
     if (b.id && relationOf(agent, b.id).attraction >= ACT.flirt.attraction) return { activityId: 'flirt', otherId: b.id };
   }
-  if (n.social < (workHours ? 25 : ACT.socialise.below)) {
+  if (on('social') && n.social < (workHours ? 25 : ACT.socialise.below)) {
     if (others.length) return { activityId: 'socialise', otherId: bestBy(tc, agent, others, 'affinity').id };
     const spot = busiestPlace(tc, id);
     if (spot && spot !== here) return go(spot, 'looking for company');
   }
-  if (n.fun < (workHours ? 20 : ACT.relax.below)) return { activityId: LOW_MOODS.has(agent.mood) && rng.chance(0.4) ? 'brood' : 'relax' };
+  if (on('fun') && n.fun < (workHours ? 20 : ACT.relax.below)) return { activityId: LOW_MOODS.has(agent.mood) && rng.chance(0.4) ? 'brood' : 'relax' };
   // 3. Where the day says they should be.
   if (target && here !== target) return go(target, '');
   const seg = segmentFor(w, id, part.id);
@@ -171,7 +179,7 @@ export function decideRules(tc, id) {
   }
   // 4. Their goal: a person or a place named in it pulls them there.
   if (agent.goal && rng.chance(0.35)) {
-    const person = namedIn(w.chars.filter((c) => c.id !== id), agent.goal).find((c) => sim.agents[c.id] && !sim.agents[c.id].asleep);
+    const person = namedIn(w.chars.filter((c) => c.id !== id), agent.goal).find((c) => sim.agents[c.id] && !sim.agents[c.id].asleep && !sim.agents[c.id].dead && !sim.agents[c.id].dormant);
     if (person) {
       const loc = sim.agents[person.id].locationId;
       if (loc === here) return { activityId: 'socialise', otherId: person.id, addressed: true };
@@ -185,10 +193,22 @@ export function decideRules(tc, id) {
   if (others.length && rng.chance(0.45)) return { activityId: 'socialise', otherId: bestBy(tc, agent, others, 'affinity').id };
   // 6. Drift.
   if (rng.chance(target ? 0.1 : 0.3)) {
-    const opts = neighbours(w, here);
+    const opts = wanderOptions(w, here);
     if (opts.length) return { activityId: 'wander', moveTo: rng.pick(opts), label: '' };
   }
   return { activityId: LOW_MOODS.has(agent.mood) && rng.chance(0.5) ? 'brood' : 'relax' };
+}
+
+/**
+ * A move toward `to` for one tick: one linked hop in a flat world at town scale (0.2.0), else as
+ * far as the scale's travel budget goes through the place tree; a long step carries over.
+ */
+export function travelAction(tc, id, to, label = '') {
+  const agent = tc.sim.agents[id];
+  const here = agent.locationId;
+  if (!tc.budget || (!tc.w.tree.nested && tc.budget === 1)) return { activityId: 'wander', moveTo: nextHop(tc.w, here, to), label };
+  const r = travelOn(tc.w, here, to, { budget: tc.budget, travel: tc.scale.travel, transit: agent.transit || null, nextHop });
+  return { activityId: 'wander', moveTo: r.at, label, transit: r.transit, travelTo: to };
 }
 
 function busiestPlace(tc, id) {
@@ -249,21 +269,32 @@ export function applyRulesAction(tc, id, action) {
   const prevLoc = agent.locationId;
   let activityId = action.activityId;
   const name = nameOf(w, id);
+  const linesOf = (act) => (tc.scale && tc.scale.lines && Array.isArray(tc.scale.lines[act]) && tc.scale.lines[act].length ? tc.scale.lines[act] : (ACT[act] || ACT.relax).lines);
+  if (action.transit) agent.transit = action.transit;
+  else if (agent.transit) delete agent.transit;
   if (action.moveTo && action.moveTo !== agent.locationId && w.locById.has(action.moveTo)) {
     agent.locationId = action.moveTo;
-    applyEffects(agent, 'wander', tc.minutes);
-    agent.activity = action.label || `walking to ${placeOf(w, action.moveTo, { midSentence: false })}`;
+    applyEffects(agent, 'wander', tc.minutes, tc.needs);
+    const dest = action.transit && action.travelTo ? action.travelTo : action.moveTo;
+    agent.activity = action.label || `${action.transit ? 'on the way to' : 'walking to'} ${placeOf(w, dest, { midSentence: false })}`;
     agent.activityId = 'wander';
     agent.mood = moodAfter(tc, agent, 'wander');
-    const line = fillLine(rng.pick(ACT.wander.lines), { name, place: placeOf(w, action.moveTo) });
+    const line = fillLine(rng.pick(linesOf('wander')), { name, place: placeOf(w, action.moveTo) });
     record(tc, 'move', { actorId: id, locationId: action.moveTo, text: line }, IMPORTANCE.move);
     return { ...action, eventText: line };
+  }
+  if (action.transit && action.travelTo) {
+    // A long stretch of road: still travelling, no new place this tick.
+    applyEffects(agent, 'wander', tc.minutes, tc.needs);
+    agent.activity = action.label || `on the way to ${placeOf(w, action.travelTo, { midSentence: false })}`;
+    agent.activityId = 'wander';
+    return { ...action, eventText: '' };
   }
   if (activityId === 'wander') activityId = 'relax';
   const def = ACT[activityId] || ACT.relax;
   const otherId = action.otherId && sim.agents[action.otherId] ? action.otherId : null;
   if (def.withOther && !otherId) activityId = 'relax';
-  applyEffects(agent, activityId, tc.minutes);
+  applyEffects(agent, activityId, tc.minutes, tc.needs);
   agent.asleep = activityId === 'sleep';
   agent.activity = labelFor(tc, activityId, otherId, agent);
   agent.activityId = activityId;
@@ -273,7 +304,7 @@ export function applyRulesAction(tc, id, action) {
     const welcome = relationOf(other, id).affinity >= 0;
     shiftRelation(other, id, welcome ? { affinity: 2, attraction: 3 } : { affinity: -3 });
   }
-  const line = fillLine(rng.pick((ACT[activityId] || ACT.relax).lines), { name, place: placeOf(w, agent.locationId), other: otherId ? nameOf(w, otherId) : 'someone' });
+  const line = fillLine(rng.pick(linesOf(activityId)), { name, place: placeOf(w, agent.locationId), other: otherId ? nameOf(w, otherId) : 'someone' });
   const repeat = prevActivity === activityId && prevLoc === agent.locationId && !otherId;
   const show = activityId === 'sleep' ? prevActivity !== 'sleep' : !repeat || rng.chance(0.3);
   if (show) record(tc, 'action', { actorId: id, targetId: otherId, locationId: agent.locationId, text: line }, IMPORTANCE[activityId] || 2);

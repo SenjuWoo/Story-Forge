@@ -54,7 +54,8 @@ test('newEntry fields by type', () => {
   assert.equal(c.fields.isPlayer, false);
   assert.equal(c.priority, 50);
   assert.equal(c.enabled, true);
-  assert.deepEqual(newEntry('location').fields, { kind: '', description: '', atmosphere: '', visual: '', parentId: null, links: [], features: [], x: null, y: null });
+  assert.deepEqual(c.fields.look, {}, '0.3.0 look lock');
+  assert.deepEqual(newEntry('location').fields, { kind: '', description: '', atmosphere: '', visual: '', parentId: null, links: [], features: [], x: null, y: null, variants: {} });
   assert.deepEqual(newEntry('faction').fields, { goals: '', methods: '', memberIds: [], rivalIds: [] });
   assert.deepEqual(newEntry('item').fields, { description: '', properties: '', ownerId: null });
   assert.deepEqual(newEntry('lore').fields, { category: '' });
@@ -168,8 +169,9 @@ test('app settings: defaults, null roles, apiKey stripped', () => {
   // SPEC 6.15: image provider endpoints and new-project defaults
   assert.deepEqual(s.imageProviders, {
     a1111: { baseUrl: 'http://127.0.0.1:7860', useProxy: true }, swarmui: { baseUrl: 'http://127.0.0.1:7801', useProxy: true },
-    comfyui: { baseUrl: 'http://127.0.0.1:8188', useProxy: true, workflow: '', workflowImg2img: '' }, openrouter: { providerId: 'openrouter' }
+    comfyui: { baseUrl: 'http://127.0.0.1:8188', useProxy: true, workflow: '', workflowImg2img: '', workflowVideo: '' }, openrouter: { providerId: 'openrouter' }
   });
+  assert.deepEqual(s.imageLook, {}, '0.3.0 look lock switches, sparse');
   assert.deepEqual(s.defaults, { ratingId: 'unbound', styleId: 'cinematic', artStyleId: 'anime' });
   const kept = newAppSettings({ defaults: { ratingId: 'teen' }, imageProviders: { a1111: { baseUrl: 'http://box:7860' } } });
   assert.equal(kept.defaults.ratingId, 'teen');

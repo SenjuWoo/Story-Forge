@@ -435,7 +435,8 @@ test('generateImage recomposes parts in the provider dialect, adds the quality p
   const entry = { id: 'c1', name: 'Isla', fields: { visual: 'adult woman, auburn hair' } };
   const req = characterImageRequest({ settings: {}, world: {} }, null, entry, {});
   const a = await generateImage(ctx, req);
-  assert.ok(a.meta.prompt.startsWith('masterpiece, best quality, adult woman, auburn hair, solo, upper body'), a.meta.prompt);
+  // Look lock: a profile with weights (anima-tags) leans on the identity tags.
+  assert.ok(a.meta.prompt.startsWith('masterpiece, best quality, (adult woman:1.15), (auburn hair:1.15), solo, upper body'), a.meta.prompt);
   assert.equal(a.meta.dialect, 'tags');
   assert.equal(a.meta.profileId, 'anima-tags');
   // "Same again" (the gallery's request, rebuilt from the stored asset): the provider gets the

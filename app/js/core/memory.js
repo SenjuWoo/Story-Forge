@@ -29,15 +29,15 @@ export async function summarizeChapter(ctx, project, chapter, { signal } = {}) {
   return { title: title || chapter.title || '', summary: summary || chapter.summary || '' };
 }
 
-/** Plain transcript lines for a slice of session messages ("Name: text"). */
+/** Plain transcript lines for a slice of session messages ("Name: text"); hidden messages are left out. */
 export function transcript(project, session, from = 0, to = undefined) {
   const name = playerName(project, session);
   return (session.messages || []).slice(from, to).map((m) => {
-    const t = msgText(m).trim();
+    const t = m.hidden ? '' : msgText(m).trim();
     if (!t) return '';
     if (m.role === 'player') return formatInput(t, m.inputMode || 'do', name);
-    if (m.role === 'character' && m.charId) {
-      const who = (getEntry(project, m.charId) || {}).name;
+    if (m.role === 'character' && (m.charId || m.name)) {
+      const who = (m.charId && (getEntry(project, m.charId) || {}).name) || String(m.name || '').trim();
       return who && !t.startsWith(`${who}:`) ? `${who}: ${t}` : t;
     }
     return t;

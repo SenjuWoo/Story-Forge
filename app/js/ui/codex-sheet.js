@@ -9,16 +9,28 @@ import { PortraitBlock, ExpressionSheet } from './codex-media.js';
 import { typeInfo, setPlaceLinks, setField } from './codex-data.js';
 import { linkRelations } from '../core/forge.js';
 import { formatRoute } from './router.js';
+import { LoreSection, CardInstructions } from './codex-lore.js';
+import { chatsByMember } from '../core/play-actions.js';
+
+// The chats a character is in, newest first (at most 6), each a link into Play.
+function chatsWith(app, project, entry) {
+  const rows = chatsByMember(project, { charId: entry.id }).flatMap((g) => g.sessions.map((x) => x.session))
+    .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0)).slice(0, 6);
+  if (!rows.length) return null;
+  return h('div', { class: 'cx-row-actions cx-chats', 'aria-label': `Chats with ${entry.name}` },
+    rows.map((s) => h('a', { class: 'sf-btn sf-btn--quiet sf-btn--sm cx-chat-link', href: formatRoute('play', project.id, { query: { session: s.id } }) },
+      icon('speech-bubble', { size: 14, class: 'sf-btn-icon' }), h('span.sf-btn-label', null, s.title || 'Untitled chat'))));
+}
 
 const str = (v) => (v === null || v === undefined ? '' : String(v));
 
 /** Section nav entries per type: [id, label]. */
 const NAV = {
-  character: [['identity', 'Identity'], ['look', 'Look'], ['voice', 'Voice'], ['depths', 'Depths'], ['speech', 'Speech'], ['roleplay', 'Roleplay'], ['relations', 'Relations'], ['life', 'Life'], ['sprites', 'Sprites'], ['notes', 'Notes']],
-  location: [['place', 'Place'], ['senses', 'Description'], ['links', 'Links'], ['notes', 'Notes']],
-  faction: [['aims', 'Aims'], ['people', 'People'], ['notes', 'Notes']],
-  item: [['item', 'Item'], ['notes', 'Notes']],
-  lore: [['lore', 'Lore']]
+  character: [['identity', 'Identity'], ['look', 'Look'], ['voice', 'Voice'], ['depths', 'Depths'], ['speech', 'Speech'], ['roleplay', 'Roleplay'], ['card', 'Card'], ['relations', 'Relations'], ['life', 'Life'], ['sprites', 'Sprites'], ['notes', 'Notes']],
+  location: [['place', 'Place'], ['senses', 'Description'], ['links', 'Links'], ['when', 'When used'], ['notes', 'Notes']],
+  faction: [['aims', 'Aims'], ['people', 'People'], ['when', 'When used'], ['notes', 'Notes']],
+  item: [['item', 'Item'], ['when', 'When used'], ['notes', 'Notes']],
+  lore: [['lore', 'Lore'], ['when', 'When used']]
 };
 
 function ofType(project, type, exceptId) {
@@ -145,7 +157,12 @@ export function EntrySheet(app, { project, entry, draft = false, onChange: notif
       Toggle({ checked: entry.enabled !== false, onChange: (v) => { entry.enabled = v; changed('enabled'); } })),
     Field({ label: 'Always in context', hint: 'Sent with every request, mentioned or not.', inline: true, class: 'cx-field' },
       Toggle({ checked: !!entry.always, onChange: (v) => { entry.always = v; changed('always'); } })),
-    lf('keys', 'Trigger words', { hint: 'Extra words that bring this entry in. The name and aliases always do.', placeholder: 'harbour, the old oath' }),
+    lf('keys', 'Trigger words', {
+      hint: entry.type === 'character'
+        ? 'Extra words that bring this entry in. The name and aliases always do.'
+        : 'Words that bring this entry in. The name and aliases do too unless switched off under "When this is used". /regex/ works. SillyTavern: Keywords',
+      placeholder: 'harbour, the old oath'
+    }),
     Field({ label: 'Priority', hint: 'Kept first when the context is tight.', class: 'cx-field' },
       Slider({ value: Number(entry.priority) || 0, min: 0, max: 100, step: 1, ariaLabel: 'Priority', onChange: (v) => { entry.priority = v; changed('priority'); } })),
     lf('tags', 'Tags', { placeholder: 'villain, act two' }));
@@ -179,6 +196,7 @@ export function EntrySheet(app, { project, entry, draft = false, onChange: notif
         tf('fields.scenario', 'Scenario', { multiline: true, rows: 2, read: true, wide: true, placeholder: 'Where they are and what is in play when the story finds them.' }),
         tf('fields.firstMessage', 'First message', { multiline: true, rows: 3, read: true, wide: true, placeholder: 'Their opening beat in play. {{user}} and {{char}} work here.' }),
         le('fields.alternateGreetings', 'Alternate greetings', { addLabel: 'Add a greeting', read: true })),
+      CardInstructions(project, entry, changed),
       section('relations', 'Relations', 'Who they are to the others. Linked names drive the living world and the relations view.',
         relationsEditor(project, entry, { onChange: changed, onOpen, draft })),
       section('life', 'Home and day', null, grid(
@@ -195,7 +213,9 @@ export function EntrySheet(app, { project, entry, draft = false, onChange: notif
       tf('fields.schedule', 'Schedule', { multiline: true, rows: 2, wide: true, placeholder: 'morning: ...; afternoon: ...; evening: ...; night: ...', hint: 'Where they are through the day. The living world follows it.' }),
       draft ? null : h('div.cx-row-actions', null,
         Button({ label: 'Watch in the living world', icon: 'globe', size: 'sm', variant: 'quiet', onClick: () => app.navigate(`#/p/${project.id}/world?agent=${entry.id}`) }),
-        Button({ label: 'Play', icon: 'play', size: 'sm', variant: 'quiet', onClick: () => app.navigate(formatRoute('play', project.id)) })))
+        Button({ label: `New chat with ${entry.name.split(' ')[0] || 'them'}`, icon: 'message', size: 'sm', variant: 'quiet', class: 'cx-new-chat', onClick: () => app.navigate(formatRoute('play', project.id, { query: { chatWith: entry.id } })) })),
+      // Chats with this character (0.3.0, SPEC 6.20): the newest few, one tap opens one.
+      draft ? null : chatsWith(app, project, entry))
     );
     if (!draft) {
       sprites = ExpressionSheet(app, { project, entry, onChange: () => changed('fields.expressions') });
@@ -247,6 +267,12 @@ export function EntrySheet(app, { project, entry, draft = false, onChange: notif
       tf('body', 'The lore', { multiline: true, rows: 6, maxRows: 24, read: true, wide: true })));
   }
 
+  // "When this is used" goes before the notes of every entry that can come in as lore.
+  if (entry.type !== 'character') {
+    const when = LoreSection(project, entry, changed);
+    const at = sections.indexOf(notes);
+    if (at >= 0) sections.splice(at, 0, when); else sections.push(when);
+  }
   const navItems = (NAV[entry.type] || []).filter(([id]) => !(draft && id === 'sprites'));
   const root = h('article.cx-sheet', { dataset: { entryId: entry.id, type: entry.type }, class: { 'is-draft': draft } });
   const scrollTo = (id) => {
@@ -285,7 +311,7 @@ export function entryMenu(anchor, entry, run, { withLore = false } = {}) {
       { label: 'Card V3 JSON', icon: 'download', hint: '.json', onClick: () => run.export('v3') },
       { label: 'Embed the world lore in cards', checked: withLore, onClick: run.toggleLore },
       { divider: true, label: 'Watch in the living world', icon: 'globe', onClick: run.world },
-      { label: 'Play', icon: 'play', onClick: run.play });
+      { label: 'New chat', icon: 'message', onClick: run.play });
   }
   if (entry.imageAssetId) items.push({ label: 'Show picture in the gallery', icon: 'image', onClick: run.gallery });
   items.push({ divider: true, label: 'Delete', icon: 'trash', danger: true, onClick: run.remove });

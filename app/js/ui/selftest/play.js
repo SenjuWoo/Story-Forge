@@ -3,7 +3,8 @@
 
 import { STARTERS } from '../../data/index.js';
 import { projectFromStarter } from '../../core/forge.js';
-import { newSession, newMsg, msgText } from '../../core/schema.js';
+import { newSession, newMsg, msgText, entriesOfType } from '../../core/schema.js';
+import { sessionHistory } from '../../core/prompt.js';
 
 let pid = null;
 const project = (app) => app.project.get();
@@ -65,18 +66,20 @@ export const steps = [
       await click('.play-regen');
       await waitFor(() => reply.versions.length === 2 && reply.active === 1);
       await waitFor(() => text('.play-swipe-count') === '2 / 2');
-      // Make version 2 distinct through the editor (the demo writer is deterministic).
+      // Make a distinct version through the editor (the demo writer is deterministic). Since 0.3.0
+      // an edit is a new version of its own, so this is version 3 of 3.
       await click(`[data-msg-id="${reply.id}"] .play-edit-btn`);
       await type('.play-edit', 'The second telling: the lantern gutters and goes out.');
       await click('.play-edit-save');
       await waitFor(() => msgText(reply) === 'The second telling: the lantern gutters and goes out.');
+      expect(reply.versions.length === 3 && reply.active === 2, 'the edit is a new version');
       const before = lastMsgEl().querySelector('.play-msg-text').textContent;
       await click(`[data-msg-id="${reply.id}"] .play-swipe-prev`);
-      await waitFor(() => reply.active === 0 && text('.play-swipe-count') === '1 / 2');
+      await waitFor(() => reply.active === 1 && text('.play-swipe-count') === '2 / 3');
       const after = lastMsgEl().querySelector('.play-msg-text').textContent;
-      expect(after !== before && !after.includes('second telling'), 'the shown text changed back to version 1');
+      expect(after !== before && !after.includes('second telling'), 'the shown text changed back to the written version');
       await click(`[data-msg-id="${reply.id}"] .play-swipe-next`);
-      await waitFor(() => reply.active === 1);
+      await waitFor(() => reply.active === 2);
     }
   },
   {
@@ -141,5 +144,166 @@ export const steps = [
       await waitFor(() => (document.querySelector('.play-column')?.textContent || '').includes('third step'));
       expect(p.play.activeSessionId === other.id, 'it became the active session');
     }
+  },
+  // ---- 0.3.0: chat and group chat (SPEC 6.20) ----
+  {
+    name: 'a group of three answers in turn, each in its own message',
+    async run(app, { go, click, type, waitFor, expect }) {
+      await ensureProject(app, go);
+      const p = project(app);
+      const ids = entriesOfType(p, 'character').slice(0, 3).map((e) => e.id);
+      expect(ids.length === 3, 'the starter has three characters');
+      const g = newSession({ title: 'Three at the table', mode: 'chat', castIds: ids, persona: { name: 'Wren', description: '' } });
+      g.group = { order: 'list' };
+      p.play.sessions.push(g);
+      expect(await app.saveProject({ now: true }), 'saved');
+      await go(`#/p/${pid}/play?session=${g.id}`);
+      await waitFor(() => document.querySelectorAll('.play-member').length === 3);
+      await type('.play-input-box', 'Evening, all three of you.');
+      await click('.play-send');
+      const s = active(app);
+      await waitFor(() => s.messages.length === 4 && !document.querySelector('.play-msg--pending') && !s.messages.some((m) => !msgText(m)));
+      expect(s.messages[0].role === 'player', 'the player spoke first');
+      expect(s.messages.slice(1).map((m) => m.charId).join() === ids.join(), 'each member answered once, in list order');
+      await waitFor(() => document.querySelectorAll('.play-column .play-msg--character').length === 3);
+    }
+  },
+  {
+    name: 'a new version of a middle message marks the later ones; swiping back works',
+    async run(app, { go, click, waitFor, expect }) {
+      await ensureProject(app, go);
+      const s = active(app);
+      const middle = s.messages[1];
+      await click(`[data-msg-id="${middle.id}"] .play-msg-more`);
+      await pickMenu(waitFor, 'Write another version');
+      await waitFor(() => middle.versions.length === 2 && middle.active === 1 && !document.querySelector('.play-msg--pending'));
+      expect(s.messages[2].stale && s.messages[3].stale, 'the later replies are marked');
+      await waitFor(`[data-msg-id="${s.messages[2].id}"] .play-msg-stale`);
+      await click(`[data-msg-id="${middle.id}"] .play-swipe-prev`);
+      await waitFor(() => middle.active === 0);
+      await click('.play-stale-all');
+      await waitFor(() => !s.messages.some((m) => m.stale) && !document.querySelector('.play-msg-stale'));
+    }
+  },
+  {
+    name: 'hide keeps a message on screen but out of the prompt',
+    async run(app, { go, click, waitFor, expect }) {
+      await ensureProject(app, go);
+      const s = active(app);
+      const m = s.messages[2];
+      const sent = () => sessionHistory(project(app), s).length;
+      const before = sent();
+      await click(`[data-msg-id="${m.id}"] .play-msg-more`);
+      await pickMenu(waitFor, 'Hide from the model');
+      await waitFor(() => m.hidden && document.querySelector(`.play-msg.is-hidden[data-msg-id="${m.id}"]`));
+      expect(sent() === before - 1, 'the hidden message is not sent');
+      await click(`[data-msg-id="${m.id}"] .play-msg-more`);
+      await pickMenu(waitFor, 'Show to the model again');
+      await waitFor(() => !m.hidden);
+      expect(sent() === before, 'shown again, it is sent again');
+    }
+  },
+  {
+    name: 'branch makes a linked chat and leaves the original alone',
+    async run(app, { go, click, waitFor, expect }) {
+      await ensureProject(app, go);
+      const s = active(app);
+      const n = s.messages.length;
+      const at = s.messages[1];
+      await click(`[data-msg-id="${at.id}"] .play-msg-more`);
+      await pickMenu(waitFor, 'Branch from here');
+      const b = await waitFor(() => { const x = active(app); return x && x.id !== s.id && x; });
+      expect(b.parentId === s.id && b.branchMsgId === at.id, 'linked to its parent');
+      expect(b.messages.length === 2 && s.messages.length === n, 'the branch ends at the message; the parent is unchanged');
+      await waitFor('.play-session.is-branch');
+    }
+  },
+  {
+    name: 'write for me drafts a line into the box and sends nothing',
+    async run(app, { go, click, waitFor, expect }) {
+      await ensureProject(app, go);
+      const s = active(app);
+      const n = s.messages.length;
+      document.querySelector('.play-input-box').value = '';
+      await click('.play-impersonate');
+      await waitFor(() => document.querySelector('.play-input-box').value.trim().length > 5 && !app.tasks.peek().length);
+      expect(s.messages.length === n, 'nothing was added to the chat');
+      document.querySelector('.play-input-box').value = '';
+    }
+  },
+  {
+    name: 'stage layout shows one line at a time and steps back and on',
+    async run(app, { go, click, waitFor, expect, text }) {
+      await ensureProject(app, go);
+      const s = active(app);
+      const n = s.messages.filter((m) => m.role !== 'system' && !m.hidden).length;
+      await click('.play-layout-btn');
+      await waitFor(() => { const t = document.querySelector('.play-theatre'); return t && !t.hidden; });
+      expect(s.live && s.live.layout === 'stage', 'the layout is stored with the chat');
+      await waitFor(() => text('.play-theatre-count') === `${n} / ${n}`);
+      await click('.play-theatre-back');
+      await waitFor(() => text('.play-theatre-count') === `${n - 1} / ${n}`);
+      await click('.play-theatre-box');
+      await waitFor(() => text('.play-theatre-count') === `${n} / ${n}`);
+      expect(document.querySelectorAll('.play-theatre-actor').length === s.castIds.length, 'every member stands on the stage');
+      await click('.play-layout-btn');
+      await waitFor(() => !document.querySelector('.play-log').hidden && s.live.layout === 'messages');
+    }
+  },
+  {
+    name: 'a slash command runs; an unknown one sends nothing',
+    async run(app, { go, click, type, waitFor, expect }) {
+      await ensureProject(app, go);
+      const s = active(app);
+      const n = s.messages.length;
+      await type('.play-input-box', '/ro');
+      await waitFor(() => [...document.querySelectorAll('.play-slash-item')].some((b) => b.textContent.includes('/roll')));
+      await type('.play-input-box', '/roll 2d6');
+      await click('.play-send');
+      await waitFor(() => s.messages.length === n + 1 && /rolls 2d6: \d+/.test(msgText(s.messages[n])));
+      await type('.play-input-box', '/nonsense now');
+      await click('.play-send');
+      expect(s.messages.length === n + 1, 'the unknown command added nothing');
+      expect(document.querySelector('.play-input-box').value === '/nonsense now', 'the text stays in the box');
+      document.querySelector('.play-input-box').value = '';
+    }
+  },
+  {
+    name: 'pictures on their own land on the reply without blocking the chat',
+    async run(app, { go, click, type, waitFor, expect }) {
+      await ensureProject(app, go);
+      const s = active(app);
+      // A stand-in Automatic1111 answers with a 1x1 picture; nothing leaves the page.
+      const before = { image: app.settings.roles.image, fetchImpl: app.ctx.fetchImpl, live: s.live };
+      const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      const json = (v) => new Response(JSON.stringify(v), { status: 200, headers: { 'content-type': 'application/json' } });
+      app.settings.roles.image = { providerId: 'a1111', model: '' };
+      app.ctx.fetchImpl = async (url, init) => {
+        const u = String((url && url.url) || url);
+        if (/sdapi\/v1\/(txt2img|img2img)/.test(u)) return json({ images: [png], info: '{}' });
+        if (/sdapi/.test(u)) return json({});
+        return before.fetchImpl(url, init);
+      };
+      s.live = { ...(s.live || {}), autoIllustrate: 'every', illustrateEvery: 1 };
+      try {
+        const n = s.messages.length;
+        await type('.play-input-box', 'I look out over the harbour.');
+        await click('.play-send');
+        await waitFor(() => s.messages.length > n + 1 && !document.querySelector('.play-msg--pending'));
+        const last = s.messages[s.messages.length - 1];
+        await waitFor(() => last.assetId && document.querySelector(`[data-msg-id="${last.id}"] .play-msg-art`));
+        expect(!document.querySelector('.play-stop'), 'the chat was free while the picture was painted');
+      } finally {
+        app.settings.roles.image = before.image;
+        app.ctx.fetchImpl = before.fetchImpl;
+        s.live = before.live;
+      }
+    }
   }
 ];
+
+async function pickMenu(waitFor, label) {
+  const item = await waitFor(() => [...document.querySelectorAll('.sf-menu-item')].find((b) => b.textContent.includes(label) && !b.disabled));
+  item.click();
+  await new Promise((r) => setTimeout(r, 0));
+}

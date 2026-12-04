@@ -2,23 +2,30 @@
 // (prose through the project's prompt stack with a token budget; utility tasks with a fixed
 // system message). SPEC 6.3.
 
-import { estimateTokens, renderMacros, truncateToTokens } from './util.js';
+import { estimateTokens, renderMacros, truncateToTokens, createRng, deepClone } from './util.js';
+import { expandMacros } from './macros.js';
 import { blockText, msgText, getEntry } from './schema.js';
 import { createPresets } from './presets.js';
 import {
-  POVS, SLOT_HEADINGS, UNNAMED_PLAYER, DEFAULT_STACK_ID, DEFAULT_PLAY_STACK_ID, JSON_SYSTEM, TEXT_SYSTEM, VISION_SYSTEM, DEFAULT_RATING_ID
+  POVS, SLOT_HEADINGS, UNNAMED_PLAYER, DEFAULT_STACK_ID, DEFAULT_PLAY_STACK_ID, JSON_SYSTEM, TEXT_SYSTEM, VISION_SYSTEM, DEFAULT_RATING_ID,
+  LORE_HEADINGS
 } from '../data/index.js';
 import {
-  findTerms, characterTerms, entryTerms, renderEntry, buildDigest, playerName, formatInput
+  findTerms, characterTerms, renderEntry, buildDigest, playerName, formatInput
 } from './prompt-render.js';
+import { runLore, loreReason, AUTO_SCAN_TOKENS } from './lore.js';
+import { normRecall, normLoreState, cardPromptsOn } from './lore-settings.js';
+import { cardFields, characterValues } from './cards-prompt.js';
+import { keywordRecall, recallQuery } from './recall.js';
 
 export {
   renderEntry, buildDigest, playerName, formatInput, findTerms, characterTerms, entryTerms, normalizeForMatch,
   lastWordMatch, entrySummaryLine
 } from './prompt-render.js';
+export { greetingsFor, cardFields, characterValues } from './cards-prompt.js';
 
 const MSG_OVERHEAD = 4; // rough per-message framing tokens
-const SCAN_TOKENS = 1500;
+const SCAN_TOKENS = AUTO_SCAN_TOKENS;
 
 const str = (v) => (v === null || v === undefined ? '' : String(v).trim());
 const tok = (s) => (s ? estimateTokens(s) + MSG_OVERHEAD : 0);
@@ -31,25 +38,22 @@ export function contentText(c) {
 }
 
 /**
- * Lore that applies to `scanText`: enabled non-character entries that are `always` on, or whose
- * name, alias or key appears as a whole word (case-insensitive, any script). Sorted by priority
+ * Lore that applies to `scanText` (core/lore.js with this text only: no timed effects, every
+ * chance roll passes, every scope counts): enabled non-character entries that are `always` on,
+ * or whose keys (by default also name and aliases) match as whole words, case-insensitively, in
+ * any script; secondary keys, regex keys, groups and the entry cap apply. Sorted by priority
  * (high first), then by the position of their last mention (latest first).
  * @param {object} project
  * @param {string} scanText
- * @param {{ max?: number }} [opts]
+ * @param {{ max?: number }} [opts] entry cap (default: the project setting, 12)
  * @returns {object[]} Entry[]
  */
-export function activateLore(project, scanText, { max = 12 } = {}) {
-  const codex = Array.isArray(project && project.codex) ? project.codex : [];
-  const hits = [];
-  for (const e of codex) {
-    if (!e || e.enabled === false || e.type === 'character') continue;
-    const pos = findTerms(scanText || '', entryTerms(e));
-    if (pos < 0 && !e.always) continue;
-    hits.push({ e, pos, pri: Number.isFinite(Number(e.priority)) ? Number(e.priority) : 50 });
-  }
-  hits.sort((a, b) => b.pri - a.pri || b.pos - a.pos);
-  return hits.slice(0, Math.max(0, max)).map((h) => h.e);
+export function activateLore(project, scanText, { max } = {}) {
+  const r = runLore({
+    entries: Array.isArray(project && project.codex) ? project.codex : [], scanText: scanText || '',
+    settings: project && project.settings && project.settings.lore, max, timed: false, scene: null, rng: () => 0
+  });
+  return r.active.map((a) => a.entry);
 }
 
 /**
@@ -117,6 +121,8 @@ export function storyHistory(project, { chapterId, uptoBlockId } = {}) {
 /**
  * Session turns after `session.summarizedUpTo`: narrator/character -> assistant (character lines
  * prefixed "Name: " in chat mode), player -> user (formatted by input mode), system -> user "[...]".
+ * Messages hidden from the model (`hidden: true`, 0.3.0) are left out. A character line without a
+ * codex character uses its plain `name` (imported chats).
  * @param {object} project
  * @param {object} session
  * @param {{ uptoMsgId?: string }} [opts] stop before this message
@@ -130,6 +136,7 @@ export function sessionHistory(project, session, { uptoMsgId } = {}) {
   for (let i = start; i < session.messages.length; i++) {
     const m = session.messages[i];
     if (uptoMsgId && m.id === uptoMsgId) break;
+    if (m.hidden) continue;
     const t = msgText(m).trim();
     if (!t) continue;
     if (m.role === 'player') {
@@ -137,11 +144,44 @@ export function sessionHistory(project, session, { uptoMsgId } = {}) {
     } else if (m.role === 'system') {
       turns.push({ role: 'user', content: `[${t}]` });
     } else {
-      const who = m.role === 'character' && session.mode === 'chat' && m.charId ? (getEntry(project, m.charId) || {}).name : '';
+      const who = m.role === 'character' && session.mode === 'chat'
+        ? ((m.charId ? (getEntry(project, m.charId) || {}).name : '') || str(m.name)) : '';
       turns.push({ role: 'assistant', content: who && !t.startsWith(`${who}:`) ? `${who}: ${t}` : t });
     }
   }
   return turns;
+}
+
+// SillyTavern's chat macros from a play session: swipe numbers are 1-based (a message's versions),
+// lastUserTime feeds {{idleDuration}}, firstIncludedMessageId is the first message not folded into
+// the summary. Outside a chat only the generation type is known.
+function chatValues(session, generationType) {
+  const out = { lastGenerationType: str(generationType) || 'normal' };
+  const msgs = session && Array.isArray(session.messages) ? session.messages : null;
+  if (!msgs) return out;
+  const versionOf = (m) => {
+    const v = Array.isArray(m && m.versions) ? m.versions : [];
+    const i = Math.floor(Number(m && m.active));
+    return { count: v.length, index: Number.isFinite(i) && i >= 0 && i < v.length ? i : v.length - 1, list: v };
+  };
+  const last = msgs[msgs.length - 1];
+  if (last) {
+    const lv = versionOf(last);
+    out.lastSwipeId = String(Math.max(1, lv.count));
+    out.currentSwipeId = String(Math.max(1, lv.index + 1));
+  }
+  out.allChatRange = msgs.length ? `0-${msgs.length - 1}` : '';
+  out.firstDisplayedMessageId = msgs.length ? '0' : '';
+  out.firstIncludedMessageId = msgs.length ? String(Math.min(msgs.length - 1, Math.max(0, Math.floor(Number(session.summarizedUpTo) || 0)))) : '';
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (msgs[i] && msgs[i].role === 'player') {
+      const pv = versionOf(msgs[i]);
+      const ts = pv.list[pv.index] && pv.list[pv.index].ts;
+      if (ts) out.lastUserTime = String(ts);
+      break;
+    }
+  }
+  return out;
 }
 
 function resolveStack(reg, project, stackId, session) {
@@ -167,12 +207,17 @@ function taskMacros(task, base, vars) {
   return out;
 }
 
-function wrapSlot(block, content, macros) {
+function wrapSlot(block, content, render) {
   const own = typeof block.content === 'string' && block.content.includes('{{content}}') ? block.content : '';
   const heading = own || (SLOT_HEADINGS[block.slot] && SLOT_HEADINGS[block.slot].includes('{{content}}') ? SLOT_HEADINGS[block.slot] : '');
   if (!heading) return content;
   // Each piece is macro-rendered once; split/join keeps `$` patterns in content literal.
-  return renderMacros(heading, macros).split('{{content}}').join(content);
+  return render(heading).split('{{content}}').join(content);
+}
+
+function wrapHeading(heading, content, render) {
+  if (!content) return '';
+  return heading && heading.includes('{{content}}') ? render(heading).split('{{content}}').join(content) : content;
 }
 
 function styleSlot(reg, settings) {
@@ -202,11 +247,16 @@ function memoryItems(project, session, chapterId) {
 }
 
 /**
- * Messages for a prose task through the prompt stack, fitted to the context budget (SPEC 6.3).
+ * Messages for a prose task through the prompt stack, fitted to the context budget (SPEC 6.3,
+ * 6.17). Lore runs through core/lore.js (keys, groups, chance, timed effects, positions), the
+ * lead character's card instructions replace or wrap the stack's own ({{original}}), recall adds
+ * older text, and every macro is expanded once (core/macros.js).
  * @param {{ project: object, presets?: object, taskId: string, vars?: object, history?: object[],
  *   stackId?: string, castIds?: string[], session?: object, chapterId?: string, contextTokens?: number,
- *   maxOutputTokens?: number, extraSystem?: string }} opts
- * @returns {{ messages: object[], report: object }}
+ *   maxOutputTokens?: number, extraSystem?: string, model?: string, turn?: number, loreState?: object,
+ *   macroVars?: { local?: object, global?: object }, recall?: object[]|{ chunks: object[], mode?: string, note?: string },
+ *   rng?: { next(): number } | (() => number), now?: Date|number }} opts
+ * @returns {{ messages: object[], report: object, loreState: object, macroVars: { local: object, global: object } }}
  */
 export function buildProse(opts) {
   const {
@@ -219,6 +269,7 @@ export function buildProse(opts) {
   const stack = resolveStack(reg, project, stackId, session);
   const blocks = (stack.blocks || []).filter((b) => b && b.enabled !== false);
   const hasSlot = (slot) => blocks.some((b) => b.kind === 'slot' && b.slot === slot);
+  const available = Math.max(0, Math.floor(contextTokens - maxOutputTokens - 64));
 
   const rawTurns = opts.history !== undefined && opts.history !== null
     ? opts.history
@@ -230,23 +281,24 @@ export function buildProse(opts) {
   const histText = turns.map((t) => contentText(t.content)).join('\n\n');
   const varText = Object.values(vars || {}).filter((v) => typeof v === 'string' || typeof v === 'number').join('\n');
   const scan = `${truncateToTokens(histText, SCAN_TOKENS, { from: 'end' })}\n${varText}`;
-  const exclude = session && session.playerId ? [session.playerId] : [];
-  let cast = castInPlay(project, { ids: [...(castIds || []), ...((session && session.castIds) || [])], scanText: scan, max: 6, exclude });
+  // `castExclude` (0.3.0): characters a chat keeps out of this one request ("only the speaker's
+  // sheet" in a group chat); set on a per-call view of the session by core/play.js, never stored.
+  const exclude = [...(session && session.playerId ? [session.playerId] : []),
+    ...(session && Array.isArray(session.castExclude) ? session.castExclude : [])];
+  const explicitIds = [...(castIds || []), ...((session && session.castIds) || [])];
+  let cast = castInPlay(project, { ids: explicitIds, scanText: scan, max: 6, exclude });
   if (!cast.length) {
     // Nobody named yet: the most important characters keep the model oriented.
     cast = (project.codex || []).filter((e) => e.type === 'character' && e.enabled !== false && !exclude.includes(e.id))
       .map((e, i) => ({ e, i })).sort((a, b) => (Number(b.e.priority) || 0) - (Number(a.e.priority) || 0) || a.i - b.i)
       .slice(0, 4).map((x) => x.e);
   }
-  const macros = taskMacros(task, baseMacros(project, session, cast), vars);
+  // The character whose card instructions apply: the first one the caller or the chat names.
+  const lead = explicitIds.map((id) => getEntry(project, id))
+    .find((e) => e && e.type === 'character' && e.enabled !== false && !exclude.includes(e.id)) || null;
+  const cardsOn = cardPromptsOn(project);
+  const card = lead && cardsOn ? cardFields(lead) : null;
 
-  const state = {
-    lore: hasSlot('lore') ? activateLore(project, scan) : [],
-    cast: hasSlot('cast') ? cast.map((e) => ({ e, detail: 'full' })) : [],
-    memory: hasSlot('memory') ? memoryItems(project, session, chapterId) : [],
-    world: 'full', histStart: 0, lastTurn: null
-  };
-  const pinned = ((project.memory && project.memory.pinned) || []).map((p) => str(p && p.text)).filter(Boolean);
   const persona = () => {
     if (!session) return '';
     const pc = session.playerId ? getEntry(project, session.playerId) : null;
@@ -255,27 +307,186 @@ export function buildProse(opts) {
     const named = str(p.name) && str(p.name).toLowerCase() !== 'you';
     return named ? [str(p.name), str(p.description)].filter(Boolean).join(': ') : [UNNAMED_PLAYER, str(p.description)].filter(Boolean).join(' ');
   };
+  const personaText = persona();
+
+  // ----- macro values, variables and the renderer -----
+  const base = baseMacros(project, session, cast);
+  const lastOf = (role) => {
+    for (let i = turns.length - 1; i >= 0; i--) if (!role || turns[i].role === role) return contentText(turns[i].content);
+    return '';
+  };
+  const names = cast.map((e) => e.name).filter(Boolean);
+  const values = taskMacros(task, {
+    ...characterValues(cast[0] || null),
+    ...base,
+    group: names.join(', '),
+    groupNotMuted: names.join(', '),
+    notChar: [base.player, ...names.slice(1)].filter(Boolean).join(', '),
+    persona: personaText,
+    model: str(opts.model),
+    input: '',
+    lastMessage: lastOf(null),
+    lastUserMessage: lastOf('user'),
+    lastCharMessage: lastOf('assistant'),
+    lastMessageId: String(Math.max(0, (session && Array.isArray(session.messages) ? session.messages.length : turns.length) - 1)),
+    maxPrompt: String(available),
+    maxContext: String(contextTokens),
+    maxResponse: String(maxOutputTokens),
+    ...chatValues(session, opts.generationType)
+  }, vars);
+  const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  const mv = isObj(opts.macroVars) ? opts.macroVars : {};
+  const localIn = isObj(mv.local) ? mv.local : (session ? session.vars : project.story && project.story.vars);
+  const globalIn = isObj(mv.global) ? mv.global : project.memory && project.memory.vars;
+  const macroVars = { local: deepClone(isObj(localIn) ? localIn : {}), global: deepClone(isObj(globalIn) ? globalIn : {}) };
+  const banned = [];
+  const outlets = {};
+  const env = {
+    values, vars: macroVars, rng: opts.rng, seed: (session && session.id) || project.id || '', now: opts.now, banned, outlets
+  };
+  // Every distinct text is expanded once, so stateful macros ({{setvar}}, {{roll}}) run once per
+  // turn however often the budget loop reassembles the prompt.
+  const memo = new Map();
+  const R = (text, charName) => {
+    if (!text) return '';
+    const key = charName === undefined ? `\u0000${text}` : `${charName}\u0000${text}`;
+    if (memo.has(key)) return memo.get(key);
+    const out = expandMacros(text, charName === undefined ? env : { ...env, values: { ...values, char: charName } });
+    memo.set(key, out);
+    return out;
+  };
+
+  // ----- lore -----
+  const loreOn = hasSlot('lore') || hasSlot('cast');
+  const loreStateIn = opts.loreState !== undefined ? opts.loreState
+    : (session ? session.loreState : project.memory && project.memory.loreState);
+  const clock = Number.isFinite(Number(opts.turn)) ? Number(opts.turn)
+    : (session && Array.isArray(session.messages) ? session.messages.length : turns.length);
+  const lore = loreOn ? runLore({
+    entries: Array.isArray(project.codex) ? project.codex : [],
+    messages: turns.map((t) => contentText(t.content)),
+    extraText: varText,
+    settings: settings.lore,
+    state: loreStateIn,
+    turn: clock,
+    rng: opts.rng,
+    contextTokens,
+    scene: {
+      castIds: [...new Set([...explicitIds, ...cast.map((e) => e.id)])],
+      sessionId: (session && session.id) || null,
+      playerId: (session && session.playerId) || null,
+      hasSession: !!session
+    },
+    textOf: (e) => renderEntry(e, { detail: 'full', project }),
+    expandKey: (k) => R(k)
+  }) : { active: [], report: [], state: normLoreState(loreStateIn), budget: 0, loops: 0 };
+  const rowOf = new Map(lore.report.map((row) => [row.id, row]));
+  // Where each fired entry goes on this stack; entries with no place are reported, not sent.
+  const placeOf = (position) => {
+    switch (position) {
+      case 'lore': return hasSlot('lore') ? 'lore' : 'after_cast';
+      case 'before_cast': case 'examples_top': return hasSlot('cast') ? 'before_cast' : 'lore';
+      case 'after_cast': case 'examples_bottom': return hasSlot('cast') ? 'after_cast' : 'lore';
+      case 'note_top': return hasSlot('custom') ? 'note_top' : (hasSlot('lore') ? 'lore' : 'after_cast');
+      case 'note_bottom': return hasSlot('custom') ? 'note_bottom' : (hasSlot('lore') ? 'lore' : 'after_cast');
+      case 'depth': return 'depth';
+      case 'outlet': return 'outlet';
+      default: return 'lore';
+    }
+  };
+  const placed = [];
+  for (const it of lore.active) {
+    let place = placeOf(it.position);
+    if ((place === 'before_cast' || place === 'after_cast') && !hasSlot('cast')) place = hasSlot('lore') ? 'lore' : null;
+    if (place === 'lore' && !hasSlot('lore')) place = hasSlot('cast') ? 'after_cast' : null;
+    const row = rowOf.get(it.id);
+    if (!place) {
+      if (row) Object.assign(row, { fired: false, reason: 'no-place', detail: it.position });
+      continue;
+    }
+    // Only entries that fire are expanded, so their macros never run for unused lore. An outlet
+    // is pasted inline where {{outlet::name}} stands, so it carries the entry text alone.
+    const text = place === 'outlet' ? R(str(it.entry.body) || str(it.entry.summary)).trim() : R(it.text).trim();
+    if (place === 'outlet') {
+      const name = str(it.outletName);
+      if (name && text) outlets[name] = outlets[name] ? `${outlets[name]}\n${text}` : text;
+      else if (row) Object.assign(row, { fired: false, reason: 'no-place', detail: 'outlet without a name' });
+      continue;
+    }
+    if (text) placed.push({ ...it, place, text });
+  }
+
+  // ----- recall -----
+  const recallCfg = normRecall(settings.recall);
+  let recall = { chunks: [], mode: recallCfg.mode, note: '' };
+  if (opts.recall) {
+    recall = Array.isArray(opts.recall)
+      ? { chunks: opts.recall, mode: recallCfg.mode, note: '' }
+      : { chunks: opts.recall.chunks || [], mode: opts.recall.mode || recallCfg.mode, note: opts.recall.note || '' };
+  } else if (recallCfg.mode !== 'off') {
+    recall = keywordRecall(project, session, { query: recallQuery(turns, vars), castIds: cast.map((e) => e.id), chapterId, contextTokens });
+  }
+
+  const state = {
+    lore: placed,
+    cast: hasSlot('cast') ? cast.map((e) => ({ e, detail: 'full' })) : [],
+    memory: hasSlot('memory') ? memoryItems(project, session, chapterId) : [],
+    recall: (recall.chunks || []).slice(),
+    world: 'full', histStart: 0, lastTurn: null
+  };
+  const pinned = ((project.memory && project.memory.pinned) || []).map((p) => str(p && p.text)).filter(Boolean);
+  const loreAt = (place) => state.lore.filter((it) => it.place === place).map((it) => it.text);
+  const recallText = () => state.recall.map((c) => `${c.label}\n${c.text}`).join('\n\n');
+  // Slot content comes back already expanded.
   const slotContent = (slot) => {
     switch (slot) {
-      case 'rating': return str(reg.get('rating', settings.ratingId).directive);
-      case 'style': return styleSlot(reg, settings);
-      case 'genre': return (settings.genreIds || []).filter((id) => reg.has('genre', id))
-        .map((id) => str(reg.get('genre', id).directive)).filter(Boolean).join('\n');
-      case 'custom': return str(settings.customDirective);
-      case 'world': return worldSlot(project.world, state.world);
-      case 'cast': return state.cast.map((c) => renderEntry(c.e, { detail: c.detail, project })).join(state.cast.some((c) => c.detail === 'full') ? '\n\n' : '\n');
-      case 'lore': return state.lore.map((e) => renderEntry(e, { detail: 'full', project })).join('\n\n');
-      case 'memory': return [...state.memory.map((m) => m.text), pinned.length ? `Pinned facts:\n${pinned.map((p) => `- ${p}`).join('\n')}` : '']
-        .filter(Boolean).join('\n\n');
-      case 'continuity': return str(session ? session.continuity : project.memory && project.memory.continuity);
-      case 'persona': return persona();
-      case 'task': return task.instruction || '';
+      case 'rating': return R(str(reg.get('rating', settings.ratingId).directive));
+      case 'style': return R(styleSlot(reg, settings));
+      case 'genre': return R((settings.genreIds || []).filter((id) => reg.has('genre', id))
+        .map((id) => str(reg.get('genre', id).directive)).filter(Boolean).join('\n'));
+      case 'custom': return [...loreAt('note_top'), R(str(settings.customDirective)), ...loreAt('note_bottom')].filter(Boolean).join('\n\n');
+      case 'world': return R(worldSlot(project.world, state.world));
+      case 'cast': {
+        const text = state.cast.map((c) => R(renderEntry(c.e, { detail: c.detail, project }), c.e.name).trim())
+          .join(state.cast.some((c) => c.detail === 'full') ? '\n\n' : '\n');
+        const before = wrapHeading(LORE_HEADINGS.before_cast, loreAt('before_cast').join('\n\n'), R);
+        const after = wrapHeading(LORE_HEADINGS.after_cast, loreAt('after_cast').join('\n\n'), R);
+        return [before, text, after].filter(Boolean).join('\n\n');
+      }
+      case 'lore': return loreAt('lore').join('\n\n');
+      case 'memory': return R([...state.memory.map((m) => m.text), pinned.length ? `Pinned facts:\n${pinned.map((p) => `- ${p}`).join('\n')}` : '']
+        .filter(Boolean).join('\n\n'));
+      case 'recall': return recallText(); // older story text is sent as written
+      case 'continuity': return R(str(session ? session.continuity : project.memory && project.memory.continuity));
+      case 'persona': return R(personaText);
+      case 'task': return R(task.instruction || '');
       default: return '';
     }
   };
-  // Text blocks never change during budgeting; render them once.
-  const textCache = new Map(blocks.filter((b) => b.kind !== 'slot').map((b) => [b, renderMacros(b.content || '', macros).trim()]));
-  const extra = str(extraSystem) ? renderMacros(str(extraSystem), macros) : '';
+
+  // Text blocks never change during budgeting; render them once (after lore filled the outlets).
+  const textCache = new Map(blocks.filter((b) => b.kind !== 'slot').map((b) => [b, R(b.content || '').trim()]));
+  const cardReport = lead ? { id: lead.id, name: lead.name, on: cardsOn, systemPrompt: false, postHistory: false, depthPrompts: [] } : null;
+  let cardSystem = '';
+  let cardPost = '';
+  const leadEnv = (original) => ({ ...env, values: { ...values, char: lead.name || '' }, original });
+  if (card && str(card.systemPrompt)) {
+    const first = blocks.find((b) => b.kind !== 'slot' && b.position !== 'post_history' && b.position !== 'depth');
+    const text = expandMacros(card.systemPrompt, leadEnv(first ? textCache.get(first) : '')).trim();
+    if (first) textCache.set(first, text); else cardSystem = text;
+    cardReport.systemPrompt = true;
+  }
+  if (card && str(card.postHistory)) {
+    const postBlocks = blocks.filter((b) => b.kind !== 'slot' && b.position === 'post_history');
+    const original = postBlocks.map((b) => textCache.get(b)).filter(Boolean).join('\n\n');
+    const text = expandMacros(card.postHistory, leadEnv(original)).trim();
+    if (postBlocks.length) {
+      postBlocks.forEach((b, i) => textCache.set(b, i === 0 ? text : ''));
+    } else cardPost = text;
+    cardReport.postHistory = true;
+  }
+  const extra = str(extraSystem) ? R(str(extraSystem)) : '';
+  const roleOf = (r) => (['user', 'assistant', 'system'].includes(r) ? r : 'system');
 
   const turnTok = turns.map((t) => tok(contentText(t.content)));
   const assemble = () => {
@@ -283,23 +494,47 @@ export function buildProse(opts) {
     const post = [];
     const depth = [];
     const sections = [];
+    if (cardSystem) sys.push(cardSystem);
     for (const b of blocks) {
       let text = '';
       if (b.kind === 'slot') {
-        // Slot content is macro-rendered exactly once (var values are never re-expanded).
-        const c = slotContent(b.slot);
-        const rendered = c ? renderMacros(c, macros).trim() : '';
-        text = rendered ? wrapSlot(b, rendered, macros).trim() : '';
+        const c = slotContent(b.slot).trim();
+        text = c ? wrapSlot(b, c, R).trim() : '';
       } else {
         text = textCache.get(b);
       }
       sections.push({ id: b.id, name: b.name, slot: b.slot || null, position: b.position, tokens: text ? estimateTokens(text) : 0, included: !!text });
       if (!text) continue;
       if (b.position === 'post_history') post.push(text);
-      else if (b.position === 'depth') depth.push({ depth: Math.max(0, Math.floor(Number(b.depth) || 0)), role: ['user', 'assistant', 'system'].includes(b.role) ? b.role : 'system', text });
+      else if (b.position === 'depth') depth.push({ depth: Math.max(0, Math.floor(Number(b.depth) || 0)), role: roleOf(b.role), text });
       else sys.push(text);
     }
+    // A stack without a recall slot still gets recalled text, at the end of the system message.
+    if (!hasSlot('recall') && state.recall.length) {
+      const text = wrapHeading(SLOT_HEADINGS.recall, recallText(), R).trim();
+      sections.push({ id: 'recall', name: 'Recalled from earlier', slot: 'recall', position: 'system', tokens: estimateTokens(text), included: true });
+      sys.push(text);
+    }
     if (extra) sys.push(extra);
+    if (cardPost) post.push(cardPost);
+    // Card depth prompts (every character in the cast while card instructions are on), then
+    // lore at depth, grouped by depth and role as SillyTavern sends them.
+    if (cardsOn) {
+      for (const c of state.cast) {
+        const dp = cardFields(c.e).depthPrompt;
+        const text = dp ? R(dp.prompt, c.e.name).trim() : '';
+        if (text) depth.push({ depth: dp.depth, role: dp.role, text });
+      }
+    }
+    const groups = new Map();
+    for (const it of state.lore) {
+      if (it.place !== 'depth') continue;
+      const d = Math.max(0, Math.floor(Number(it.depth) || 0));
+      const key = `${d}|${roleOf(it.role)}`;
+      if (!groups.has(key)) groups.set(key, { depth: d, role: roleOf(it.role), parts: [] });
+      groups.get(key).parts.push(it.text);
+    }
+    for (const g of groups.values()) depth.push({ depth: g.depth, role: g.role, text: g.parts.join('\n') });
     const sysText = sys.join('\n\n');
     const postText = post.join('\n\n');
     let history = 0;
@@ -309,7 +544,6 @@ export function buildProse(opts) {
     return { sysText, postText, depth, sections, system, history, post: postTok, total: system + history + postTok };
   };
 
-  const available = Math.max(0, Math.floor(contextTokens - maxOutputTokens - 64));
   const cuts = [];
   let a = assemble();
   const over = () => a.total > available;
@@ -324,13 +558,26 @@ export function buildProse(opts) {
     dropped++;
   }
   if (dropped) cuts.push(`history: dropped ${dropped} oldest turn${dropped === 1 ? '' : 's'}`);
-  // 2. Lore from the lowest priority.
-  while (over() && state.lore.length) {
-    const e = state.lore.pop();
-    cuts.push(`lore: dropped "${e.name}" (priority ${Number.isFinite(Number(e.priority)) ? Number(e.priority) : 50})`);
+  // 2. Recalled text from the weakest match.
+  while (over() && state.recall.length) {
+    let worst = 0;
+    state.recall.forEach((c, i) => { if ((c.score || 0) < (state.recall[worst].score || 0)) worst = i; });
+    const [c] = state.recall.splice(worst, 1);
+    cuts.push(`recall: dropped ${c.label}${c.score !== undefined ? ` (score ${c.score})` : ''}`);
     a = assemble();
   }
-  // 3. Cast detail to summaries (least important first), then fewer characters.
+  // 3. Lore from the lowest priority (entries that ignore the budget stay).
+  while (over()) {
+    let i = state.lore.length - 1;
+    while (i >= 0 && state.lore[i].ignoreBudget) i--;
+    if (i < 0) break;
+    const [it] = state.lore.splice(i, 1);
+    const row = rowOf.get(it.id);
+    if (row) Object.assign(row, { fired: false, reason: 'cut', detail: `priority ${it.priority}` });
+    cuts.push(`lore: dropped "${it.name}" (priority ${Number.isFinite(Number(it.priority)) ? Number(it.priority) : 50})`);
+    a = assemble();
+  }
+  // 4. Cast detail to summaries (least important first), then fewer characters.
   for (let i = state.cast.length - 1; i >= 0 && over(); i--) {
     if (state.cast[i].detail === 'summary') continue;
     state.cast[i].detail = 'summary';
@@ -342,13 +589,13 @@ export function buildProse(opts) {
     cuts.push(`cast: dropped "${c.e.name}"`);
     a = assemble();
   }
-  // 4. Memory from the oldest summary.
+  // 5. Memory from the oldest summary.
   while (over() && state.memory.length) {
     const m = state.memory.shift();
     cuts.push(`memory: dropped ${m.label}`);
     a = assemble();
   }
-  // 5. World to its summary only.
+  // 6. World to its summary only.
   if (over() && hasSlot('world') && state.world === 'full' && worldSlot(project.world, 'full') !== worldSlot(project.world, 'summary')) {
     state.world = 'summary';
     cuts.push('world: reduced to name and summary');
@@ -386,10 +633,11 @@ export function buildProse(opts) {
   messages.push(...hist);
   if (a.postText) messages.push({ role: 'user', content: a.postText });
 
+  if (cardReport) cardReport.depthPrompts = cardsOn ? state.cast.filter((c) => cardFields(c.e).depthPrompt).map((c) => c.e.name) : [];
   const report = {
     tokens: { system: a.system, history: a.history, post: a.post, total: a.total },
     budget: available,
-    lore: state.lore.map((e) => e.name),
+    lore: [...state.lore.map((it) => it.name), ...lore.active.filter((it) => it.position === 'outlet' && outlets[str(it.outletName)]).map((it) => it.name)],
     cast: state.cast.map((c) => c.e.name),
     historyTurns: kept.length,
     droppedTurns: state.histStart,
@@ -400,9 +648,15 @@ export function buildProse(opts) {
     contextTokens,
     maxOutputTokens,
     castDetail: state.cast.map((c) => ({ id: c.e.id, name: c.e.name, detail: c.detail })),
-    sections: a.sections
+    sections: a.sections,
+    loreDetail: lore.report.map((row) => ({ ...row, why: loreReason(row) })),
+    recall: state.recall.map((c) => ({ id: c.id, source: c.source, name: c.name, label: c.label, score: c.score, tokens: c.tokens })),
+    recallMode: recall.mode,
+    recallNote: recall.note || '',
+    banned: [...new Set(banned)],
+    card: cardReport
   };
-  return { messages, report };
+  return { messages, report, loreState: lore.state, macroVars };
 }
 
 /**

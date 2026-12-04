@@ -15,6 +15,7 @@ import { EntrySheet, entryMenu } from '../codex-sheet.js';
 import { openCreate } from '../codex-create.js';
 import { openRelations } from '../codex-relations.js';
 import { exportCard, pickAndImportCard, pickAndImportWorldInfo, exportWorldInfoFile } from '../codex-io.js';
+import { openLoreRules, openDataBank } from '../codex-lore.js';
 import {
   ENTRY_TYPES_UI, TYPE_TABS, SORTS, typeCounts, filterEntries, entryKindLine, entryBlurb, duplicateEntry, removeEntryRefs,
   typeInfo, initials
@@ -222,7 +223,7 @@ export async function mount(el, app, params = {}) {
     export: (fmt) => exportCard(app, project, entry, fmt, { withLore: prefs.withLore }),
     toggleLore: () => { prefs.withLore = !prefs.withLore; toast(prefs.withLore ? 'Card exports now carry the world lore as a character book.' : 'Card exports carry the character only.'); },
     world: () => app.navigate(`#/p/${project.id}/world?agent=${entry.id}`),
-    play: () => app.navigate(`#/p/${project.id}/play`),
+    play: () => app.navigate(`#/p/${project.id}/play?chatWith=${entry.id}`),
     gallery: () => app.navigate(`#/p/${project.id}/gallery?asset=${entry.imageAssetId}`),
     remove: () => removeEntry(entry)
   }, prefs);
@@ -235,6 +236,8 @@ export async function mount(el, app, params = {}) {
   ], { label: 'New entry' });
   const moreMenu = (anchor) => Menu(anchor, [
     { label: 'Who is who', icon: 'users', onClick: relations },
+    { label: 'Lore rules', icon: 'sliders', onClick: () => openLoreRules(app, project) },
+    { label: 'Data bank', icon: 'folder', onClick: () => openDataBank(app, project) },
     { divider: true, label: 'Import a character card', icon: 'upload', hint: '.png .json', onClick: importCard },
     { label: 'Import world info / lorebook', icon: 'upload', hint: '.json', onClick: importWorld },
     { label: 'Export world info', icon: 'download', hint: '.json', onClick: () => exportWorldInfoFile(app, project) }
@@ -277,6 +280,8 @@ export async function mount(el, app, params = {}) {
   cmd('codex.line.character', 'New character from one line', () => create('character', 'line'), 'sparkles');
   cmd('codex.picture.character', 'New character from a picture', () => create('character', 'picture'), 'image');
   cmd('codex.relations', 'Who is who (relations)', relations, 'users');
+  cmd('codex.lore.rules', 'Lore rules (world info, card instructions, recall)', () => openLoreRules(app, project), 'sliders');
+  cmd('codex.databank', 'Data bank (notes for recall)', () => openDataBank(app, project), 'folder');
   cmd('codex.import.card', 'Import a character card', importCard, 'upload');
   cmd('codex.import.world', 'Import world info', importWorld, 'upload');
   cmd('codex.export.world', 'Export world info', () => exportWorldInfoFile(app, project), 'download');

@@ -17,9 +17,14 @@ export function starterProject(starterOrId) {
   if (!st) throw new Error(`unknown starter ${starterOrId}`);
   const locs = st.places.map((p) => newEntry('location', {
     id: `loc-${slug(p.name)}`, name: p.name, summary: p.summary,
-    fields: { kind: p.kind, description: p.description, atmosphere: p.atmosphere, visual: p.visual, features: p.features, links: [] }
+    fields: {
+      kind: p.kind, description: p.description, atmosphere: p.atmosphere, visual: p.visual, features: p.features, links: [],
+      ...(p.controlledBy || p.population ? { ext: { ...(p.controlledBy ? { controlledBy: p.controlledBy } : {}), ...(p.population ? { population: p.population } : {}) } } : {})
+    }
   }));
   const locByName = new Map(locs.map((l) => [l.name.toLowerCase(), l]));
+  // 0.3.0: nested places (parent name -> parentId).
+  st.places.forEach((p, i) => { if (p.parent && locByName.get(String(p.parent).toLowerCase())) locs[i].fields.parentId = locByName.get(String(p.parent).toLowerCase()).id; });
   st.places.forEach((p, i) => {
     for (const n of p.links || []) {
       const other = locByName.get(String(n).toLowerCase());
@@ -36,12 +41,23 @@ export function starterProject(starterOrId) {
       intimacy: c.intimacy, speechSamples: c.speechSamples, goals: c.goals, firstMessage: c.firstMessage, schedule: c.schedule,
       homeId: (locByName.get(String(c.home || '').toLowerCase()) || {}).id || null,
       ext: { workId: (locByName.get(String(c.work || '').toLowerCase()) || {}).id || null },
-      relations: (c.relations || []).map((r) => ({ targetId: null, targetName: r.targetName, kind: r.kind, note: r.note }))
+      relations: (c.relations || []).map((r) => ({ targetId: null, targetName: r.targetName, kind: r.kind, note: r.note })),
+      ...(c.faction ? { factionId: `fac-${slug(c.faction)}` } : {}), ...(c.factionRole ? { factionRole: c.factionRole } : {})
     }
   }));
   const charByName = new Map(chars.map((c) => [c.name.toLowerCase(), c]));
   for (const c of chars) for (const r of c.fields.relations) r.targetId = (charByName.get(String(r.targetName).toLowerCase()) || {}).id || null;
-  const lore = st.lore.map((l) => newEntry('lore', { id: `lore-${slug(l.name)}`, name: l.name, keys: l.keys, summary: l.summary, body: l.body, fields: { category: l.category } }));
+  // Lore with category "faction" becomes a faction entry (as projectFromStarter does); 0.3.0 faction fields.
+  const lore = st.lore.map((l) => (String(l.category).toLowerCase() === 'faction'
+    ? newEntry('faction', {
+      id: `fac-${slug(l.name)}`, name: l.name, keys: l.keys, summary: l.summary, body: l.body,
+      fields: { category: l.category, goals: l.goals || '', methods: l.methods || '', rivalIds: (l.rivals || []).map((r) => `fac-${slug(r)}`), ...(l.start ? { ext: { start: { ...l.start } } } : {}) }
+    })
+    : newEntry('lore', { id: `lore-${slug(l.name)}`, name: l.name, keys: l.keys, summary: l.summary, body: l.body, fields: { category: l.category } })));
+  for (const l of locs) {
+    const by = l.fields.ext && l.fields.ext.controlledBy;
+    if (by && lore.some((x) => x.id === `fac-${slug(by)}`)) l.fields.ext.controlledBy = `fac-${slug(by)}`;
+  }
   const chapter = newChapter({ id: 'chp-1', title: 'Chapter 1', blocks: [newBlock('prose', st.opening, { id: 'blk-1' })] });
   return newProject({
     id: `prj-${st.id}`, title: st.title, premise: st.premise, logline: st.logline,

@@ -7,6 +7,9 @@ import { PROVIDER_TEMPLATES } from './llm-providers.js';
 import {
   DEFAULT_RATING_ID, DEFAULT_STYLE_ID, DEFAULT_STACK_ID, DEFAULT_SAMPLER_ID, DEFAULT_ART_STYLE_ID
 } from '../data/index.js';
+import { normProjectLore, normRecall, normDocuments, normLoreState } from './lore-settings.js';
+import { normAssetMarks } from './face.js';
+import { normSpeech, normSpeechProviders, normVoice } from './voice.js';
 
 /** Current project/settings schema version. */
 export const SCHEMA_VERSION = 1;
@@ -48,9 +51,12 @@ const FIELD_DEFAULTS = {
     age: '', species: '', role: '', pronouns: '', occupation: '', appearance: '', visual: '',
     voice: '', personality: '', drives: '', secrets: '', backstory: '', intimacy: '',
     speechSamples: [], scenario: '', firstMessage: '', alternateGreetings: [], goals: [], relations: [],
-    isPlayer: false, homeId: null, schedule: '', expressions: {}, ext: {}
+    isPlayer: false, homeId: null, schedule: '', expressions: {}, ext: {},
+    // 0.3.0 look lock (core/images-look.js): identity, outfits, negative, LoRAs, trigger words, reference sheet.
+    look: {}
   }),
-  location: () => ({ kind: '', description: '', atmosphere: '', visual: '', parentId: null, links: [], features: [], x: null, y: null }),
+  // variants (0.3.0): place pictures per time of day / weather, { dawn: assetId, ... }.
+  location: () => ({ kind: '', description: '', atmosphere: '', visual: '', parentId: null, links: [], features: [], x: null, y: null, variants: {} }),
   faction: () => ({ goals: '', methods: '', memberIds: [], rivalIds: [] }),
   item: () => ({ description: '', properties: '', ownerId: null }),
   lore: () => ({ category: '' })
@@ -64,6 +70,12 @@ function normFields(type, fields) {
   const f = make ? fill(make(), fields) : { ...obj(fields) };
   if (type === 'character') {
     f.relations = f.relations.map((r) => fill({ targetId: null, targetName: '', kind: '', note: '' }, r));
+    // 0.3.0: the voice they speak with (core/voice.js), present only once chosen. `voice` stays the
+    // written description of how they talk.
+    if (f.speechVoice !== undefined) {
+      if (isObj(f.speechVoice)) f.speechVoice = normVoice(f.speechVoice);
+      else delete f.speechVoice;
+    }
   }
   return f;
 }
@@ -84,6 +96,11 @@ export function newEntry(type, partial = {}) {
   if (!e.id) e.id = uid('ent_');
   e.type = t;
   e.fields = normFields(t, e.fields);
+  // 0.3.0: optional lore activation settings, stored sparse (core/lore-settings.js fills defaults).
+  if (e.lore !== undefined) {
+    if (isObj(e.lore)) e.lore = { ...e.lore };
+    else delete e.lore;
+  }
   return e;
 }
 
@@ -150,11 +167,15 @@ export function newSession(partial = {}) {
   const now = nowIso();
   const s = fill({
     id: '', title: '', mode: 'adventure', playerId: null, persona: {}, castIds: [], locationId: null,
-    scenario: '', messages: [], summary: '', summarizedUpTo: 0, continuity: '', createdAt: now, updatedAt: now
+    scenario: '', messages: [], summary: '', summarizedUpTo: 0, continuity: '', createdAt: now, updatedAt: now,
+    outfits: {} // 0.3.0: { charId: outfitId } the cast wears in this session
   }, partial);
   if (!s.id) s.id = uid('ses_');
   s.persona = fill({ name: 'You', description: '' }, s.persona);
   s.messages = s.messages.filter(isObj).map((m) => newMsg(m.role || 'narrator', '', m));
+  // 0.3.0, optional: lore timers (sticky / cooldown) and {{setvar}} variables of this chat.
+  if (s.loreState !== undefined) s.loreState = normLoreState(s.loreState);
+  if (s.vars !== undefined) s.vars = { ...obj(s.vars) };
   return s;
 }
 
@@ -176,7 +197,7 @@ export function newVNLine(type, partial = {}) {
 
 /** New (or normalised) visual-novel scene. */
 export function newVNScene(partial = {}) {
-  const s = fill({ id: '', title: '', sourceLink: null, lines: [], cursor: 0, createdAt: nowIso() }, partial);
+  const s = fill({ id: '', title: '', sourceLink: null, lines: [], cursor: 0, createdAt: nowIso(), outfits: {} }, partial);
   if (!s.id) s.id = uid('vns_');
   s.lines = s.lines.filter(isObj).map((l) => newVNLine(l.type || 'narrate', l));
   return s;
@@ -220,11 +241,28 @@ export function newAgent(charId, partial = {}) {
   return a;
 }
 
-/** New (or normalised) simulation state. */
+/**
+ * New (or normalised) simulation state. 0.3.0 adds (all optional in stored documents): `id`, `name`,
+ * `scale` (house|town|city|country|world, default town), `role` (watch|live|god, default god),
+ * `playerId`, `playerSessionId`, `focusId` (the place the user is zoomed into), `castIds` /
+ * `placeIds` (null = everyone / everywhere), `worldRngState` (second rng stream for society and
+ * events), `factions`, `crowds`, `items`, `states`, `modifiers`, `weather`, `scaleRules`,
+ * `customEvents`, `checkpoints`.
+ */
 export function newSim(partial = {}) {
   const s = fill({
-    schema: 1, seed: 1, rngState: 1, clock: {}, tickMinutes: 30, settings: {}, agents: {}, log: [], stats: {}
+    schema: 1, seed: 1, rngState: 1, clock: {}, tickMinutes: 30, settings: {}, agents: {}, log: [], stats: {},
+    id: '', name: '', scale: 'town', role: 'god', playerId: null, playerSessionId: null, focusId: null, castIds: null, placeIds: null,
+    worldRngState: 0, factions: {}, crowds: {}, items: {}, states: [], modifiers: [], weather: null, scaleRules: {}, customEvents: [], checkpoints: []
   }, partial);
+  if (!s.id) s.id = uid('sim_');
+  if (!s.worldRngState) s.worldRngState = ((Number(s.seed) >>> 0) ^ 0x9e3779b9) >>> 0 || 7;
+  if (s.castIds !== null && !Array.isArray(s.castIds)) s.castIds = null;
+  if (s.placeIds !== null && !Array.isArray(s.placeIds)) s.placeIds = null;
+  s.states = s.states.filter(isObj);
+  s.modifiers = s.modifiers.filter(isObj);
+  s.customEvents = s.customEvents.filter(isObj);
+  s.checkpoints = s.checkpoints.filter((c) => isObj(c) && typeof c.state === 'string');
   s.clock = fill({ day: 1, minute: 480 }, s.clock);
   s.settings = fill({ mode: 'llm', callCap: 200, maxLog: 2000, focusLocationId: null, directorNote: '' }, s.settings);
   const agents = {};
@@ -248,8 +286,11 @@ export function newProject(partial = {}) {
   const p = fill({
     schema: SCHEMA_VERSION, kind: 'project', id: '', title: 'Untitled story', createdAt: now, updatedAt: now,
     premise: '', logline: '', coverAssetId: null, settings: {}, world: {}, codex: [], story: {}, play: {}, vn: {},
-    manga: {}, sim: null, memory: {}, gallery: [], stats: {}, index: {}
+    manga: {}, sim: null, sims: [], memory: {}, gallery: [], stats: {}, index: {},
+    assetLinks: {}, // 0.3.0: { baseAssetId: { blink, talk, video, depth } } pictures made from a picture
+    assetMarks: {} // 0.3.0: { assetId: { eyes: [[x,y],[x,y]], mouth: [x,y], size } } faces marked by hand (core/face.js)
   }, partial);
+  p.assetMarks = normAssetMarks(p.assetMarks);
   if (!p.id) p.id = uid('prj_');
   p.schema = SCHEMA_VERSION;
   p.kind = 'project';
@@ -270,6 +311,8 @@ export function newProject(partial = {}) {
   p.manga = fill({ pages: [], style: '' }, p.manga);
   p.manga.pages = p.manga.pages.filter(isObj).map(newMangaPage);
   p.sim = isObj(p.sim) ? newSim(p.sim) : null;
+  // Worlds that are not the active one (project.sim is the active world; switching swaps them).
+  p.sims = p.sims.filter(isObj).map(newSim).filter((s) => !p.sim || s.id !== p.sim.id);
   p.memory = fill({ pinned: [], continuity: '' }, p.memory);
   p.memory.pinned = p.memory.pinned.filter(isObj).map((x) => {
     const pin = fill({ id: '', text: '' }, x);
@@ -282,6 +325,15 @@ export function newProject(partial = {}) {
     return it;
   });
   p.stats = fill({ llmCalls: 0, promptTokens: 0, completionTokens: 0, cost: 0 }, p.stats);
+  // 0.3.0 lore, recall and macro state, all optional and normalised only when present.
+  if (p.settings.lore !== undefined) p.settings.lore = normProjectLore(p.settings.lore);
+  if (p.settings.recall !== undefined) p.settings.recall = normRecall(p.settings.recall);
+  if (p.settings.cardPrompts !== undefined) p.settings.cardPrompts = p.settings.cardPrompts !== false;
+  if (p.memory.documents !== undefined) p.memory.documents = normDocuments(p.memory.documents, uid);
+  if (p.memory.loreState !== undefined) p.memory.loreState = normLoreState(p.memory.loreState);
+  if (p.memory.vars !== undefined) p.memory.vars = { ...obj(p.memory.vars) };
+  if (p.memory.embeddings !== undefined && !isObj(p.memory.embeddings)) delete p.memory.embeddings;
+  if (p.story.vars !== undefined) p.story.vars = { ...obj(p.story.vars) };
   p.index = indexProject(p);
   return p;
 }
@@ -347,11 +399,17 @@ export function newAppSettings(partial = {}) {
   const imageDefaults = {
     a1111: { baseUrl: 'http://127.0.0.1:7860', useProxy: true },
     swarmui: { baseUrl: 'http://127.0.0.1:7801', useProxy: true },
-    comfyui: { baseUrl: 'http://127.0.0.1:8188', useProxy: true, workflow: '', workflowImg2img: '' },
+    comfyui: { baseUrl: 'http://127.0.0.1:8188', useProxy: true, workflow: '', workflowImg2img: '', workflowVideo: '' },
     openrouter: { providerId: 'openrouter' }
   };
   s.imageProviders = obj(s.imageProviders);
   for (const [k, d] of Object.entries(imageDefaults)) s.imageProviders[k] = fill(d, s.imageProviders[k]);
+  // 0.3.0 look lock switches, stored sparse (core/images-look.js lookSettings fills LOOK_SETTINGS).
+  s.imageLook = obj(s.imageLook);
+  // 0.3.0 voices (core/voice.js): engine, narrator voice, how dialogue is split, speed; the speech
+  // server entry (its key lives with the other keys, never here).
+  s.speech = normSpeech(s.speech);
+  s.speechProviders = normSpeechProviders(s.speechProviders);
   s.defaults = fill({ ratingId: DEFAULT_RATING_ID, styleId: DEFAULT_STYLE_ID, artStyleId: DEFAULT_ART_STYLE_ID }, s.defaults);
   return s;
 }

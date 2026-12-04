@@ -3,14 +3,19 @@
 // manuscript", and "Who you are" for an existing session.
 
 import {
-  h, signal, Modal, Drawer, Field, TextInput, TextArea, Select, Segmented, Button, toast
+  h, signal, Modal, Drawer, Field, TextInput, TextArea, Select, Segmented, Toggle, Button, toast
 } from './kit.js';
 import { entriesOfType, getEntry } from '../core/schema.js';
+import { personasOf, applyPersona, playAs } from '../core/play.js';
+import { TURN_ORDERS } from '../data/index.js';
 import { updateContinuity, updateSessionSummary, transcript } from '../core/memory.js';
 import { newChapter } from '../core/write.js';
 import { formatRoute } from './router.js';
 import { avatar } from './play-messages.js';
 import { sessionToBlocks } from './play-logic.js';
+
+// How many members a new group chat may start with (more can join later).
+const MAX_GROUP = 8;
 
 /**
  * New session dialog. Resolves the options for `startSession` or null when cancelled.
@@ -30,11 +35,15 @@ export function newSessionDialog(app, project, initial = {}) {
   const personaName = signal((initial.persona && initial.persona.name) || '');
   const personaDesc = signal((initial.persona && initial.persona.description) || '');
   const scenario = signal(initial.scenario || '');
+  const personas = personasOf(project);
+  const personaId = signal(initial.personaId || '');
+  const order = signal((initial.group && initial.group.order) || 'natural');
+  const temporary = signal(!!initial.temporary);
 
   const toggle = (id) => {
     const list = cast.peek();
     if (list.includes(id)) cast.set(list.filter((x) => x !== id));
-    else cast.set(mode.peek() === 'chat' && list.length >= 3 ? [...list.slice(1), id] : [...list, id]);
+    else cast.set(mode.peek() === 'chat' && list.length >= MAX_GROUP ? [...list.slice(1), id] : [...list, id]);
   };
 
   const castPicker = chars.length
@@ -57,9 +66,15 @@ export function newSessionDialog(app, project, initial = {}) {
       ]
     })),
     h('p.play-new-hint', null, () => (mode.get() === 'chat'
-      ? 'Chat: the characters answer you in their own voice. With one character who has a first message, it opens with that.'
+      ? 'Chat: the characters answer you in their own voice, each in their own message. It opens with their first message (swipe for the others).'
       : 'Adventure: a narrator describes the world and plays everyone you meet.')),
     Field({ label: 'Who is in the scene' }, castPicker),
+    () => (mode.get() === 'chat' && cast.get().length > 1
+      ? Field({ label: 'Who answers', hint: (TURN_ORDERS.find((o) => o.id === order.get()) || {}).hint || '' }, Segmented({
+        value: order, ariaLabel: 'Who answers', size: 'sm', class: 'play-new-seg play-new-order',
+        options: TURN_ORDERS.map((o) => ({ value: o.id, label: o.label, title: o.hint }))
+      }))
+      : null),
     h('div.play-new-row', null,
       Field({ label: 'Where' }, Select({
         value: locationId, ariaLabel: 'Where',
@@ -71,11 +86,18 @@ export function newSessionDialog(app, project, initial = {}) {
       }))),
     () => (who.get() === 'character'
       ? Field({ label: 'Play as' }, Select({ value: playerId, ariaLabel: 'Play as', options: [{ value: '', label: 'Pick a character' }, ...chars.map((e) => ({ value: e.id, label: e.name }))] }))
-      : h('div.play-new-row', null,
-        Field({ label: 'Your name' }, TextInput({ value: personaName, placeholder: 'You', class: 'play-persona-name' })),
-        Field({ label: 'About you', hint: 'Optional. How the story sees you.' }, TextInput({ value: personaDesc, placeholder: 'A stranger with a wet coat and a debt to pay' })))),
+      : h('div.col.gap-3', null,
+        personas.length ? Field({ label: 'A saved persona', hint: 'Or leave it on "Type it here". A persona locked to one of them is used unless you pick another.' }, Select({
+          value: personaId, ariaLabel: 'A saved persona',
+          options: [{ value: '', label: 'Type it here' }, ...personas.map((p) => ({ value: p.id, label: p.name }))]
+        })) : null,
+        () => (personaId.get() ? null : h('div.play-new-row', null,
+          Field({ label: 'Your name' }, TextInput({ value: personaName, placeholder: 'You', class: 'play-persona-name' })),
+          Field({ label: 'About you', hint: 'Optional. How the story sees you.' }, TextInput({ value: personaDesc, placeholder: 'A stranger with a wet coat and a debt to pay' })))))),
     Field({ label: 'Opening', hint: 'Optional. Where and how the scene starts; leave empty and the story decides.' },
-      TextArea({ value: scenario, rows: 3, autosize: true, maxRows: 8, read: true, class: 'play-scenario', placeholder: 'Midnight. The harbour bell rings though there is no wind…' })));
+      TextArea({ value: scenario, rows: 3, autosize: true, maxRows: 8, read: true, class: 'play-scenario', placeholder: 'Midnight. The harbour bell rings though there is no wind…' })),
+    Field({ label: 'Temporary', hint: 'Not saved until you press Keep. Close it and it is gone.', inline: true },
+      Toggle({ checked: temporary, class: 'play-new-temp' })));
 
   const m = Modal({
     title: 'New session', size: 'lg', body, icon: 'theater', class: 'play-new-modal',
@@ -86,14 +108,20 @@ export function newSessionDialog(app, project, initial = {}) {
         label: 'Start', variant: 'primary', icon: 'play', kbd: 'ctrl+enter',
         onClick: () => {
           const asChar = who.peek() === 'character' && playerId.peek();
-          resolve({
+          const castIds = cast.peek().filter((id) => id !== (asChar ? playerId.peek() : null));
+          const saved = !asChar && personaId.peek() ? personaId.peek() : null;
+          const out = {
             mode: mode.peek(),
-            castIds: cast.peek().filter((id) => id !== (asChar ? playerId.peek() : null)),
+            castIds,
             locationId: locationId.peek() || null,
             playerId: asChar ? playerId.peek() : null,
-            persona: asChar ? undefined : { name: personaName.peek().trim() || 'You', description: personaDesc.peek().trim() },
+            persona: asChar || saved ? undefined : { name: personaName.peek().trim() || 'You', description: personaDesc.peek().trim() },
             scenario: scenario.peek().trim()
-          });
+          };
+          if (saved) out.personaId = saved;
+          if (mode.peek() === 'chat' && castIds.length > 1 && order.peek() !== 'natural') out.group = { order: order.peek() };
+          if (temporary.peek()) out.temporary = true;
+          resolve(out);
         }
       }
     ]
@@ -212,21 +240,28 @@ export function manuscriptDialog(app, project, session) {
  */
 export function whoDialog(app, project, session, onChange) {
   const chars = entriesOfType(project, 'character').filter((e) => e.enabled !== false);
+  const personas = personasOf(project);
   const playerId = signal(session.playerId || '');
+  const personaId = signal(session.personaId || '');
   const name = signal((session.persona && session.persona.name) || 'You');
   const desc = signal((session.persona && session.persona.description) || '');
   const body = h('div.col.gap-3', null,
     Field({ label: 'Play as' }, Select({ value: playerId, ariaLabel: 'Play as', options: [{ value: '', label: 'Yourself (a persona)' }, ...chars.map((e) => ({ value: e.id, label: e.name }))] })),
     () => (playerId.get() ? h('p.dim', null, `You speak and act as ${(getEntry(project, playerId.get()) || {}).name}.`)
-      : h('div.col.gap-3', null, Field({ label: 'Your name' }, TextInput({ value: name })), Field({ label: 'About you' }, TextArea({ value: desc, rows: 3, autosize: true })))));
+      : h('div.col.gap-3', null,
+        personas.length ? Field({ label: 'A saved persona' }, Select({ value: personaId, ariaLabel: 'A saved persona', options: [{ value: '', label: 'Type it here' }, ...personas.map((p) => ({ value: p.id, label: p.name }))] })) : null,
+        () => (personaId.get() ? null : h('div.col.gap-3', null, Field({ label: 'Your name' }, TextInput({ value: name })), Field({ label: 'About you' }, TextArea({ value: desc, rows: 3, autosize: true })))))));
   const m = Modal({
     title: 'Who you are', size: 'sm', icon: 'user', body,
     actions: [{ label: 'Cancel', variant: 'quiet' }, {
       label: 'Save', variant: 'primary',
       onClick: () => {
-        session.playerId = playerId.peek() || null;
-        session.persona = { name: name.peek().trim() || 'You', description: desc.peek().trim() };
-        if (session.playerId) session.castIds = session.castIds.filter((id) => id !== session.playerId);
+        if (playerId.peek()) playAs(session, playerId.peek());
+        else if (personaId.peek()) applyPersona(project, session, personaId.peek());
+        else {
+          applyPersona(project, session, null);
+          session.persona = { name: name.peek().trim() || 'You', description: desc.peek().trim() };
+        }
         app.saveProject();
         onChange();
       }

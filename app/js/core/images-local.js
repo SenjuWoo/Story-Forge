@@ -5,10 +5,41 @@
 import { sleep } from './util.js';
 import {
   ImageError, send, sendQuiet, ensureOk, readJson, getJson, postJson, fetchImageData, b64ToDataUrl,
-  wasAborted, aborted, whilePolling, cachedList, baseOf, familyText
+  wasAborted, aborted, whilePolling, cachedList, baseOf, familyText, nameTokens
 } from './images-net.js';
+import { FACE_PASS, VIDEO_FAMILIES, VIDEO_DEFAULTS } from '../data/visuals.js';
+import { loraName } from './images-look.js';
 
 const LIST_MS = 60000;
+
+/**
+ * The prompt SwarmUI receives: the picture's prompt, then the LoRAs (`<lora:name:weight>`), then
+ * the face pass (`<segment:face,creativity,threshold>` and the face prompt). Order matters: text
+ * after a segment tag is that segment's prompt, and a LoRA inside a segment applies only there.
+ */
+export function swarmPromptText(prompt, loras = [], face = null) {
+  const F = FACE_PASS.swarm;
+  const lt = (loras || []).map((l) => `<lora:${loraName(l.name, 'swarmui')}:${l.weight}>`).join(' ');
+  const seg = face && face.prompt ? `<segment:${F.target},${F.creativity},${F.threshold}> ${face.prompt}` : '';
+  return [prompt, lt, seg].filter(Boolean).join(' ');
+}
+
+/**
+ * The video family of a model (VIDEO_FAMILIES) when it can turn a still into a video, else null.
+ * @param {string|{ id: string, arch?: string }} model
+ */
+export function videoFamily(model) {
+  const name = typeof model === 'string' ? model : `${(model && model.arch) || ''} ${(model && model.id) || ''}`;
+  const words = new Set(nameTokens(name));
+  const flat = familyText(name);
+  for (const f of VIDEO_FAMILIES) {
+    if (!f.words.some((w) => words.has(w))) continue;
+    if (f.needs && !flat.includes(f.needs)) continue;
+    if (f.i2v.length && !f.i2v.some((k) => flat.includes(k))) continue;
+    return f;
+  }
+  return null;
+}
 
 // ---------- SwarmUI ----------
 
@@ -107,7 +138,7 @@ export async function swarmui(env, req) {
     if (!model) throw new ImageError('failed', 'SwarmUI lists no models. Put a checkpoint in its Models/Stable-Diffusion folder (or let SwarmUI download one), then refresh the list in Settings.');
   }
   const body = {
-    images: 1, prompt: req.prompt, negativeprompt: req.negative || '', width: req.width, height: req.height, model, seed: req.seed,
+    images: 1, prompt: swarmPromptText(req.prompt, req.loras, req.face), negativeprompt: req.negative || '', width: req.width, height: req.height, model, seed: req.seed,
     steps: req.steps ?? undefined, cfgscale: req.cfg ?? undefined, sampler: req.sampler || undefined, scheduler: req.scheduler || undefined,
     sigmashift: req.shift ?? undefined, fluxguidancescale: req.guidance ?? undefined
   };
@@ -143,7 +174,62 @@ export async function swarmui(env, req) {
   const path = Array.isArray(out.r.images) ? out.r.images[0] : null;
   if (!path) throw new ImageError('failed', 'SwarmUI returned no image');
   const dataUrl = /^data:/.test(path) ? path : await fetchImageData(env, /^https?:/i.test(path) ? path : swarmViewUrl(base, path), 'SwarmUI');
-  return { dataUrl, model, init: !!req.init, cutout };
+  return { dataUrl, model, init: !!req.init, cutout, loras: req.loras || [] };
+}
+
+/**
+ * SwarmUI LoRAs (ListModels, subtype LoRA): id = the path SwarmUI's prompt syntax takes.
+ * @returns {Promise<Array<{ id, name, hint }>>}
+ */
+export async function swarmLoras(env, { refresh = false } = {}) {
+  const base = baseOf(env.baseUrl, SWARM_DEFAULT_URL);
+  return cachedList(env.state, `swarmui-lora:${base}`, LIST_MS, refresh, async () => {
+    const { r } = await swarmCall(env, base, 'ListModels', { path: '', depth: 10, subtype: 'LoRA', sortBy: 'Name', allowRemote: true });
+    return (Array.isArray(r.files) ? r.files : []).filter((f) => f && f.name).map((f) => {
+      const id = loraName(String(f.name), 'swarmui');
+      return { id, name: String(f.title || id.split('/').pop()), hint: String(f.architecture || f.compat_class || '') };
+    });
+  });
+}
+
+const VIDEO_EXT = /\.(webm|mp4|mov|webp|gif)(\?|$)/i;
+const VIDEO_MIME = { webm: 'video/webm', mp4: 'video/mp4', mov: 'video/quicktime', webp: 'image/webp', gif: 'image/gif' };
+
+/**
+ * SwarmUI picture to video: the still goes in as the init image with creativity 0 (SwarmUI then
+ * skips the image model) and the video model of the "Image To Video" group turns it into frames.
+ * Parameter names as ListT2IParams reports them. Resolves { dataUrl, mime, model }.
+ */
+export async function swarmVideo(env, req) {
+  const base = baseOf(env.baseUrl, SWARM_DEFAULT_URL);
+  if (!req.videoModel) throw new ImageError('failed', 'SwarmUI has no video model that can start from a picture.');
+  let model = env.model;
+  if (!model) model = pickModel((await swarmModels(env)).filter((m) => !videoFamily(m)), req.family);
+  const d = VIDEO_DEFAULTS;
+  const body = {
+    images: 1, prompt: req.prompt || '', negativeprompt: req.negative || '', width: req.width, height: req.height, seed: req.seed, model: model || undefined,
+    initimage: req.init.dataUrl, initimagecreativity: 0, videomodel: req.videoModel,
+    videoframes: req.frames || d.frames, videofps: req.fps || d.fps, videoformat: req.format || d.format, videosteps: req.steps || d.steps,
+    videocfg: req.cfg ?? d.cfg ?? undefined
+  };
+  if (typeof env.onProgress === 'function') env.onProgress({ processing: 1, queue: 0, wait: 0, done: false });
+  let out;
+  try {
+    out = await swarmCall(env, base, 'GenerateText2Image', body);
+  } catch (err) {
+    if (wasAborted(env, err)) {
+      await swarmStop(env, base);
+      throw aborted(err);
+    }
+    throw err;
+  }
+  const list = Array.isArray(out.r.images) ? out.r.images.map(String) : [];
+  const path = list.find((p) => VIDEO_EXT.test(p) || /^data:(video|image\/(webp|gif))/.test(p)) || list[list.length - 1];
+  if (!path) throw new ImageError('failed', 'SwarmUI returned no video');
+  let dataUrl = /^data:/.test(path) ? path : await fetchImageData(env, /^https?:/i.test(path) ? path : swarmViewUrl(base, path), 'SwarmUI');
+  const ext = (VIDEO_EXT.exec(path) || [])[1];
+  if (ext && /^data:application\/octet-stream/.test(dataUrl)) dataUrl = dataUrl.replace(/^data:[^;,]+/, `data:${VIDEO_MIME[ext.toLowerCase()]}`);
+  return { dataUrl, model: req.videoModel };
 }
 
 // ---------- Automatic1111 / Forge ----------
@@ -175,11 +261,31 @@ export async function a1111Samplers(env) {
   return { samplers, schedulers };
 }
 
+/** Automatic1111 LoRAs from /sdapi/v1/loras (id = the name `<lora:name:weight>` takes). */
+export async function a1111Loras(env, { refresh = false } = {}) {
+  const base = baseOf(env.baseUrl, A1111_DEFAULT_URL);
+  return cachedList(env.state, `a1111-lora:${base}`, LIST_MS, refresh, async () => {
+    const list = await getJson(env, `${base}/sdapi/v1/loras`, 'Automatic1111');
+    return (Array.isArray(list) ? list : []).filter((l) => l && l.name).map((l) => ({ id: String(l.name), name: String(l.alias || l.name), hint: '' }));
+  });
+}
+
+/** Which helper scripts Automatic1111 has (/sdapi/v1/scripts): { adetailer }. */
+export async function a1111Scripts(env, { refresh = false } = {}) {
+  const base = baseOf(env.baseUrl, A1111_DEFAULT_URL);
+  return cachedList(env.state, `a1111-scripts:${base}`, LIST_MS, refresh, async () => {
+    const j = await getJson(env, `${base}/sdapi/v1/scripts`, 'Automatic1111');
+    const names = [...(Array.isArray(j && j.txt2img) ? j.txt2img : []), ...(Array.isArray(j && j.img2img) ? j.img2img : [])].map((s) => String(s).toLowerCase());
+    return { adetailer: names.includes('adetailer') };
+  });
+}
+
 /** Automatic1111 txt2img / img2img with model override, steps, CFG, sampler and scheduler. */
 export async function a1111(env, req) {
   const base = baseOf(env.baseUrl, A1111_DEFAULT_URL);
+  const loraText = (req.loras || []).map((l) => `<lora:${loraName(l.name, 'a1111')}:${l.weight}>`).join(' ');
   const body = {
-    prompt: req.prompt, negative_prompt: req.negative || '', width: req.width, height: req.height, steps: req.steps ?? 24, seed: req.seed,
+    prompt: [req.prompt, loraText].filter(Boolean).join(' '), negative_prompt: req.negative || '', width: req.width, height: req.height, steps: req.steps ?? 24, seed: req.seed,
     cfg_scale: req.cfg ?? undefined, sampler_name: req.sampler || undefined, scheduler: req.scheduler || undefined,
     override_settings: env.model ? { sd_model_checkpoint: env.model } : undefined
   };
@@ -188,6 +294,20 @@ export async function a1111(env, req) {
     route = 'img2img';
     body.init_images = [req.init.dataUrl];
     body.denoising_strength = req.init.strength;
+  }
+  // Face pass through ADetailer when this WebUI has it (args: enable, skip img2img, one unit).
+  let face = false;
+  if (req.face && req.face.prompt) {
+    let scripts = { adetailer: false };
+    try {
+      scripts = await a1111Scripts(env);
+    } catch (err) {
+      if (wasAborted(env, err)) throw aborted(err);
+    }
+    if (scripts.adetailer) {
+      face = true;
+      body.alwayson_scripts = { ADetailer: { args: [true, false, { ad_model: FACE_PASS.adetailer.model, ad_prompt: req.face.prompt, ad_denoising_strength: FACE_PASS.adetailer.denoise }] } };
+    }
   }
   const request = send(env, `${base}/sdapi/v1/${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   let res;
@@ -214,7 +334,7 @@ export async function a1111(env, req) {
   } catch {
     info = {};
   }
-  return { dataUrl: b64ToDataUrl(img, 'image/png'), model: env.model || info.sd_model_name || '', init: !!req.init, seed: Number.isFinite(Number(info.seed)) ? Number(info.seed) : undefined };
+  return { dataUrl: b64ToDataUrl(img, 'image/png'), model: env.model || info.sd_model_name || '', init: !!req.init, seed: Number.isFinite(Number(info.seed)) ? Number(info.seed) : undefined, face, loras: req.loras || [] };
 }
 
 // ---------- probes ----------

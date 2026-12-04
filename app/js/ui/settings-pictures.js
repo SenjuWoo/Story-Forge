@@ -154,8 +154,10 @@ function providerBlock(app, id, p, save) {
   () => h('p.set-note.dim.set-img-profile-note', null, profile().note || ''));
 
   if (caps.params) parts.push(paramsBlock(app, id, conf, profile, set, models));
-  if (id === 'comfyui') parts.push(workflowBlock(app, conf, set, prof));
-  parts.push(testRow(app, id, p, conf));
+  if (id === 'comfyui') parts.push(workflowBlock(app, conf, set, prof), videoWorkflowBlock(app, conf, set));
+  const support = signal(null); // what "Test" found for the consistency block
+  parts.push(testRow(app, id, p, conf, support));
+  parts.push(consistencyBlock(app, id, p, conf, set, support));
   if (local) models.load(false);
   return h('div.set-img-provider', { dataset: { imageProvider: id } }, ...parts);
 }
@@ -326,7 +328,113 @@ function workflowBlock(app, conf, set, prof) {
         () => report((check.get() || {}).b, 'Repaint workflow'))));
 }
 
-function testRow(app, id, p, conf) {
+/** ComfyUI picture to video: the user's video workflow (it loads the still through %image%). */
+function videoWorkflowBlock(app, conf, set) {
+  const text = signal(conf.workflowVideo || '');
+  const check = signal(null);
+  const runCheck = async () => {
+    const m = await engine();
+    if (!m) return;
+    const r = text.peek().trim() ? m.validateWorkflow(text.peek()) : null;
+    if (r && r.ok && !r.canImg2img) r.errors = [...r.errors, 'It has no %image%, so it cannot start from the picture.'];
+    if (r && r.errors.length) r.ok = false;
+    check.set(r);
+  };
+  const commit = (v) => { text.set(v); set('workflowVideo', v); runCheck(); };
+  runCheck();
+  return h('details.set-img-video', { open: !!String(conf.workflowVideo || '').trim() || null },
+    h('summary', null, 'Picture to video (optional)'),
+    h('p.set-note.dim', null, 'A ComfyUI workflow that turns a still into a short video (Wan image-to-video, LTX Video and the like), exported with Workflow > Export (API). It loads the picture with %image% and ends in a video or animated output node (SaveAnimatedWEBP, SaveVideo, SaveWEBM, VideoCombine). %prompt% %negative% %seed% %width% %height% %steps% %cfg% work too. With it set, pictures in the gallery get "Bring it to life as a video".'),
+    h('div.set-row', null, Button({
+      label: 'Load a file', icon: 'upload', size: 'sm', variant: 'quiet',
+      onClick: async () => { const [file] = await pickFile({ accept: '.json,application/json' }); if (file) commit(await readFileAsText(file)); }
+    })),
+    Field({ label: 'Video workflow' }, TextArea({ value: text, rows: 4, maxRows: 16, autosize: true, mono: true, class: 'set-img-workflow-video', ariaLabel: 'ComfyUI video workflow', onChange: commit })),
+    () => {
+      const r = check.get();
+      if (!r) return null;
+      return h('div.set-img-check', { 'data-ok': String(!!r.ok) },
+        h('p.set-result', { 'data-ok': String(!!r.ok) }, icon(r.ok ? 'check' : 'warn', { size: 14 }), h('span', null, r.ok ? `Video workflow: ${r.nodes} nodes, uses ${r.placeholders.map((x) => `%${x}%`).join(' ')}.` : 'The video workflow cannot run yet.')),
+        r.errors.length ? h('ul.set-img-errors', null, r.errors.map((x) => h('li', null, x))) : null);
+    });
+}
+
+const FACE_TEST_PROMPT = 'portrait of an adult woman, face in focus, upper body, looking at viewer, simple background';
+
+/**
+ * "Keeping characters consistent": the look lock switches (stored in settings.imageLook) and,
+ * after Test, what this server supports (LoRAs, face sharpening, picture to video, weights).
+ */
+function consistencyBlock(app, id, p, conf, set, support) {
+  const s = app.settings;
+  if (!s.imageLook || typeof s.imageLook !== 'object') s.imageLook = {};
+  const look = s.imageLook;
+  const save = () => app.saveSettings();
+  const put = (key, value) => { look[key] = value; save(); };
+  const ls = signal(null);
+  engine().then((m) => { if (m) ls.set(m.lookSettings(s)); });
+  const v = (key, fallback) => { const x = ls.get(); return x ? x[key] : fallback; };
+  const caps = p.caps || {};
+  const faceBusy = signal(false);
+  const testFace = () => app.task('Test face sharpening', async (sig) => {
+    faceBusy.set(true);
+    try {
+      const m = await engine();
+      // Forced on: the picture comes back only when the server ran the face pass.
+      await m.generateImage(app.ctx, { prompt: FACE_TEST_PROMPT, width: 512, height: 640, seed: 7, signal: sig, raw: true, face: { prompt: 'adult woman, detailed face' } });
+      set('features', { ...(conf.features || {}), faceFix: true });
+      support.set({ ...(support.peek() || {}), faceFix: true });
+      toast('Face sharpening works on this server: it is on for single-character pictures.', { tone: 'ok' });
+    } catch (err) {
+      if (!sig.aborted) toast(`Face sharpening did not work here: ${(err && err.message) || err}`, { tone: 'warn' });
+    } finally {
+      faceBusy.set(false);
+    }
+  }, { silent: true });
+
+  const line = (ok, text) => h('li', { 'data-ok': String(ok) }, icon(ok === true ? 'check' : ok === 'maybe' ? 'info' : 'x', { size: 13 }), h('span', null, text));
+  const supportList = () => {
+    const r = support.get();
+    if (!r) return h('p.set-note.dim', null, 'Press Test above to see what this server supports.');
+    if (r.busy) return h('p.set-result', { 'data-ok': 'busy' }, Spinner({ size: 12 }), 'Asking the server what it supports...');
+    return h('ul.set-look-support', null,
+      line(!!r.weights, r.weights ? 'Identity weights: this model reads (tag:1.15)' : 'Identity weights: not for this model (natural sentences); opposites and the never-list still go into the negative'),
+      caps.lora ? line(!!r.lora, r.lora ? `LoRAs: ${r.loras} on the server` : (id === 'comfyui' ? 'LoRAs: your workflow has no %loras%' : 'LoRAs: the server did not list them')) : line(false, 'LoRAs: not on this image source'),
+      caps.faceFix ? line(r.faceFix === true ? true : r.faceFix === 'unproven' ? 'maybe' : false,
+        r.faceFix === true ? 'Face sharpening: works here' : r.faceFix === 'unproven' ? 'Face sharpening: not proven yet (SwarmUI fetches its face finder on first use)' : 'Face sharpening: ADetailer is not installed') : line(false, 'Face sharpening: not on this image source'),
+      caps.video ? line(!!r.video, r.video ? `Picture to video: ${r.videoModels.map(shortName).join(', ')}` : (id === 'comfyui' ? 'Picture to video: set a video workflow below' : 'Picture to video: no video model that starts from a picture')) : line(false, 'Picture to video: not on this image source'));
+  };
+
+  return h('div.set-look', { dataset: { look: '' } },
+    h('h4.set-look-title', null, 'Keeping characters consistent'),
+    h('p.set-note.dim', null, 'Each character keeps one identity in every picture: identity tags leaned on, the opposite hair and eye colours and a second figure in the negative, their LoRAs, a face pass, and a look check that repaints a picture that drifted. Each switch falls back quietly where the server cannot do it.'),
+    () => h('div.set-grid', null,
+      Field({ label: 'Lean on identity', inline: true, hint: 'Weights the identity tags where the model reads weights; opposites in the negative.' },
+        Toggle({ checked: v('pressure', true), class: 'set-look-pressure', onChange: (b) => put('pressure', b) })),
+      Field({ label: 'Identity weight' }, TextInput({ value: String(v('weight', 1.15)), type: 'number', size: 'sm', ariaLabel: 'Identity weight', class: 'set-look-weight', onChange: (x) => put('weight', Number(x)) })),
+      Field({ label: 'Sharpen faces', hint: 'Auto: on where Test proved the server can.' }, Select({
+        value: v('faceFix', 'auto'), size: 'sm', ariaLabel: 'Sharpen faces', class: 'set-look-face',
+        options: [{ value: 'auto', label: 'Auto' }, { value: 'on', label: 'On' }, { value: 'off', label: 'Off' }], onChange: (x) => put('faceFix', x)
+      })),
+      Field({ label: 'Look check', hint: 'Compares a new picture with the portrait and repaints it when it drifted.' }, Select({
+        value: v('lookCheck', 'colours'), size: 'sm', ariaLabel: 'Look check', class: 'set-look-check',
+        options: [{ value: 'off', label: 'Off' }, { value: 'colours', label: 'Colours' }, { value: 'model', label: 'Colours and a vision model' }], onChange: (x) => { put('lookCheck', x); ls.set({ ...ls.peek(), lookCheck: x }); }
+      })),
+      Field({ label: 'Repaints', hint: 'At most this many automatic repaints; the best picture is kept.' }, Select({
+        value: v('repaints', 2), size: 'sm', ariaLabel: 'Repaints', class: 'set-look-repaints',
+        options: [0, 1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) })), onChange: (x) => put('repaints', x)
+      })),
+      Field({ label: 'Paint from references', inline: true, hint: 'Full-body pictures and scenes start from the full-body reference.' },
+        Toggle({ checked: v('references', true), class: 'set-look-refs', onChange: (b) => put('references', b) })),
+      v('lookCheck') === 'model' ? Field({ label: 'My vision model can see pictures', inline: true, hint: 'For local servers that do not say so. The vision role in Models answers the look question.' },
+        Toggle({ checked: v('writerSees', false), class: 'set-look-sees', onChange: (b) => put('writerSees', b) })) : null),
+    h('div.set-look-support-wrap', null, h('span.set-look-sub', null, 'This server'), supportList),
+    caps.faceFix && id === 'swarmui' ? h('div.set-row', null,
+      Button({ label: 'Test face sharpening', icon: 'user', size: 'sm', variant: 'ghost', class: 'set-look-facetest', busy: faceBusy, onClick: testFace }),
+      h('span.faint', null, 'Paints one small portrait with the face pass. The first run may take longer while SwarmUI fetches its face finder.')) : null);
+}
+
+function testRow(app, id, p, conf, support = null) {
   const out = signal(null);
   const test = () => app.task('Test image', async (sig) => {
     out.set({ busy: true });
@@ -340,6 +448,11 @@ function testRow(app, id, p, conf) {
         ok: true, src: asset.dataUrl,
         text: `${asset.width}x${asset.height} in ${mm.seconds ?? '?'} s${mm.model ? ` by ${shortName(mm.model)}` : ''} · seed ${mm.seed ?? asset.seed}`
       });
+      // What this server supports for keeping characters consistent (never fails the test).
+      if (support && typeof m.probeImageFeatures === 'function') {
+        support.set({ busy: true });
+        support.set(await m.probeImageFeatures(app.ctx, id, { signal: sig }).catch(() => null));
+      }
     } catch (err) {
       if (sig.aborted) { out.set(null); return; }
       out.set({ ok: false, text: explainImageError(app, err, p.name, conf, !!p.local) });

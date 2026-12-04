@@ -9,6 +9,10 @@
 //             relations[{ targetName, kind, note }], home, work, schedule, firstMessage }
 //   places: { name, kind, summary, description, atmosphere, visual, features[], links[] }
 //   lore:   { name, category, keys[], summary, body }
+// Optional (0.3.0, starters-worlds.js): scale, art: false, places[].parent / controlledBy / population,
+// cast[].faction / factionRole, faction lore goals / methods / rivals[] / start.
+
+import { WORLD_STARTERS } from './starters-worlds.js';
 
 export const STARTERS = [
   {
@@ -333,5 +337,7 @@ export const STARTERS = [
       { title: 'Under the mountain', summary: 'Ysolde breaks the seal and goes down. What she finds, and what she is willing to burn to bring it back, decides who sits the throne at dawn.' }
     ],
     opening: 'Ash was falling on the capital when Ysolde Karrow rode in through the Penitent\'s Gate, and it was not a feast day.\n\nIt settled on her cloak and on the mane of the borrowed horse, fine and grey and faintly warm, the way it had fallen in the stories her mother told about the year the god burned. The guards on the gate did not look up at it. That frightened her more than the ash did.\n\nIn her saddlebag was a letter with the queen\'s seal, written in the queen\'s hand. Come home. I was wrong. I need my sword.\n\nThe hand was perfect. That was the trouble. Maelis had never once in her life formed a letter g that neatly.'
-  }
+  },
+  // 0.3.0: worlds at other scales (a shared house, a country); see starters-worlds.js.
+  ...WORLD_STARTERS
 ];

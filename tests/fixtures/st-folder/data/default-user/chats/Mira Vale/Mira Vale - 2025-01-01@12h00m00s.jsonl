@@ -1,0 +1,4 @@
+{"user_name":"Wren","character_name":"Mira Vale","create_date":"2025-01-01@12h00m00s","chat_metadata":{"note_prompt":"","note_depth":4}}
+{"name":"Mira Vale","is_user":false,"is_system":false,"send_date":"January 1, 2025 12:00pm","mes":"\"You're late,\" Mira says, not looking up from the tide table.","swipes":["\"You're late,\" Mira says, not looking up from the tide table.","Mira taps the clock."],"swipe_id":0}
+{"name":"Wren","is_user":true,"is_system":false,"send_date":"January 1, 2025 12:01pm","mes":"The fog held me up."}
+{"name":"Mira Vale","is_user":false,"is_system":false,"send_date":"January 1, 2025 12:02pm","mes":"Fog holds everyone up. Sit."}

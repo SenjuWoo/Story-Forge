@@ -7,7 +7,7 @@ import { paintBackdrop, seedPictures } from './vn-shot.js';
 
 /**
  * Drive the Play view into a screenshot state.
- * @param {string} shot play-new | play-chat
+ * @param {string} shot play-new | play-chat | play-stage
  * @param {{ app: object, project: object, select: Function, newSession: Function, list: object, bump: Function, suggestions: object }} v
  */
 export async function runShot(shot, v) {
@@ -18,7 +18,9 @@ export async function runShot(shot, v) {
   if (shot === 'play-new') { v.newSession(); return; }
   const chars = entriesOfType(project, 'character');
   const place = entriesOfType(project, 'location')[0];
-  const s = await startSession(app.ctx, project, { mode: 'chat', castIds: chars.slice(0, 2).map((c) => c.id), locationId: place && place.id, persona: { name: 'Wren', description: '' }, title: 'Lanterns at the Gull' });
+  // A group of three answering in turn (0.3.0); play-stage shows it in the Stage layout.
+  const s = await startSession(app.ctx, project, { mode: 'chat', castIds: chars.slice(0, 3).map((c) => c.id), locationId: place && place.id, persona: { name: 'Wren', description: '' }, title: 'Lanterns at the Gull', group: { order: 'list' } });
+  if (shot === 'play-stage') s.live = { layout: 'stage' };
   await playTurn(app.ctx, project, s, { input: 'I shake the rain off my coat and take the stool nearest the fire', inputMode: 'do' });
   await playTurn(app.ctx, project, s, { input: 'Who keeps a lamp burning in the lighthouse, if nobody lives there?', inputMode: 'say' });
   const r = await playTurn(app.ctx, project, s, { input: 'Ask Tobias where he was the night the bell rang', inputMode: 'do' });

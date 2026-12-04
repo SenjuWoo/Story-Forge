@@ -5,8 +5,19 @@ import { STARTERS } from '../../data/index.js';
 import { projectFromStarter } from '../../core/forge.js';
 import { cardFromPng } from '../../core/cards.js';
 import { buildCardFile, importCardBytes, buildWorldInfoFile, importWorldInfoInto, isPng } from '../codex-io.js';
+import { openLoreRules, openDataBank } from '../codex-lore.js';
+import { cardFields } from '../../core/cards-prompt.js';
+
+// Pick an option of a kit Select by its visible text and fire the change.
+function choose(select, label) {
+  const i = [...select.options].findIndex((o) => o.textContent.trim() === label);
+  select.selectedIndex = i;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  return i >= 0;
+}
 
 let projectId = null;
+let returnTo = null;
 
 async function starterProject(app) {
   const p = await app.addProject(projectFromStarter(STARTERS[0]));
@@ -186,6 +197,71 @@ export const steps = [
       expect(added.length === lore.length, `imported ${added.length} of ${lore.length}`);
       await waitFor(() => document.querySelectorAll('.cx-row').length === lore.length);
       expect(added.some((e) => e.name === lore[0].name), 'names survive');
+    }
+  },
+  {
+    name: 'lore: "When this is used" writes entry.lore; the depth controls follow the position',
+    async run(app, { go, waitFor, expect }) {
+      // Later suites expect the story that was open before these steps; the last step goes back.
+      returnTo = project(app) ? project(app).id : null;
+      await go(`#/p/${projectId}/codex`);
+      await waitFor(() => project(app) && project(app).id === projectId);
+      const p = project(app);
+      const e = p.codex.find((x) => x.type !== 'character');
+      await go(`#/p/${p.id}/codex/${e.id}`);
+      await waitFor(() => sheetId() === e.id);
+      const when = await waitFor('.cx-sheet [data-section="when"]');
+      const depthRow = when.querySelector('.cx-lore-depth');
+      expect(depthRow.hidden, 'depth controls hidden for the default position');
+      expect(choose(when.querySelector('select[aria-label="Where it goes"]'), 'Inside the story, some messages back'), 'the depth position is offered');
+      await waitFor(() => e.lore && e.lore.position === 'depth');
+      expect(!depthRow.hidden, 'depth controls shown');
+      expect(when.querySelector('details.cx-lore-adv'), 'advanced switches are folded away');
+      expect(choose(when.querySelector('select[aria-label="Where it goes"]'), 'With the other lore'), 'back to the default');
+      await waitFor(() => !e.lore.position);
+      expect(await app.saveProject({ now: true }), 'saved');
+    }
+  },
+  {
+    name: 'card instructions on a character land in the card fields',
+    async run(app, { go, waitFor, expect, type }) {
+      const p = project(app);
+      const c = p.codex.find((x) => x.type === 'character');
+      await go(`#/p/${p.id}/codex/${c.id}`);
+      await waitFor(() => sheetId() === c.id);
+      const area = await waitFor('.cx-sheet [data-section="card"] textarea[aria-label="Their system prompt"]');
+      await type(area, 'You are {{char}}. {{original}}');
+      expect(cardFields(c).systemPrompt === 'You are {{char}}. {{original}}', 'the system prompt is stored where card export reads it');
+      await type(area, '');
+      expect(cardFields(c).systemPrompt === '', 'cleared again');
+    }
+  },
+  {
+    name: 'lore rules and the data bank write project settings and notes',
+    async run(app, { go, waitFor, expect, type }) {
+      const p = project(app);
+      const rules = openLoreRules(app, p);
+      const sw = await waitFor(() => [...document.querySelectorAll('.cx-lore-drawer .sf-field')].find((f) => f.textContent.includes('Use the card\'s own instructions'))?.querySelector('[role="switch"]'));
+      sw.click();
+      await waitFor(() => p.settings.cardPrompts === false);
+      sw.click();
+      await waitFor(() => p.settings.cardPrompts === true);
+      rules.close();
+      const before = (p.memory.documents || []).length;
+      const bank = openDataBank(app, p);
+      (await waitFor('.cx-bank-drawer .cx-bank-add')).click();
+      await waitFor(() => (p.memory.documents || []).length === before + 1);
+      const area = await waitFor(() => [...document.querySelectorAll('.cx-bank-drawer .cx-bank-item textarea')].pop());
+      await type(area, 'The harbour ledger lists every ship that ever docked.');
+      expect(p.memory.documents[before].text.startsWith('The harbour ledger'), 'the note text is stored');
+      [...document.querySelectorAll('.cx-bank-drawer .cx-bank-item')].pop().querySelector('.cx-bank-head button').click();
+      await waitFor(() => p.memory.documents.length === before);
+      bank.close();
+      expect(await app.saveProject({ now: true }), 'saved');
+      if (returnTo) {
+        await go(`#/p/${returnTo}/codex`);
+        await waitFor(() => project(app) && project(app).id === returnTo);
+      }
     }
   }
 ];

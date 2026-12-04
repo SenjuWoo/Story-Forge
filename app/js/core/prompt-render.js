@@ -140,8 +140,12 @@ function kindLabel(entry) {
 }
 
 function labelled(rows) {
-  return rows.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`);
+  return rows.filter(([, v]) => v).map(([k, v]) => (v.startsWith('\n') ? `${k}:${v}` : `${k}: ${v}`));
 }
+
+// A speech sample that is a whole exchange (a card's example dialogue, split on <START>): several
+// lines, or lines that start with {{user}}: / {{char}}:. Sent as a block, not as one quoted line.
+const isDialogue = (s) => /\n/.test(s) || /^\s*\{\{(user|char)\}\}\s*:/im.test(s);
 
 /**
  * Render a codex entry for a prompt. `full`: a "### Name" heading and labelled fields in a stable
@@ -169,14 +173,17 @@ export function renderEntry(entry, { detail = 'full', project = null } = {}) {
       if (!who) return '';
       return `${who}${str(r.kind) ? ` (${str(r.kind)})` : ''}${str(r.note) ? `: ${str(r.note)}` : ''}`;
     }).filter(Boolean);
-    const samples = list(f.speechSamples).map((s) => (/^["“]/.test(s) ? s : `"${s}"`));
+    const all = list(f.speechSamples);
+    const samples = all.filter((s) => !isDialogue(s)).map((s) => (/^["“]/.test(s) ? s : `"${s}"`));
+    const dialogue = all.filter(isDialogue);
     rows = labelled([
       ['Role', str(f.role)], ['Age', str(f.age)], ['Pronouns', str(f.pronouns)], ['Species', str(f.species)],
       ['Occupation', str(f.occupation)], ['Summary', str(entry.summary)], ['Appearance', str(f.appearance)],
       ['Look', str(f.appearance) ? '' : str(f.visual)], ['Voice', str(f.voice)], ['Personality', str(f.personality)],
       ['Drives', str(f.drives)], ['Secrets', str(f.secrets)], ['Backstory', str(f.backstory)], ['Intimacy', str(f.intimacy)],
       ['Goals', list(f.goals).join('; ')], ['Relations', relations.join('; ')], ['Scenario', str(f.scenario)],
-      ['Speech samples', samples.join(' / ')], ['Daily routine', str(f.schedule)], ['Notes', str(entry.body)]
+      ['Speech samples', samples.join(' / ')], ['Example dialogue', dialogue.length ? `\n${dialogue.join('\n\n')}` : ''],
+      ['Daily routine', str(f.schedule)], ['Notes', str(entry.body)]
     ]);
   } else if (entry.type === 'location') {
     const links = list(f.links).map((id) => nameOf(project, id) || (project ? '' : id)).filter(Boolean);

@@ -1,7 +1,13 @@
 // Settings > Story defaults (rating, style, art style for new projects) and Interface (theme,
-// accent, text size, reading face, typewriter, reduce motion, living images, soundscape, voice).
+// accent, text size, reading face, typewriter, reduce motion, living images, soundscape, and the
+// Voices section: read aloud, browser voices or a speech server, the narrator, each character's
+// voice, and a box to try speech input). docs/VOICE.md.
 
-import { h, signal, Field, Select, Segmented, Slider, Toggle, Button, Chips, icon } from './kit.js';
+import { h, signal, computed, Field, Select, Segmented, Slider, Toggle, Button, Chips, TextInput, icon } from './kit.js';
+import { getKey, setKey } from '../core/settings.js';
+import { normSpeech, normSpeechProviders, voiceFor, setCharacterVoice, synthesize, SPEECH_KEY_ID } from '../core/voice.js';
+import { VOICE_LINES, VOICE_SERVERS } from '../data/voices.js';
+import { micButton, speechInputSupported, speechInputNote, speechEnv } from './voice.js';
 
 function section(title, sub, ...children) {
   return h('section.set-section', null,
@@ -52,10 +58,175 @@ export const THEME_OPTIONS = [
   { value: 'paper', label: 'Paper', hint: 'Light sepia for daylight' }
 ];
 
-function voiceOptions() {
+const voiceLabel = (v) => (v.lang ? `${v.name} (${v.lang})` : v.name);
+
+/**
+ * The Voices section: read aloud on or off, the engine (browser voices or a speech server with
+ * Find and Test), the narrator's voice, reading split, speed, each character's voice with a
+ * preview when a story is open, and a box to try speech input.
+ * @param {object} app
+ * @param {(key: string, label: string, hint: string) => HTMLElement} toggle
+ * @returns {{ el: HTMLElement, dispose(): void }}
+ */
+export function voicesSection(app, toggle) {
+  const ui = app.settings.ui;
+  const save = () => app.saveSettings();
+  if (!app.settings.speech) app.settings.speech = normSpeech(null);
+  if (!app.settings.speechProviders || !app.settings.speechProviders.server) app.settings.speechProviders = normSpeechProviders(app.settings.speechProviders);
+  const sp = app.settings.speech;
+  const srv = app.settings.speechProviders.server;
+  const engine = signal(sp.engine);
+  const list = signal([]);
+  const status = signal('');
+  const found = signal(null);
+  const refresh = () => list.set(typeof app.listVoices === 'function' ? app.listVoices(engine.peek()) : []);
+  refresh();
   const synth = globalThis.speechSynthesis;
-  const voices = synth ? synth.getVoices() : [];
-  return [{ value: '', label: 'System default' }, ...voices.map((v) => ({ value: v.name, label: `${v.name} (${v.lang})` }))];
+  if (synth && typeof synth.addEventListener === 'function') synth.addEventListener('voiceschanged', refresh);
+  const offVoices = typeof app.on === 'function' ? app.on('voices:changed', refresh) : null;
+  if (sp.engine === 'server' && srv.baseUrl && app.refreshServerVoices) app.refreshServerVoices();
+
+  const computeds = [];
+  const track = (c) => { computeds.push(c); return c; };
+  const options = (auto) => () => [{ value: '', label: auto }, ...list.get().map((v) => ({ value: v.id, label: voiceLabel(v) }))];
+  const narratorNow = () => sp.narrator.voiceId || (engine.peek() === 'browser' ? ui.ttsVoice || '' : '');
+
+  const setEngine = (v) => {
+    sp.engine = v === 'server' ? 'server' : 'browser';
+    sp.narrator.voiceId = '';
+    engine.set(sp.engine);
+    save();
+    refresh();
+    if (sp.engine === 'server' && srv.baseUrl && app.refreshServerVoices) app.refreshServerVoices();
+  };
+
+  const findServers = async () => {
+    status.set('Looking on the usual ports...');
+    found.set(null);
+    const hits = await app.findVoiceServers();
+    found.set(hits);
+    status.set(hits.length ? '' : `No voice server answered (${VOICE_SERVERS.map((s) => `${s.name} ${s.baseUrl.split(':').pop()}`).join(', ')}). Start one, then look again.`);
+  };
+  const useServer = (hit) => {
+    srv.kind = hit.kind;
+    srv.baseUrl = hit.baseUrl;
+    srv.model = hit.model || '';
+    save();
+    found.set(null);
+    status.set(`Using ${hit.name} at ${hit.baseUrl}.`);
+    if (app.refreshServerVoices) app.refreshServerVoices();
+  };
+  let testAudio = null;
+  const testServer = async () => {
+    if (!srv.baseUrl) { status.set('Enter the server address first.'); return; }
+    status.set('Asking the server...');
+    try {
+      const listed = app.refreshServerVoices ? await app.refreshServerVoices() : { voices: [], listed: false };
+      const voice = narratorNow() || (listed.voices && listed.voices[0]) || '';
+      const out = await synthesize(speechEnv(app), srv, { text: VOICE_LINES.preview, voice, speed: sp.rate });
+      const kb = Math.round((out.bytes.byteLength || 0) / 1024);
+      status.set(`It works: ${kb} kB of audio${listed.listed ? `, ${listed.voices.length} voices listed` : ''}.`);
+      testAudio?.pause();
+      const url = URL.createObjectURL(new Blob([out.bytes], { type: out.mime }));
+      testAudio = new Audio(url);
+      testAudio.onended = () => URL.revokeObjectURL(url);
+      testAudio.play().catch(() => {});
+    } catch (err) {
+      status.set(`The server did not answer: ${(err && err.message) || err}`);
+    }
+  };
+
+  const keyInput = TextInput({
+    value: getKey(SPEECH_KEY_ID, app.keyStorage || undefined), type: 'password', placeholder: 'Only if the server asks for one', ariaLabel: 'Speech server key',
+    onChange: (v) => setKey(SPEECH_KEY_ID, v, app.keyStorage || undefined)
+  });
+  const server = h('div.set-voice-server', { hidden: () => engine.get() !== 'server' },
+    Field({ label: 'Server address', hint: 'An OpenAI-compatible speech server (Kokoro, AllTalk and others) or an XTTS API server, usually on this computer.' },
+      TextInput({ value: srv.baseUrl, placeholder: 'http://127.0.0.1:8880', mono: true, ariaLabel: 'Speech server address', onChange: (v) => { srv.baseUrl = String(v || '').trim().replace(/\/+$/, ''); save(); } })),
+    h('div.set-row', null,
+      Field({ label: 'Kind' }, Select({
+        value: srv.kind, ariaLabel: 'Speech server kind', size: 'sm',
+        options: [{ value: 'openai', label: 'OpenAI-compatible' }, { value: 'xtts', label: 'XTTS API server' }],
+        onChange: (v) => { srv.kind = v; save(); }
+      })),
+      Field({ label: 'Model' }, TextInput({ value: srv.model, placeholder: 'kokoro, tts-1 ...', size: 'sm', ariaLabel: 'Speech model', onChange: (v) => { srv.model = String(v || '').trim(); save(); } }))),
+    Field({ label: 'Key', hint: 'Kept with your other keys in this browser; never in stories, exports or the library.' }, keyInput),
+    h('div.set-row', null,
+      Button({ label: 'Find voice servers', icon: 'search', size: 'sm', class: 'set-voice-find', onClick: findServers }),
+      Button({ label: 'Test', icon: 'volume', size: 'sm', class: 'set-voice-test', onClick: testServer })),
+    () => {
+      const hits = found.get();
+      return hits && hits.length ? h('div.set-voice-found', null, hits.map((hit) => Button({
+        label: `Use ${hit.name} (${hit.baseUrl})${hit.voices.length ? `, ${hit.voices.length} voices` : ''}`, size: 'sm', variant: 'ghost', onClick: () => useServer(hit)
+      }))) : null;
+    });
+
+  // Each character's voice (when a story is open).
+  const project = app.project && typeof app.project.peek === 'function' ? app.project.peek() : null;
+  const cast = project ? (project.codex || []).filter((e) => e.type === 'character') : [];
+  const castRows = cast.length ? h('div.set-voice-cast', null, cast.map((e) => {
+    const auto = () => { const v = voiceFor(app, { ...e, fields: { ...(e.fields || {}), speechVoice: undefined } }); return `Automatic${v.voiceId ? ` (${v.voiceId})` : ''}`; };
+    return h('div.set-voice-char', { dataset: { char: e.id } },
+      h('span.set-voice-name', null, e.name || 'Unnamed'),
+      Select({
+        value: (e.fields && e.fields.speechVoice && e.fields.speechVoice.voiceId) || '', size: 'sm', ariaLabel: `Voice of ${e.name}`,
+        options: track(computed(() => options(auto())())),
+        onChange: (v) => { setCharacterVoice(e, v ? { ...(e.fields.speechVoice || {}), voiceId: v } : null); app.saveProject(); }
+      }),
+      Button({ icon: 'volume', title: `Hear ${e.name}`, size: 'sm', variant: 'quiet', onClick: () => app.speak(VOICE_LINES.character, { entry: e, split: 'one' }) }));
+  })) : h('p.set-note.faint', null, 'Open a story to give its characters their own voices. Characters without one get a voice picked for them, by their pronouns where the voice names say.');
+
+  // Try speech input.
+  const heard = h('p.set-mic-out.dim', { 'aria-live': 'polite' }, 'Say something...');
+  const mic = speechInputSupported() ? micButton(app, {
+    label: 'Try speech input',
+    onPartial: (t) => { heard.textContent = t; heard.classList.add('is-partial'); },
+    onText: (t) => { heard.textContent = t; heard.classList.remove('is-partial'); }
+  }) : null;
+
+  const narratorSel = Select({
+    value: narratorNow(), ariaLabel: 'Narrator voice', options: track(computed(() => options(engine.get() === 'browser' ? 'System default' : 'Automatic')())),
+    onChange: (v) => { sp.narrator.voiceId = v; if (engine.peek() === 'browser') ui.ttsVoice = v; save(); }
+  });
+  const el = h('section.set-section.set-voices', { dataset: { setting: 'voices' } },
+    h('header.set-section-head', null, h('h2.set-h', null, 'Voices'), h('p.set-sub.dim', null, 'Story text read aloud, a voice for every character, and speech input.')),
+    toggle('tts', 'Read aloud', 'Narration and visual novel lines are read aloud.'),
+    Field({ label: 'Voices from' }, Segmented({
+      value: engine, ariaLabel: 'Voice engine',
+      options: [{ value: 'browser', label: 'This browser' }, { value: 'server', label: 'A voice server' }],
+      onChange: setEngine
+    })),
+    server,
+    () => (engine.get() === 'browser' && !synth ? h('p.set-note.faint', null, icon('info', { size: 14 }), ' This browser has no speech voices. A voice server can read aloud instead.') : null),
+    Field({ label: 'Narrator' }, h('div.set-row', null,
+      narratorSel,
+      Button({ label: 'Preview', icon: 'volume', size: 'sm', variant: 'ghost', onClick: () => app.speak(VOICE_LINES.preview) }),
+      Button({ icon: 'stop', title: 'Stop', size: 'sm', variant: 'quiet', onClick: () => app.stopSpeaking() }))),
+    Field({ label: 'Who reads a reply', hint: 'With a character speaking: their voice for the quoted lines and the narrator for the rest, or theirs for all of it.' }, Segmented({
+      value: sp.split, ariaLabel: 'Who reads a reply',
+      options: [{ value: 'narrator', label: 'Narrator reads the rest' }, { value: 'one', label: 'One voice per message' }],
+      onChange: (v) => { sp.split = v; save(); }
+    })),
+    Field({ label: 'Speed' }, Slider({
+      value: sp.rate, min: 0.5, max: 2, step: 0.05, ariaLabel: 'Speech speed', format: (v) => `${Number(v).toFixed(2)}x`,
+      onCommit: (v) => { sp.rate = Number(v); save(); }
+    })),
+    h('div.set-voice-chars', null, h('h3.set-h3', null, 'Character voices'), castRows),
+    h('div.set-mic', { dataset: { setting: 'mic' } },
+      h('h3.set-h3', null, 'Speech input'),
+      mic ? h('div.set-row', null, mic.el, heard) : h('p.set-note.faint', null, icon('info', { size: 14 }), ` ${speechInputNote()}`)),
+    () => (status.get() ? h('p.set-voice-status.dim', { 'aria-live': 'polite' }, status.get()) : null));
+
+  return {
+    el,
+    dispose: () => {
+      if (synth && typeof synth.removeEventListener === 'function') synth.removeEventListener('voiceschanged', refresh);
+      offVoices?.();
+      for (const c of computeds) c.dispose();
+      mic?.destroy();
+      testAudio?.pause();
+    }
+  };
 }
 
 /**
@@ -67,10 +238,6 @@ export function interfacePanel(app) {
   const save = () => app.saveSettings();
   const theme = signal(ui.themeId);
   const size = signal(Number(ui.textSize) || 18);
-  const voices = signal(voiceOptions());
-  const synth = globalThis.speechSynthesis;
-  const onVoices = () => voices.set(voiceOptions());
-  if (synth && typeof synth.addEventListener === 'function') synth.addEventListener('voiceschanged', onVoices);
   const accent = signal(ui.accent || '');
 
   const toggle = (key, label, hint, after) => {
@@ -92,6 +259,7 @@ export function interfacePanel(app) {
     onChange: (v) => { ui.font = v; save(); }
   });
   fontSeg.dataset.setting = 'font';
+  const voices = voicesSection(app, toggle);
 
   const el = h('div.set-interface', null,
     section('Look', null,
@@ -110,18 +278,13 @@ export function interfacePanel(app) {
     section('Motion and sound', null,
       toggle('reduceMotion', 'Reduce motion', 'Turns off animation everywhere, including living images.'),
       toggle('livingImages', 'Living images', 'Pictures breathe, sway and drift with the pointer.'),
-      toggle('soundscape', 'Soundscape', 'Synthesised rain, wind, fire and night ambience in reading views.'),
-      toggle('tts', 'Narration', 'Read story text aloud with the browser\'s voices.'),
-      synth ? Field({ label: 'Narration voice' }, h('div.set-row', null,
-        Select({ value: ui.ttsVoice || '', options: voices, ariaLabel: 'Narration voice', onChange: (v) => { ui.ttsVoice = v; save(); } }),
-        Button({ label: 'Preview', icon: 'volume', size: 'sm', variant: 'ghost', onClick: () => app.speak('The tide came in under the lighthouse, and the lamp, dark for eleven years, flickered once.') }),
-        Button({ icon: 'stop', title: 'Stop narration', size: 'sm', variant: 'quiet', onClick: () => app.stopSpeaking() })))
-        : h('p.set-note.faint', null, icon('info', { size: 14 }), ' This browser has no speech voices.')));
+      toggle('soundscape', 'Soundscape', 'Synthesised rain, wind, fire and night ambience in reading views.')),
+    voices.el);
 
   return {
     el,
     dispose: () => {
-      if (synth && typeof synth.removeEventListener === 'function') synth.removeEventListener('voiceschanged', onVoices);
+      voices.dispose();
       app.stopSpeaking();
     }
   };
