@@ -43,7 +43,7 @@ export function createSocietyPanel(app, { getProject }) {
         h('h3.world-soc-h', null, 'Factions'),
         ...s.factions.map((f) => {
           const meters = f.resources.map((r) => {
-            const m = Meter({ label: RES_LABEL[r.id] || r.id, value: r.value, max: 100, tone: r.value < 15 ? 'danger' : r.value < 30 ? 'warn' : 'accent', format: (x) => String(Math.round(x)) });
+            const m = Meter({ label: r.label || RES_LABEL[r.id] || r.id, value: r.value, max: 100, tone: r.value < 15 ? 'danger' : r.value < 30 ? 'warn' : 'accent', format: (x) => String(Math.round(x)) });
             return h('div.world-fac-res', { dataset: { res: r.id } }, m);
           });
           return h('article.world-faction', { dataset: { factionId: f.id } },

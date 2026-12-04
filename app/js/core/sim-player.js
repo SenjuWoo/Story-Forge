@@ -3,6 +3,8 @@
 //   live   "Live in it"   own one character; each player turn runs one
 //                          tick around them; the people there react and remember
 //   god    "Play god"     every tool (sim-god.js and intervene/worldEvent in sim.js)
+//   lead   CEO / Mayor / Ruler / Head of the house (0.4.0): orders instead of miracles
+//          (sim-lead.js), with an approval rating (sim-approval.js)
 // The player turn API below is what the Play package builds on: setRole, playerView,
 // playerOptions, parsePlayerInput, suggestPlayerActions, playerTurn. Conversations with the player
 // are real chat turns: the player's line and the reply are mirrored into a play session (the one
@@ -20,6 +22,7 @@ import { record, applyEffects, travelAction, applyRulesAction } from './sim-rule
 import { callModel, worldLine, feelingWords, classifyActivity } from './sim-director.js';
 import { wanderOptions } from './sim-places.js';
 import { runWorldTick, simTime, possess, recentEvents } from './sim.js';
+import { ensureLead, leadTitle } from './sim-approval.js';
 
 export const ROLE_IDS = SIM_ROLES.map((r) => r.id);
 /** Player action kinds. */
@@ -57,10 +60,12 @@ export function setRole(project, role, { charId } = {}) {
     const a = sim.agents[id];
     if (a.dormant) { delete a.dormant; delete a.dormantSince; }
   }
+  // 0.4.0: leading starts (or resumes) the leader's standing; the label is the title at this scale.
+  if (role === 'lead') ensureLead(w, sim);
   const was = sim.role;
   sim.role = role;
   if (was !== role || role === 'live') {
-    const label = (SIM_ROLES.find((r) => r.id === role) || {}).name || role;
+    const label = roleName(role, sim.scale);
     log(sim, makeEvent(clockT(sim.clock), 'system', { actorId: role === 'live' ? sim.playerId : null, text: role === 'live' ? `${label}: you are ${nameOf(w, sim.playerId)}.` : `${label}.` }));
   }
   return sim;
@@ -411,7 +416,11 @@ export async function playerTurn(ctx, project, action, { signal, onEvent } = {})
   return { events, reply: out.reply, session };
 }
 
-/** The normalised display name of a role ("Watch", "Live in it", "Play god"). */
-export function roleName(role) {
+/**
+ * The display name of a role ("Watch", "Live in it", "Play god"); the leader is named by the
+ * world's scale when one is given ("CEO", "Mayor", "Ruler"...).
+ */
+export function roleName(role, scale) {
+  if (role === 'lead' && scale) return leadTitle(scale);
   return (SIM_ROLES.find((r) => r.id === role) || {}).name || normalizeName(role);
 }

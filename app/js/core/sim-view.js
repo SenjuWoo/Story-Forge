@@ -3,7 +3,7 @@
 // reads; setFocus is the one write (the place the user zooms into, which also decides who is
 // detailed at country and world scale).
 
-import { SCALES, SIM_ROLES, CALENDAR, WEATHER, FEELINGS, SIM_DEFAULTS } from '../data/simrules.js';
+import { SCALES, SIM_ROLES, CALENDAR, WEATHER, FEELINGS, SIM_DEFAULTS, LEAD_TITLES } from '../data/simrules.js';
 import { buildWorld, SimError, stamp } from './sim-world.js';
 import { levelPlaces, placeAtLevel, breadcrumb } from './sim-places.js';
 import { scaleOf, tickLabel, calendarLabel } from './sim-scale.js';
@@ -22,9 +22,13 @@ export function scaleChoices() {
   return SCALES.map((s) => ({ id: s.id, name: s.name, line: s.line, tickDefault: s.tickDefault, ticks: s.ticks.map((m) => ({ value: m, label: tickLabel(m) })) }));
 }
 
-/** The user's roles for a switch: [{ id, name, line }]. */
-export function roleChoices() {
-  return SIM_ROLES.map((r) => ({ ...r }));
+/**
+ * The user's roles for a switch: [{ id, name, line }]. Given a scale (or a sim), the leader is
+ * named for it ("CEO" at the company scale, "Mayor" in a town, "Ruler" of a country).
+ */
+export function roleChoices(scale) {
+  const id = scale && typeof scale === 'object' ? scale.scale : scale;
+  return SIM_ROLES.map((r) => (r.id === 'lead' && id ? { ...r, name: LEAD_TITLES[id] || r.name } : { ...r }));
 }
 
 /**
@@ -86,6 +90,8 @@ export function societyView(project) {
   const sim = needSim(project);
   const w = buildWorld(project, sim);
   const nameOfLoc = (id) => (w.locById.get(id) || {}).name || '';
+  // 0.4.0: a scale may name the resources its own way (a company: budget, headcount, talent, clout).
+  const resNames = scaleOf(sim).resourceNames || {};
   const factions = w.factions.filter((f) => sim.factions && sim.factions[f.id]).map((f) => {
     const s = sim.factions[f.id];
     const leader = s.leaderId && w.charById.has(s.leaderId) ? { id: s.leaderId, name: w.charById.get(s.leaderId).name } : null;
@@ -95,7 +101,7 @@ export function societyView(project) {
       label: st.war ? 'at war' : st.treaty || (st.affinity >= 30 ? 'friendly' : st.affinity <= -30 ? 'hostile' : 'wary')
     }));
     const members = w.chars.filter((c) => c.fields && c.fields.factionId === f.id && sim.agents[c.id] && !sim.agents[c.id].dead).length;
-    return { id: f.id, name: f.name, goal: s.goal || '', lastAction: s.lastAction || '', leader, holds, stances, members, resources: RESOURCES.map((r) => ({ id: r, value: Math.round(Number(s[r]) || 0) })) };
+    return { id: f.id, name: f.name, goal: s.goal || '', lastAction: s.lastAction || '', leader, holds, stances, members, resources: RESOURCES.map((r) => ({ id: r, value: Math.round(Number(s[r]) || 0), label: resNames[r] || '' })) };
   });
   const crowds = Object.entries(sim.crowds || {}).filter(([id]) => w.locById.has(id)).map(([id, c]) => ({
     id, name: nameOfLoc(id), population: c.population, mood: Math.round(c.mood), wealth: Math.round(c.wealth), loyalty: Math.round(c.loyalty),

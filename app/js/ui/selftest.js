@@ -7,7 +7,7 @@
 import { h } from './kit.js';
 
 /** Step files, in run order (missing files are listed under `skipped`). */
-export const STEP_FILES = ['shell', 'forge', 'write', 'play', 'rpg', 'vn', 'manga', 'world', 'codex', 'presets', 'gallery', 'setup'];
+export const STEP_FILES = ['shell', 'forge', 'write', 'play', 'rpg', 'vn', 'manga', 'world', 'lead', 'codex', 'presets', 'gallery', 'setup'];
 
 const DEFAULT_WAIT = 8000;
 

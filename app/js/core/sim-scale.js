@@ -32,7 +32,7 @@ export function scaleOf(sim) {
   return out;
 }
 
-/** Index of a scale (house 0 ... world 4); actors and LOD use it for "city and up". */
+/** Index of a scale in SCALE_IDS (house 0, town 1, company 2, city 3, country 4, world 5). Compare scales by their preset flags (actors, lod), not by rank. */
 export function scaleRank(id) {
   const i = SCALE_IDS.indexOf(id);
   return i < 0 ? SCALE_IDS.indexOf(SIM_DEFAULTS.scale) : i;

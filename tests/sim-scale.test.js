@@ -17,7 +17,7 @@ import { projectFromStarter } from '../app/js/core/forge.js';
 import { NEEDS, MEMORY, SCALES, SIM_DEFAULTS, WORLD_EVENTS, FACTION_ACTIONS, TASKS, STARTERS } from '../app/js/data/index.js';
 import { starterProject, fakeCtx } from './fixtures/world-project.js';
 
-const SCALE_STARTER = { house: 'larkspur-road', town: 'saltmarsh-lane', city: 'riven-crown', country: 'riven-crown', world: 'riven-crown' };
+const SCALE_STARTER = { house: 'larkspur-road', town: 'saltmarsh-lane', company: 'glasshouse', city: 'riven-crown', country: 'riven-crown', world: 'riven-crown' };
 
 function world(scale, { seed = 7, mode = 'rules', id = SCALE_STARTER[scale], role } = {}) {
   const p = starterProject(id);
@@ -50,7 +50,7 @@ const ISOLDE = 'chr-isolde-brae';
 // ---------- scales ----------
 
 test('every scale is a preset with ticks, needs, travel, director brief and events; defaults stay 0.2.0', () => {
-  assert.deepEqual(SCALE_IDS, ['house', 'town', 'city', 'country', 'world']);
+  assert.deepEqual(SCALE_IDS, ['house', 'town', 'company', 'city', 'country', 'world']);
   for (const s of SCALES) {
     assert.ok(s.ticks.includes(s.tickDefault), `${s.id}: default tick is a choice`);
     assert.ok(s.line && s.director && s.needs.length && s.travel, `${s.id}: complete`);
@@ -264,7 +264,8 @@ test('model mode stays within 3 calls per tick at every scale (fake ctx)', async
     'sim.tick': (opts) => ({ actions: [], worldEvent: '' }),
     'sim.talk': { lines: [], outcome: '', relations: [], memories: [] },
     'sim.reflect': { insights: ['I see it now.'], goal: '', mood: '' },
-    'sim.society': (opts) => ({ decisions: [{ faction: 'The Salt Guild', action: 'tax', target: '', text: 'The guild squeezes the coast.', treasury: 2 }], event: { text: '', place: '', importance: 0 } })
+    // The first faction of the digest ("Name: treasury ..."): the Salt Guild's world has others than the company's.
+    'sim.society': (opts) => ({ decisions: [{ faction: /salt guild/i.test(opts.vars.factions) ? 'The Salt Guild' : String(opts.vars.factions).split(':')[0], action: 'tax', target: '', text: 'The guild squeezes the coast.', treasury: 2 }], event: { text: '', place: '', importance: 0 } })
   };
   for (const scale of SCALE_IDS) {
     const p = world(scale, { seed: 8, mode: 'llm' });

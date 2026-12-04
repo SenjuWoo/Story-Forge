@@ -61,6 +61,7 @@ const KEY = {
   'sim.suggest': (v) => v[0].label && v[0].kind,
   'sim.newcomer': (v) => v.name && v.summary && v.personality,
   'look.check': (v) => typeof v.hairColour === 'boolean' && typeof v.marks === 'boolean',
+  'sim.directive': (v) => v.directive && v.line,
   'rpg.adjudicate': (v) => typeof v.roll === 'boolean' && typeof v.stat === 'string' && typeof v.advantage === 'string'
 };
 

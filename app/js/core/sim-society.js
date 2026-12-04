@@ -17,6 +17,7 @@ import { resolveEntry, clip, normalizeName, hasWord } from './sim-names.js';
 import { nameOf, placeOf, fillLine, makeEvent, locationInText, shiftRelation } from './sim-world.js';
 import { isWithin, peopleIn } from './sim-places.js';
 import { calendar } from './sim-scale.js';
+import { addCompany, companyFacts, companyLineVars } from './sim-company.js';
 
 export const RESOURCES = ['treasury', 'food', 'force', 'influence'];
 const CROWD_KEYS = ['mood', 'wealth', 'loyalty'];
@@ -166,8 +167,11 @@ export function ensureSociety(w, sim, scale, wr) {
       if (!fa.stances[b.id]) fa.stances[b.id] = seedStance(a, b, wr);
     }
   }
-  // Parents first, so a district can inherit its city's ruler.
-  const ids = crowdPlaces(w).sort((x, y) => (w.tree.depth.get(x) || 0) - (w.tree.depth.get(y) || 0));
+  // Parents first, so a district can inherit its city's ruler. A scale may keep some kinds of
+  // place out of the crowds (`noCrowd`, a pattern: homes at the company scale).
+  const skip = scale.noCrowd ? new RegExp(scale.noCrowd, 'i') : null;
+  const ids = crowdPlaces(w).filter((id) => !skip || !skip.test(`${w.locById.get(id).fields && w.locById.get(id).fields.kind} ${w.locById.get(id).name}`))
+    .sort((x, y) => (w.tree.depth.get(x) || 0) - (w.tree.depth.get(y) || 0));
   for (const id of ids) if (!sim.crowds[id]) sim.crowds[id] = seedCrowd(w, sim, scale, w.locById.get(id), wr);
 }
 
@@ -194,6 +198,8 @@ function lookup(path, ctx) {
     case 'couple': return ctx.couple ? ctx.couple[key] : undefined;
     case 'person': return ctx.person ? ctx.person[key] : undefined;
     case 'state': return !!(ctx.states && ctx.states.has(key));
+    case 'company': return ctx.company ? ctx.company[key] : undefined;
+    case 'lead': return ctx.lead ? ctx.lead[key] : undefined;
     default: return undefined;
   }
 }
@@ -387,6 +393,10 @@ export function applyEffects(tc, effects, ctx, scaleK = 1) {
       } else out.name = 'an outsider';
     } else if (path === 'weather' && typeof v === 'string' && WEATHER.some((x) => x.id === v)) {
       sim.weather = { id: v, sinceT: tc.t };
+    } else if (head === 'company' && key && sim.company && typeof v === 'number') {
+      addCompany(sim.company, key, v); // 0.4.0: money keys by percent, the rest by points
+    } else if (head === 'lead' && (key === 'approval' || key === 'treasury') && sim.lead && typeof v === 'number') {
+      sim.lead[key] = round1(clamp(finite(sim.lead[key], 50) + v, 0, 100));
     }
   }
   return out;
@@ -499,7 +509,7 @@ export function eventRows(sim, scaleId) {
  */
 export function fireEvent(tc, row, ctx, { text = '' } = {}) {
   const extra = applyEffects(tc, row.effects, { ...ctx, cause: row.name ? row.name.toLowerCase() : '' });
-  const vars = { season: seasonNow(tc), weather: (tc.sim.weather && tc.sim.weather.id) || 'fair', place: 'the world', faction: 'the rulers', rival: 'their rivals', name: 'someone', other: 'someone', ...ctx.vars, ...extra };
+  const vars = { season: seasonNow(tc), weather: (tc.sim.weather && tc.sim.weather.id) || 'fair', place: 'the world', faction: 'the rulers', rival: 'their rivals', name: 'someone', other: 'someone', ...companyLineVars(tc), ...ctx.vars, ...extra };
   const line = text || fillLine(tc.wr.pick(Array.isArray(row.lines) && row.lines.length ? row.lines : [`${row.name || row.id}.`]), vars);
   const ev = worldRecord(tc, line, { placeId: ctx.placeId || null, factionId: ctx.factionId || null, actorId: ctx.people ? ctx.people[0] : null, targetId: ctx.people && ctx.people[1] ? ctx.people[1] : null });
   if (ev) ev.eventId = row.id;
@@ -514,8 +524,10 @@ export function randomEventStep(tc) {
   if (chance <= 0 || !tc.wr.chance(chance)) return null;
   const rows = eventRows(tc.sim, tc.scale.id);
   const options = [];
+  // 0.4.0: conditions may read company.<key> and lead.approval (only worlds that have them).
+  const facts = tc.sim.company || tc.sim.lead ? { company: companyFacts(tc.sim.company), lead: tc.sim.lead || null } : null;
   for (const row of rows) {
-    const ctx = candidates(tc, row).find((c) => conditionsHold(row, c));
+    const ctx = candidates(tc, row).find((c) => conditionsHold(row, facts ? { ...c, ...facts } : c));
     if (ctx) options.push({ row, ctx, weight: Math.max(0.01, finite(row.weight, 1)) });
   }
   if (!options.length) return null;
@@ -558,6 +570,16 @@ function upkeep(tc) {
   const k = tc.societyK;
   for (const id of activeFactions(tc)) {
     const f = sim.factions[id];
+    if (tc.scale.company) {
+      // 0.4.0: departments and rivals. Budget and headcount settle, money buys talent, clout fades.
+      f.treasury = finite(f.treasury) + (50 - finite(f.treasury)) * 0.01 * k;
+      f.food = finite(f.food) + (50 - finite(f.food)) * 0.005 * k;
+      f.force = finite(f.force) + (finite(f.treasury) - 50) * 0.004 * k;
+      f.influence = finite(f.influence) + (50 - finite(f.influence)) * 0.02 * k;
+      clampFaction(f);
+      for (const s of Object.values(f.stances || {})) { s.tension = finite(s.tension) + (s.war ? 1 : -0.5) * k; clampStance(s); }
+      continue;
+    }
     const crowds = Object.values(sim.crowds || {}).filter((c) => c.controllerId === id);
     const income = crowds.reduce((s, c) => s + finite(c.wealth, 50) / 100, 0);
     // Taxes from the places it holds, minus the cost of its soldiers; fields feed, soldiers eat.
@@ -580,12 +602,28 @@ function upkeep(tc) {
   }
 }
 
+/**
+ * FACTION_ACTIONS rows that run at a scale: a row with `scales` runs only there; a row without
+ * runs everywhere except at scales with `factionActions: 'own'` (the company). Order is kept, so
+ * scales without their own rows see exactly the 0.3.0 list.
+ */
+export function factionRows(scale) {
+  const id = scale && scale.id;
+  const own = scale && scale.factionActions === 'own';
+  return FACTION_ACTIONS.filter((r) => (Array.isArray(r.scales) && r.scales.length ? r.scales.includes(id) : !own));
+}
+
 /** Rules decision for one faction: the best-scoring FACTION_ACTIONS row whose conditions hold. */
 export function decideFaction(tc, fid) {
   const ids = activeFactions(tc).filter((x) => x !== fid);
+  const rows = factionRows(tc.scale);
+  // Rows with `between` (the company) pair departments with departments or a department with an
+  // outside company; "staffed" means a faction with named people here.
+  const staffed = rows.some((r) => r.between) ? new Set(tc.order.map((id) => factionOfChar(tc.w, tc.w.charById.get(id))).filter(Boolean)) : null;
+  const fits = (row, o) => !row.between || (row.between === 'departments' ? staffed.has(fid) && staffed.has(o) : staffed.has(fid) !== staffed.has(o));
   let best = null;
-  for (const row of FACTION_ACTIONS) {
-    const ctxs = row.target === 'other' ? ids.map((o) => pairCtx(tc, fid, o)) : [factionCtx(tc, fid)];
+  for (const row of rows) {
+    const ctxs = row.target === 'other' ? ids.filter((o) => fits(row, o)).map((o) => pairCtx(tc, fid, o)) : [factionCtx(tc, fid)];
     for (const ctx of ctxs) {
       if (!conditionsHold(row, ctx)) continue;
       const score = finite(row.weight, 1) * (0.5 + tc.wr.next());
@@ -654,7 +692,7 @@ export async function societyStep(tc, useModel, callModel, extraVars = {}) {
         const f = resolveEntry(w.factions, d.faction);
         if (!f || handled.has(f.id) || !sim.factions[f.id]) continue;
         const target = d.target ? resolveEntry(w.factions.filter((x) => x.id !== f.id), d.target) : null;
-        const known = FACTION_ACTIONS.find((r) => r.id === String(d.action || '').trim().toLowerCase().replace(/\s+/g, '_'));
+        const known = factionRows(tc.scale).find((r) => r.id === String(d.action || '').trim().toLowerCase().replace(/\s+/g, '_'));
         const ctx = target && sim.factions[target.id] ? pairCtx(tc, f.id, target.id) : factionCtx(tc, f.id);
         const nudge = {};
         for (const r of RESOURCES) if (Number.isFinite(Number(d[r]))) nudge[`faction.${r}`] = clamp(Number(d[r]), -10, 10);
@@ -676,18 +714,22 @@ export async function societyStep(tc, useModel, callModel, extraVars = {}) {
       }
     }
   }
+  // A scale with short ticks lets each faction move only now and then (`factionChance`; the draw
+  // happens only where it is set, so other scales keep their sequence).
+  const act = Number.isFinite(Number(tc.scale.factionChance)) ? Number(tc.scale.factionChance) : 1;
   for (const id of ids) {
     if (handled.has(id)) continue;
+    if (act < 1 && !tc.wr.chance(act)) continue;
     const pick = decideFaction(tc, id);
     if (pick) applyFactionDecision(tc, id, pick.row, pick.ctx);
   }
   // Wars: a battle now and then.
-  const battle = WORLD_EVENTS.find((r) => r.id === 'battle');
+  const battle = WORLD_EVENTS.find((r) => r.id === (tc.scale.battleEvent || 'battle'));
   for (const a of ids) {
     for (const b of ids) {
       if (a >= b) continue;
       const s = stanceOf(sim, a, b);
-      if (s && s.war && tc.wr.chance(0.35) && battle) fireEvent(tc, battle, pairCtx(tc, a, b));
+      if (s && s.war && tc.wr.chance(finite(tc.scale.battleChance, 0.35)) && battle) fireEvent(tc, battle, pairCtx(tc, a, b));
     }
   }
 }
@@ -723,7 +765,7 @@ export function feedFactions(tc) {
     if (atWar && tc.wr.chance(0.15)) {
       a.mood = 'wary';
       if (a.needs.fun !== undefined) a.needs.fun = clamp(finite(a.needs.fun) - 3, 0, 100);
-      const ev = makeEvent(tc.t, 'action', { actorId: id, locationId: a.locationId, text: fillLine(tc.wr.pick(WAR_LINES), { name: nameOf(w, id), place: placeOf(w, a.locationId) }) });
+      const ev = makeEvent(tc.t, 'action', { actorId: id, locationId: a.locationId, text: fillLine(tc.wr.pick(Array.isArray(tc.scale.warLines) && tc.scale.warLines.length ? tc.scale.warLines : WAR_LINES), { name: nameOf(w, id), place: placeOf(w, a.locationId) }) });
       sim.log.push(ev);
       tc.events.push(ev);
       addMemory(a, { t: tc.t, kind: 'event', text: ev.text, importance: 4 });

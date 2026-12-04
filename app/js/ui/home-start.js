@@ -14,7 +14,7 @@ import { genCharacter, describeImage, addEntry } from '../core/forge.js';
 import { startSession } from '../core/play.js';
 import { createWorld } from '../core/sim-worlds.js';
 import { setRole } from '../core/sim-player.js';
-import { SCALES, SIM_ROLES } from '../data/simrules.js';
+import { SCALES, SIM_ROLES, LEAD_TITLES } from '../data/simrules.js';
 
 const str = (v) => (v === null || v === undefined ? '' : String(v).trim());
 const isChar = (e) => e && e.type === 'character' && e.enabled !== false;
@@ -321,7 +321,7 @@ async function openAdventure(app) {
 
 /** The leader's title at a scale (the role row of the simulation names it). */
 export function leaderName(scaleId) {
-  return ({ house: 'Head of the house', town: 'Mayor', company: 'CEO', city: 'Mayor', country: 'Ruler', world: 'Sovereign' })[scaleId] || 'Leader';
+  return LEAD_TITLES[scaleId] || 'Leader';
 }
 
 function openSimulate(app) {

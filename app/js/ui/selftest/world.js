@@ -324,7 +324,7 @@ export const steps = [
       S.countryId = p.id;
       await go(`#/p/${p.id}/world`);
       await waitFor('.world-scale-card[data-scale="country"][aria-pressed="true"]');
-      expect(all('.world-scale-card').length === 5, 'five scales to pick from');
+      expect(all('.world-scale-card').length === 6, 'six scales to pick from');
       await click('.world-scale-card[data-scale="house"]');
       await waitFor('.world-scale-card[data-scale="house"][aria-pressed="true"]');
       await click('.world-scale-card[data-scale="country"]');

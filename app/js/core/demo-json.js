@@ -367,6 +367,19 @@ const BUILDERS = {
       goal: faction ? 'Take control of the trade' : 'Find out who here owes them', home: env.places.length ? env.rng.pick(env.places) : '', faction: '',
       secrets: 'Is not who they claim to be.', methods: faction ? 'bribes, blackmail and a few hard men' : ''
     };
+  },
+  'sim.directive'(env) {
+    // DIRECTIVES lines start "id:"; the demo announces the order unless it names a listed id.
+    const ids = str(env.vars.directives).split('\n').map((l) => (/^([a-z]+):/.exec(l) || [])[1]).filter(Boolean);
+    const said = str(env.vars.said);
+    const words = said.toLowerCase().split(/\W+/);
+    const hit = ids.find((id) => id !== 'announce' && words.includes(id));
+    const directive = hit || (ids.includes('announce') ? 'announce' : ids[0] || 'announce');
+    return {
+      directive, target: '', option: '', text: said.slice(0, 120) || 'Back to work, everyone.',
+      line: `Your order goes out: ${said.slice(0, 80) || 'back to work'}. ${env.rng.pick(['People hurry to look busy.', 'Somebody laughs, then stops.', 'The room goes very quiet.'])}`,
+      approval: env.rng.int(5) - 2, morale: env.rng.int(5) - 2
+    };
   }
 };
 
