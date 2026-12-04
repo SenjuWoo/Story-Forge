@@ -79,8 +79,9 @@ function sentenceAt(text, i) {
 
 // Em-dash pair with a space (or the edge) outside both dashes and none just inside them.
 const DASH_CUE = /(^|[\s(*])—([^\s—](?:[^—\n]{0,38}[^\s—])?)—(?=$|[\s.,!?;:)'"”’*…])/g;
-// A run of capitalised words (BANG, BANG BANG, KA-BOOM, THUD!!).
-const CAPS_RUN = /(?<![\p{L}\p{N}'’])([A-Z][A-Z'’-]*[A-Z](?:[ -][A-Z][A-Z'’-]*[A-Z])*)(?![\p{L}\p{N}])/gu;
+// A run of capitalised words (BANG, BANG BANG, KA-BOOM, THUD!!). Words are split by spaces only: a
+// hyphen belongs to the word, so no string can be split two ways (no backtracking blow-up).
+const CAPS_RUN = /(?<![\p{L}\p{N}'’])([A-Z][A-Z'’-]*[A-Z](?: [A-Z][A-Z'’-]*[A-Z])*)(?![\p{L}\p{N}])/gu;
 
 /**
  * The sound cues of one reply, in order, without repeats.
