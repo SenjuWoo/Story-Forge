@@ -1,6 +1,7 @@
-// Home: hero with one primary action, the library (cover, genres, counts, last edited; open,
-// export, duplicate, delete), search and sort, import (button or drop a file anywhere), the
-// starter worlds row and the active writing engine.
+// Home: "what do you want to do" first (Chat, Group chat, Adventure, Write, Simulate; each opens
+// a start sheet from ui/home-start.js), then the worlds in the library (cover, genres, counts,
+// last used; a card reopens the view it was last used in, its menu starts any mode in it),
+// search and sort, import (button or drop a file anywhere), the starter worlds and the engine.
 
 import {
   h, mount as mountNodes, clear, signal, onCleanup, Button, IconButton, TextInput, Segmented, Card, EmptyState,
@@ -10,7 +11,8 @@ import { STARTERS } from '../../data/index.js';
 import { starterArt } from '../../data/starter-art.js';
 import { illustratedStarter } from '../starter-art.js';
 import { createLivingImage } from '../living.js';
-import { formatRoute } from '../router.js';
+import { formatRoute, PROJECT_VIEWS } from '../router.js';
+import { openStart, START_MODES } from '../home-start.js';
 
 const LIVING_MAX = 8;
 
@@ -107,7 +109,11 @@ export async function mount(el, app, params = {}) {
   };
   const refreshEngine = () => app.modelLabel('writer').then((t) => engine.set(t), () => engine.set(''));
 
-  const openProject = (id) => app.navigate(formatRoute('write', id));
+  const lastView = (id) => {
+    try { const v = globalThis.localStorage.getItem(`sf.lastView.${id}`); return PROJECT_VIEWS.includes(v) ? v : null; } catch { return null; }
+  };
+  const openProject = (id) => app.navigate(formatRoute(lastView(id) || 'write', id));
+  const startMode = (id) => (id === 'write' ? app.navigate('#/forge') : openStart(app, id));
 
   const importFiles = async (files) => {
     for (const f of files || []) {
@@ -146,6 +152,10 @@ export async function mount(el, app, params = {}) {
   const cardMenu = (s) => (e) => Menu(e.currentTarget, [
     { label: 'Open', icon: 'book', onClick: () => openProject(s.id) },
     { label: 'New chat with…', icon: 'message', onClick: ((anchor) => () => setTimeout(() => chatMenu(anchor, s), 0))(e.currentTarget) },
+    { label: 'Group chat', icon: 'users', onClick: () => openStart(app, 'group') },
+    { label: 'Adventure', icon: 'swords', onClick: () => app.navigate(formatRoute('play', s.id, { query: { new: 'rpg', scenario: 'this' } })) },
+    { label: 'Write', icon: 'feather', onClick: () => app.navigate(formatRoute('write', s.id)) },
+    { label: 'Simulate', icon: 'globe', onClick: () => app.navigate(formatRoute('world', s.id)) },
     { label: 'Export JSON', icon: 'download', hint: '.json', onClick: () => app.exportProject(s.id) },
     { label: 'Duplicate', icon: 'copy', onClick: async () => { await app.duplicateProject(s.id); refresh(); } },
     { divider: true },
@@ -176,7 +186,7 @@ export async function mount(el, app, params = {}) {
     const accents = genres.map((g) => g.accent);
     const sub = [genres.map((g) => g.name).join(' · '), relativeTime(s.updatedAt) && `edited ${relativeTime(s.updatedAt)}`].filter(Boolean).join(' · ');
     const card = Card({
-      title: s.title || 'Untitled story',
+      title: s.title || 'Untitled',
       subtitle: sub,
       media: coverFor(s, accents, i),
       accent: accents[0],
@@ -185,7 +195,7 @@ export async function mount(el, app, params = {}) {
       body: h('div.home-card-body', null,
         idx.premise ? h('p.home-card-premise', null, idx.premise) : null,
         countsLine(idx) ? h('p.home-card-counts', null, countsLine(idx)) : null),
-      actions: [IconButton({ icon: 'more', title: 'Story actions', size: 'sm', onClick: cardMenu(s) })]
+      actions: [IconButton({ icon: 'more', title: 'Chat, adventure, write or simulate in this world', size: 'sm', onClick: cardMenu(s) })]
     });
     card.classList.add('home-card');
     const menuBtn = card.querySelector('.sf-card-actions [data-tip]');
@@ -226,9 +236,9 @@ export async function mount(el, app, params = {}) {
     if (!list.length) {
       return EmptyState({
         icon: 'feather',
-        title: 'Your library is empty',
-        body: 'Start from an idea, a picture or nothing at all, or step into one of the starter worlds below. The free route needs no key.',
-        action: { label: 'Forge a story', icon: 'forge', onClick: () => app.navigate('#/forge') },
+        title: 'No worlds yet',
+        body: 'Pick something to do above, or step into one of the starter worlds below. Everything you make lands here. The free route needs no key.',
+        action: { label: 'Chat with someone', icon: 'message', onClick: () => startMode('chat') },
         secondary: { label: 'Open a starter world', onClick: () => startStarter(STARTERS[0]) },
         class: 'home-empty'
       });
@@ -237,7 +247,7 @@ export async function mount(el, app, params = {}) {
     living.splice(0).forEach((l) => l.destroy());
     return shown.length
       ? h('div.home-grid', null, shown.map(projectCard))
-      : h('p.home-none.dim', null, 'No story matches that search.');
+      : h('p.home-none.dim', null, 'No world matches that search.');
   };
 
   const root = h('div.home', {
@@ -248,30 +258,34 @@ export async function mount(el, app, params = {}) {
   },
   h('section.home-hero', null,
     h('p.home-kicker', null, 'Story Forge'),
-    h('h1.home-title', null, 'A dark room with ', h('em', null, 'one lit page'), ' in it.'),
-    h('p.home-lede', null, 'Forge a world from a single line, then write it, play it, watch it as a visual novel or a manga, or let its people live on their own.'),
+    h('h1.home-title', null, 'What do you want to ', h('em', null, 'do'), ' tonight?'),
+    h('div.home-modes', { role: 'list' }, START_MODES.map((m) => h('button', {
+      type: 'button', role: 'listitem', class: ['home-mode', `home-mode--${m.id}`], dataset: { mode: m.id }, onClick: () => startMode(m.id)
+    }, h('span.home-mode-icon', { 'aria-hidden': 'true' }, icon(m.icon, { size: 22 })),
+    h('span.home-mode-title', null, m.title),
+    h('span.home-mode-line', null, m.line)))),
+    h('p.home-lede', null, 'Every world you make or open can do all of it: chat with its people, play it, write it, watch it as a visual novel or a manga, or let it live on its own.'),
     h('div.home-actions', null,
-      Button({ label: 'Forge a story', icon: 'forge', variant: 'primary', size: 'lg', onClick: () => app.navigate('#/forge'), class: 'home-forge' }),
-      Button({ label: 'Import', icon: 'upload', variant: 'ghost', size: 'lg', onClick: doImport, title: 'Story Forge JSON or a character card (PNG/JSON)', class: 'home-import' }),
+      Button({ label: 'Import', icon: 'upload', variant: 'ghost', size: 'md', onClick: doImport, title: 'Story Forge JSON or a character card (PNG/JSON)', class: 'home-import' }),
       // 0.3.0 (SPEC 6.21): the whole SillyTavern library in one go (ui/setup.js).
-      Button({ label: 'Bring my SillyTavern', icon: 'users', variant: 'quiet', size: 'lg', onClick: () => openSillyTavern(), title: 'Characters, lorebooks, personas, groups, presets and chats', class: 'home-st' })),
+      Button({ label: 'Bring my SillyTavern', icon: 'users', variant: 'quiet', size: 'md', onClick: () => openSillyTavern(), title: 'Characters, lorebooks, personas, groups, presets and chats', class: 'home-st' })),
     h('p.home-engine', null, icon('cpu', { size: 14 }), h('span', null, 'Writing with: '),
       h('strong', null, () => engine.get() || '...'),
       h('a', { href: '#/settings?tab=models' }, 'Change'))),
   h('section.home-section', null,
     h('header.home-head', null,
-      h('h2.home-h', null, 'Your library', h('span.home-count', null, () => {
+      h('h2.home-h', null, 'Your worlds', h('span.home-count', null, () => {
         const n = (projects.get() || []).length;
         return n ? String(n) : '';
       })),
       h('div.home-tools', { hidden: () => !(projects.get() || []).length },
-        TextInput({ value: search, type: 'search', placeholder: 'Search stories', ariaLabel: 'Search stories', size: 'sm' }),
+        TextInput({ value: search, type: 'search', placeholder: 'Search worlds', ariaLabel: 'Search worlds', size: 'sm' }),
         Segmented({ value: sort, size: 'sm', ariaLabel: 'Sort', options: [{ value: 'recent', label: 'Recent' }, { value: 'title', label: 'Title' }] }))),
     h('div.home-library', null, library)),
   h('section.home-section', null,
     h('header.home-head', null,
       h('h2.home-h', null, 'Starter worlds'),
-      h('p.home-sub.dim', null, 'Complete casts, places and an opening. One click and you are writing.')),
+      h('p.home-sub.dim', null, 'Complete casts, places and pictures. Open one, then chat, play, write or simulate in it.')),
     h('div.home-starters', null, STARTERS.map(starterCard))),
   h('div.home-drop', { 'aria-hidden': 'true' }, icon('upload', { size: 28 }), h('span', null, 'Drop a story file or character card to import it')));
 
@@ -284,6 +298,7 @@ export async function mount(el, app, params = {}) {
   refreshEngine();
   if (params.query && params.query.import === '1') setTimeout(doImport, 0);
   if (params.query && params.query.import === 'sillytavern') setTimeout(openSillyTavern, 0);
+  if (params.query && params.query.start) setTimeout(() => startMode(String(params.query.start)), 0);
   return () => { disposers.forEach((d) => d()); clear(el); };
 }
 

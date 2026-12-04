@@ -10,6 +10,9 @@ import {
   linkRelations, linkLocations, characterFromSheet, locationFromData, loreFromData, beatsFromData, resolveName, normalizeName
 } from './forge-link.js';
 
+import { readPicture, picturedPeople, anchorCoverage } from './forge-picture.js';
+
+export { readPicture, normalizeRead, pictureNotes, picturedPeople, anchorCoverage } from './forge-picture.js';
 export { linkRelations, linkLocations, resolveName, normalizeName, characterFromSheet, locationFromData, loreFromData, beatsFromData } from './forge-link.js';
 
 const str = (v) => (v === null || v === undefined ? '' : String(v).trim());
@@ -73,8 +76,8 @@ export function addEntry(project, entry) {
  * @param {{ mode?: 'story'|'character', signal?: AbortSignal, project?: object }} [opts]
  * @returns {Promise<string>}
  */
-export async function describeImage(ctx, dataUrl, { mode = 'story', signal, project = null } = {}) {
-  const r = await ctx.run(mode === 'character' ? 'vision.character' : 'vision.describe', { project, images: [dataUrl], signal });
+export async function describeImage(ctx, dataUrl, { mode = 'story', signal, project = null, route = null } = {}) {
+  const r = await ctx.run(mode === 'character' ? 'vision.character' : 'vision.describe', { project, images: [dataUrl], signal, route });
   return r.text;
 }
 
@@ -214,9 +217,10 @@ export async function genOutline(ctx, project, { count = 8, direction = '', sign
  */
 export async function forgeProject(baseCtx, opts = {}) {
   const {
-    images = [], genreIds = [], castCount = 4, placeCount = 4, withLore = true, withOutline = true, withOpening = true,
-    beats = 8, signal, onStage, onDelta, onStatus
+    images = [], genreIds = [], placeCount = 4, withLore = true, withOutline = true, withOpening = true,
+    beats = 8, signal, onStage, onDelta, onStatus, pictureRoute = null
   } = opts;
+  let castCount = Number.isFinite(opts.castCount) ? opts.castCount : 4;
   // onStatus (queue position on community providers) reaches every model call of the forge.
   const ctx = baseCtx && onStatus
     ? Object.create(baseCtx, { run: { value: (taskId, o = {}) => baseCtx.run(taskId, { onStatus, ...o }) } })
@@ -269,35 +273,67 @@ export async function forgeProject(baseCtx, opts = {}) {
     }
   };
 
+  // Pictures are read into facts first; the concept, the cast and the places are built on them.
   let imageNotes = '';
+  const reads = [];
   if (images.length) {
     await runStage('vision', async (sig, progress) => {
       const notes = [];
       for (const [i, img] of images.entries()) {
-        notes.push(await describeImage(ctx, img, { mode: 'story', signal: sig, project }));
-        progress(`Picture ${i + 1} of ${images.length} described`);
+        const got = await readPicture(ctx, img, { signal: sig, project, route: pictureRoute });
+        if (got.read) reads.push(got.read);
+        notes.push(images.length > 1 ? `PICTURE ${i + 1}:\n${got.notes}` : got.notes);
+        progress(`Picture ${i + 1} of ${images.length} read`);
       }
       imageNotes = notes.filter(Boolean).join('\n\n');
       if (!premise && imageNotes) {
-        premise = imageNotes;
+        premise = (reads[0] && reads[0].situation) || imageNotes;
         project.premise = premise;
       }
-      return `${notes.length} picture${notes.length === 1 ? '' : 's'} described`;
+      if (imageNotes) {
+        addEntry(project, newEntry('lore', {
+          name: images.length > 1 ? 'The pictures' : 'The picture', always: true,
+          summary: 'What the picture this story was forged from shows. Keep it true.',
+          body: imageNotes, fields: { category: 'source' }
+        }));
+      }
+      const people = reads.flatMap(picturedPeople).length;
+      return people ? `${notes.length} picture${notes.length === 1 ? '' : 's'} read: ${people} ${people === 1 ? 'person' : 'people'}` : `${notes.length} picture${notes.length === 1 ? '' : 's'} read`;
     });
   }
+  const people = reads.flatMap(picturedPeople).slice(0, 8);
+  const anchors = [...new Set(reads.flatMap((r) => r.anchors))];
+  if (people.length > castCount) castCount = people.length;
+  const pictureBlock = (extra = '') => (imageNotes
+    ? `PICTURE: this story is built on the picture described below. Keep every fact in it: who is there, how they look, what they wear, the place, the objects, the writing, the mood.${people.length ? ` The ${people.length === 1 ? 'person pictured is the first cast member' : `${people.length} people pictured are the first ${people.length} cast members, in this order`}, with exactly these looks.` : ''}${extra}\n${imageNotes}`
+    : '');
 
   let concept = null;
-  const okConcept = await runStage('concept', async (sig) => {
-    const r = await ctx.run('forge.concept', {
-      project, signal: sig, onDelta,
-      vars: {
-        premise: premise || 'Surprise me: invent an original premise.',
-        imageNotes: imageNotes ? `PICTURE NOTES (what the supplied pictures show):\n${imageNotes}` : '',
-        genres: genreNames(ctx, genreIds), castCount, placeCount
-      },
-      validate: (v) => (!str(v && v.title) ? 'the title is empty' : (castCount > 0 && !(v.cast || []).some((c) => str(c && c.name)) ? 'the cast list is empty' : null))
-    });
-    concept = r.value;
+  const askConcept = (sig, extra = '') => ctx.run('forge.concept', {
+    project, signal: sig, onDelta,
+    vars: {
+      premise: premise || 'Surprise me: invent an original premise.',
+      imageNotes: pictureBlock(extra),
+      genres: genreNames(ctx, genreIds), castCount, placeCount
+    },
+    validate: (v) => (!str(v && v.title) ? 'the title is empty' : (castCount > 0 && !(v.cast || []).some((c) => str(c && c.name)) ? 'the cast list is empty' : null))
+  });
+  const okConcept = await runStage('concept', async (sig, progress) => {
+    concept = (await askConcept(sig)).value;
+    // A concept that dropped most of the picture is asked for once more, naming what it left out;
+    // the answer that kept more of the picture wins.
+    if (anchors.length >= 3) {
+      const first = anchorCoverage(anchors, JSON.stringify(concept || {}));
+      if (first.share < 0.5) {
+        progress(`Kept ${first.kept.length} of ${anchors.length} picture details: asking again`);
+        try {
+          const again = (await askConcept(sig, ` Your first answer left out: ${first.missing.join('; ')}. Put every one of them in.`)).value;
+          if (anchorCoverage(anchors, JSON.stringify(again || {})).share > first.share) concept = again;
+        } catch (err) {
+          if (aborted(err, sig)) throw err;
+        }
+      }
+    }
     applyConcept(project, concept);
     return project.title;
   });
@@ -314,6 +350,9 @@ export async function forgeProject(baseCtx, opts = {}) {
   const topUp = (list, want, blank) => (okConcept ? [...list, ...Array.from({ length: Math.max(0, want - list.length) }, (_, i) => blank(list.length + i))] : list);
   const castSketch = topUp(sketches(concept.cast, castCount), castCount, (i) => ({ name: '', role: i === 0 ? 'protagonist' : '', oneLine: '', invent: true }));
   const placeSketch = topUp(sketches(concept.places, placeCount), placeCount, () => ({ name: '', kind: '', oneLine: '', invent: true }));
+  people.forEach((p, i) => { if (castSketch[i]) castSketch[i].pictured = p; });
+  const setting = reads[0] && reads[0].setting;
+  if (setting && setting.place && placeSketch[0]) placeSketch[0].pictured = setting;
   const taken = (type) => new Set(project.codex.filter((e) => e.type === type).map((e) => normalizeName(e.name)));
 
   const perItem = async (stage, items, label, make) => {
@@ -349,13 +388,31 @@ export async function forgeProject(baseCtx, opts = {}) {
     });
   };
 
-  await perItem('characters', castSketch, 'characters', (c, sig) => genCharacter(ctx, project, {
-    name: c.name, role: c.role, oneLine: c.oneLine, signal: sig,
-    notes: c.invent ? 'Invent this character from nothing: give them a name, a role in this story and an agenda of their own.' : ''
-  }));
+  await perItem('characters', castSketch, 'characters', async (c, sig) => {
+    const p = c.pictured;
+    const look = p ? [p.age && `apparent age ${p.age}`, p.appearance, p.clothing && `wearing ${p.clothing}`, p.expression && `expression ${p.expression}`, p.doing && `seen ${p.doing}`].filter(Boolean).join('; ') : '';
+    const e = await genCharacter(ctx, project, {
+      name: c.name, role: c.role, oneLine: c.oneLine, signal: sig,
+      notes: [
+        c.invent ? 'Invent this character from nothing: give them a name, a role in this story and an agenda of their own.' : '',
+        p ? `This character is the one in the picture (${p.label}). Their look is fixed by it: ${look}. The appearance field describes exactly this look; the visual tags reproduce it.` : ''
+      ].filter(Boolean).join('\n')
+    });
+    if (p) {
+      // The picture is the truth about their look: its tags lead, the model's add what it saw.
+      const tags = [...new Set([...str(p.visualTags).split(','), ...str(e.fields.visual).split(',')].map((t) => t.trim()).filter(Boolean))];
+      if (tags.length) e.fields.visual = tags.slice(0, 28).join(', ');
+      if (!str(e.fields.appearance)) e.fields.appearance = look;
+      e.fields.ext = { ...(e.fields.ext || {}), pictured: people.indexOf(p) };
+    }
+    return e;
+  });
   linkRelations(project);
   await perItem('places', placeSketch, 'places', (p, sig) => genLocation(ctx, project, {
-    name: p.name, kind: p.kind, oneLine: p.oneLine, otherPlaces: placeSketch.map((x) => x.name).filter(Boolean), signal: sig
+    name: p.name, kind: p.kind, signal: sig, otherPlaces: placeSketch.map((x) => x.name).filter(Boolean),
+    oneLine: p.pictured
+      ? `${p.oneLine ? `${p.oneLine}. ` : ''}This is the place in the picture: ${[p.pictured.place, p.pictured.era, p.pictured.time, p.pictured.weather, p.pictured.light].filter(Boolean).join('; ')}`
+      : p.oneLine
   }));
   linkLocations(project);
 

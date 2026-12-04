@@ -80,7 +80,8 @@ export const steps = [
       await waitFor('#view[data-view="home"][data-view-state="ready"]');
       const n = await waitFor(() => document.querySelectorAll('.home-starter').length);
       expect(n === STARTERS.length && n >= 3, `${STARTERS.length} starter worlds are shown (got ${n})`);
-      expect(document.querySelector('.home-forge'), 'the primary action is there');
+      const modes = [...document.querySelectorAll('.home-mode')].map((b) => b.dataset.mode).join(',');
+      expect(modes === 'chat,group,adventure,write,simulate', `every thing to do is offered first (got ${modes})`);
       expect(getComputedStyle(document.documentElement).backgroundColor === 'rgb(0, 0, 0)', 'oled background is true black');
     }
   },

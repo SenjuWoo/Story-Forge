@@ -4,7 +4,7 @@
 // forging screen. The result is added to the library and opens in its Bible.
 
 import {
-  h, mount as mountNodes, clear, signal, shortcut, Button, IconButton, TextArea, Select, Slider, Toggle, Chips, toast, pickFile, Spinner
+  h, mount as mountNodes, clear, signal, shortcut, Button, IconButton, TextArea, Select, Slider, Toggle, Chips, toast, pickFile, Spinner, Modal
 } from '../kit.js';
 import { forgeProject, sparkIdeas, linkRelations, linkLocations, titleFromPremise } from '../../core/forge.js';
 import { touch } from '../../core/schema.js';
@@ -125,6 +125,9 @@ export async function mount(el, app) {
       project.settings.responseLength = length.peek();
       for (const p of pictures.peek()) addToGallery(project, { assetId: p.id, caption: 'Forged from this picture', link: { type: 'cover', id: project.id } });
       if (!project.coverAssetId && pictures.peek()[0]) project.coverAssetId = pictures.peek()[0].id;
+      // One picture with one person in it: that picture is their portrait.
+      const pictured = project.codex.filter((e) => e.type === 'character' && e.fields && e.fields.ext && Number.isInteger(e.fields.ext.pictured));
+      if (pictures.peek().length === 1 && pictured.length === 1 && !pictured[0].imageAssetId) pictured[0].imageAssetId = pictures.peek()[0].id;
       touch(project);
       const saved = await app.addProject(project);
       draftId = null;
@@ -152,11 +155,51 @@ export async function mount(el, app) {
     return Object.create(base, { run: { value: run } });
   };
 
-  const forge = () => {
+  // A story from a picture needs a model that can see it. Without one the forge would invent a
+  // story the picture has nothing to do with, so the user is told and chooses instead.
+  let checking = false;
+  const noReader = () => new Promise((resolve) => {
+    const words = !!premise.peek().trim();
+    let choice = 'cancel';
+    Modal({
+      title: 'No model here can see pictures', icon: 'image', size: 'sm',
+      body: h('div.forge-noreader', null,
+        h('p', null, 'The words come from a model that reads text only, so it cannot look at your picture. A story built from it would not match it.'),
+        h('p', null, 'Pick a model that reads pictures: sign in to OpenRouter (several free ones), or run a vision model on your own computer (for example a Qwen VL, Gemma 3 or LLaVA model in LM Studio or Ollama). Then choose it in Settings > Models > Who does which job: Eyes (vision).')),
+      actions: [
+        { label: 'Cancel', variant: 'quiet', onClick: () => { choice = 'cancel'; } },
+        { label: words ? 'Forge from my words only' : 'Forge without the picture', variant: 'quiet', onClick: () => { choice = 'words'; } },
+        { label: 'Set up a picture reader', variant: 'primary', autofocus: true, onClick: () => { choice = 'settings'; } }
+      ],
+      onClose: () => resolve(choice)
+    });
+  });
+  const forge = async () => {
     if (phase.peek() !== 'compose' && phase.peek() !== 'stopped' && phase.peek() !== 'failed') return null;
+    if (checking) return null;
+    let pictureRoute = null;
+    let usePictures = pictures.peek().length > 0;
+    if (usePictures) {
+      checking = true;
+      let reader = null;
+      try { reader = await app.ctx.pictureReader(); } catch { reader = null; } finally { checking = false; }
+      if (reader) {
+        pictureRoute = reader.providerId ? { providerId: reader.providerId, model: reader.model } : null;
+        toast(`The picture is read by ${reader.label}`, { ms: 2600 });
+      } else {
+        const choice = await noReader();
+        if (choice === 'settings') { app.navigate('#/settings?tab=models'); return null; }
+        if (choice !== 'words') return null;
+        usePictures = false;
+      }
+    }
+    return forgeWith({ pictureRoute, usePictures });
+  };
+  const forgeWith = ({ pictureRoute, usePictures }) => {
     const opts = {
       premise: premise.peek().trim(),
-      images: pictures.peek().map((p) => p.dataUrl),
+      images: usePictures ? pictures.peek().map((p) => p.dataUrl) : [],
+      pictureRoute,
       genreIds: [...genreIds.peek()],
       ratingId: ratingId.peek(), styleId: styleId.peek(),
       castCount: clampCount(cast.peek(), 0, 8, 4), placeCount: clampCount(places.peek(), 0, 8, 4),

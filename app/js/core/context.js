@@ -2,7 +2,7 @@
 // provider and model, builds the messages, calls chat(), auto-continues cut-off prose, retries bad
 // JSON, cleans text, accounts usage and emits events. SPEC 6.4 + 6.15.
 
-import { chat, listModels, embed, LLMError, configureLLM } from './llm.js';
+import { chat, listModels, embed, LLMError, configureLLM, isLocalProvider } from './llm.js';
 import { recallFor, recallQuery } from './recall.js';
 import { normRecall } from './lore-settings.js';
 import { generateJson } from './json.js';
@@ -79,6 +79,25 @@ function mergeInfos(infos) {
 
 // Providers whose model lists report image input reliably; elsewhere `vision: false` means unknown.
 const VISION_REPORTED = new Set(['openrouter', 'horde']);
+
+// Model ids that read pictures, for servers whose model list does not say (LM Studio, Ollama,
+// KoboldCpp, llama.cpp ...). Matched on whole name parts.
+export const VISION_MODEL_NAME = /(?:^|[^a-z0-9])(?:llava|bakllava|vl|vision|visual|pixtral|moondream|minicpm-?v|minicpm-?o|gemma-?3|gemma-?4|internvl|cogvlm|molmo|idefics|smolvlm|phi-?3\.5-?vision|phi-?4-?multimodal|mistral-small-3\.[12]|llama-?4|qwen\d(?:\.\d)?-?(?:vl|omni)|glm-?4\.?\dv|kimi-vl|joycaption|florence)(?=$|[^a-z])/i;
+
+/**
+ * Can this model read pictures? true / false when the list says so, else a guess from the name
+ * (null when the name says nothing either).
+ * @param {object|null} info ModelInfo
+ * @param {object} provider
+ * @returns {boolean|null}
+ */
+export function seesPictures(info, provider) {
+  if (!info) return null;
+  if (info.vision === true) return true;
+  if (VISION_MODEL_NAME.test(String(info.id || '')) || VISION_MODEL_NAME.test(String(info.name || ''))) return true;
+  if (provider && VISION_REPORTED.has(provider.kind)) return false;
+  return null;
+}
 
 function addUsage(total, u) {
   total.promptTokens += Number(u && u.promptTokens) || 0;
@@ -187,8 +206,10 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
      * horde -> pickHordeModels (top three as `models`), openrouter -> 'openrouter/free', others ->
      * the first listed model. Rejects with LLMError('bad_request') when nothing can be chosen.
      */
-    async resolve(role = 'writer', { signal } = {}) {
-      const r = resolveRole(ctx.settings, role);
+    async resolve(role = 'writer', { signal, route = null } = {}) {
+      // `route` ({ providerId, model }) picks a provider and model for one call (the picture reader).
+      const routed = route && route.providerId ? (ctx.settings.providers || []).find((p) => p && p.id === route.providerId) : null;
+      const r = routed ? { provider: routed, model: String(route.model || ''), role } : resolveRole(ctx.settings, role);
       const provider = r.provider;
       const tryList = async () => {
         try {
@@ -225,6 +246,47 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
       }
       const info = mergeInfos(infos);
       return { role: r.role, provider, model, models, info, contextTokens: ctx.contextLengthFor(info) };
+    },
+
+    /**
+     * A model that can actually read a picture, or null when none is set up (SPEC 6.6). Order: the
+     * vision role when the user set one (trusted, unless its list says it cannot see); the vision
+     * route when its model is known to see; then every configured provider: a free OpenRouter model
+     * with image input, a paid one only when OpenRouter is the user's writer, a local model whose
+     * name marks it as a vision model. Resolves to { providerId, model, name, label } (providerId
+     * '' = the vision role as configured).
+     * @param {{ signal?: AbortSignal }} [opts]
+     * @returns {Promise<{ providerId: string, model: string, name: string, label: string }|null>}
+     */
+    async pictureReader({ signal } = {}) {
+      const providers = (ctx.settings.providers || []).filter(Boolean);
+      const byId = (id) => providers.find((p) => p.id === id) || null;
+      const roles = ctx.settings.roles || {};
+      const set = roles.vision && roles.vision.providerId && byId(roles.vision.providerId);
+      const tryList = async (p) => {
+        try { return await ctx.models(p.id, { signal }); } catch (err) { if (err && err.code === 'aborted') throw err; return []; }
+      };
+      let current = null;
+      try { current = await ctx.resolve('vision', { signal }); } catch (err) { if (err && err.code === 'aborted') throw err; }
+      if (current) {
+        const sees = seesPictures(current.info, current.provider);
+        if (sees === true || (set && sees !== false)) {
+          return { providerId: '', model: current.model, name: current.provider.name || current.provider.id, label: `${current.provider.name || current.provider.id}${current.model ? ` / ${current.model}` : ''}` };
+        }
+      }
+      const writer = roles.writer && byId(roles.writer.providerId);
+      const ranked = [...providers].sort((a, b) => (isLocalProvider(b) ? 1 : 0) - (isLocalProvider(a) ? 1 : 0));
+      for (const p of ranked) {
+        if (p.kind === 'mock' || p.kind === 'horde') continue;
+        if (p.kind === 'openrouter' && !getKey(p.id, keyStorage)) continue;
+        const list = await tryList(p);
+        const seeing = list.filter((m) => seesPictures(m, p) === true);
+        if (!seeing.length) continue;
+        const free = seeing.filter((m) => m.free);
+        const pick = (p.kind === 'openrouter' ? (free[0] || (writer && writer.id === p.id ? seeing[0] : null)) : seeing[0]);
+        if (pick) return { providerId: p.id, model: pick.id, name: p.name || p.id, label: `${p.name || p.id} / ${pick.name || pick.id}` };
+      }
+      return null;
     },
 
     /** Context length for a ModelInfo: a set budget wins (bounded by the model), else the model's, else 8192; capped at 32000 without a budget. */
@@ -294,7 +356,7 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
       const base = { taskId, kind, role: task.role };
       let resolved;
       try {
-        resolved = await ctx.resolve(task.role, { signal: opts.signal });
+        resolved = await ctx.resolve(task.role, { signal: opts.signal, route: opts.route || null });
         const { provider, info } = resolved;
         if ((task.role === 'vision' || images.length) && info && info.vision === false
           && (VISION_REPORTED.has(provider.kind) || (provider.kind === 'mock' && Array.isArray(provider.models)))) {

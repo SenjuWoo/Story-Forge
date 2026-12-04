@@ -159,13 +159,18 @@ test('forge: a failing concept falls back to a minimal project from the premise'
 });
 
 test('forge: pictures become the premise; abort rejects; skip cancels one stage', async () => {
-  const { ctx, requests } = scriptedContext(forgeScript({ 'vision.describe': 'A lighthouse keeper alone in a storm.' }));
+  // A model that answers no facts: the plain description is the fallback and becomes the premise.
+  const { ctx, requests } = scriptedContext(forgeScript({ 'vision.read': '{}', 'vision.describe': 'A lighthouse keeper alone in a storm.' }));
   const p = await forgeProject(ctx, { images: ['data:image/png;base64,AAAA'], castCount: 2, placeCount: 2, withLore: false, withOutline: false, withOpening: false });
   assert.equal(p.premise, 'A lighthouse keeper alone in a storm.');
   const concept = requests.find((r) => r.meta.task === 'forge.concept');
-  assert.ok(concept.messages[1].content.includes('PICTURE NOTES'));
-  assert.equal(requests[0].meta.task, 'vision.describe');
+  assert.ok(concept.messages[1].content.includes('PICTURE: this story is built on the picture'));
+  assert.ok(concept.messages[1].content.includes('A lighthouse keeper alone in a storm.'));
+  assert.equal(requests[0].meta.task, 'vision.read');
   assert.equal(requests[0].messages[1].content[1].type, 'image_url');
+  assert.ok(requests.some((r) => r.meta.task === 'vision.describe' && r.messages[1].content[1].type === 'image_url'));
+  const source = p.codex.find((e) => e.name === 'The picture');
+  assert.ok(source && source.always, 'the picture stays in every later prompt as an always-on lore entry');
 
   const ctrl = new AbortController();
   const { ctx: c2 } = scriptedContext(forgeScript({ 'forge.concept': () => { ctrl.abort(); return JSON.stringify(CONCEPT); } }));
@@ -180,6 +185,46 @@ test('forge: pictures become the premise; abort rejects; skip cancels one stage'
   assert.ok(ev.includes('lore:skipped'));
   assert.ok(ev.includes('outline:done'));
   assert.equal(entriesOfType(p3, 'faction').length, 0);
+});
+
+test('forge from a picture: facts read, pictured people become the cast with their look, a concept that drops the picture is asked again', async () => {
+  const READ = {
+    subjects: [{ label: 'ferryman in a grey hood', kind: 'person', age: 'elderly', appearance: 'gaunt face, white beard', clothing: 'grey hooded cloak', expression: 'weary', pose: 'leaning on an oar', doing: 'waiting at a quay', visualTags: 'old man, white beard, grey hooded cloak, oar' }],
+    setting: { place: 'foggy river quay', era: 'timeless', time: 'night', weather: 'fog', light: 'lantern light' },
+    objects: ['brass lantern', 'wooden oar'], text: ['NO CROSSING'], mood: 'eerie', artStyle: 'ink wash', genre: 'mythic',
+    situation: 'A ferryman refuses to row while ghosts crowd the quay.',
+    anchors: ['grey hooded cloak', 'brass lantern', 'foggy river quay', 'NO CROSSING sign', 'white beard']
+  };
+  let asked = 0;
+  const OFF = { ...CONCEPT, title: 'Space Pirates', logline: 'Pirates in orbit.', world: { ...CONCEPT.world, summary: 'Orbit.', name: 'Orbit' } };
+  const { ctx, requests } = scriptedContext(forgeScript({
+    'vision.read': READ,
+    'forge.concept': () => (++asked === 1 ? JSON.stringify(OFF) : JSON.stringify({ ...CONCEPT, logline: 'A ferryman in a grey hooded cloak with a white beard and a brass lantern stops at the foggy river quay under the NO CROSSING sign.' }))
+  }));
+  const p = await forgeProject(ctx, { images: ['data:image/png;base64,AAAA'], castCount: 2, placeCount: 2, withLore: false, withOutline: false, withOpening: false });
+  assert.equal(p.premise, READ.situation);
+  assert.equal(asked, 2, 'the off-picture concept was asked for again');
+  assert.match(requests.filter((r) => r.meta.task === 'forge.concept')[1].messages[1].content, /left out: .*brass lantern/);
+  assert.match(p.logline, /grey hooded cloak/);
+  const first = requests.find((r) => r.meta.task === 'forge.character');
+  assert.match(first.messages[first.messages.length - 1].content, /one in the picture \(ferryman in a grey hood\).*grey hooded cloak/s);
+  const pictured = p.codex.find((e) => e.type === 'character' && e.fields.ext && e.fields.ext.pictured === 0);
+  assert.ok(pictured, 'the pictured person is marked');
+  assert.match(pictured.fields.visual, /^old man, white beard, grey hooded cloak, oar/);
+  const place = requests.find((r) => r.meta.task === 'forge.location');
+  assert.match(place.messages[place.messages.length - 1].content, /place in the picture: foggy river quay/);
+  assert.match(p.codex.find((e) => e.name === 'The picture').body, /WRITING IN THE PICTURE: "NO CROSSING"/);
+});
+
+test('picture helpers: coverage counts anchors by their words; a read without anchors gets them from the facts', async () => {
+  const { anchorCoverage, normalizeRead, pictureNotes } = await import('../app/js/core/forge-picture.js');
+  const c = anchorCoverage(['red umbrella', 'neon signs', 'scar over left eye'], 'Under neon sign light she lifts her red umbrella.');
+  assert.deepEqual(c.kept, ['red umbrella', 'neon signs']);
+  assert.deepEqual(c.missing, ['scar over left eye']);
+  const r = normalizeRead({ subjects: [{ label: 'knight', kind: 'person' }], setting: { place: 'ruined chapel' }, objects: ['broken sword'] });
+  assert.deepEqual(r.anchors, ['knight', 'ruined chapel', 'broken sword']);
+  assert.match(pictureNotes(r), /PEOPLE IN THE PICTURE \(1\)/);
+  assert.equal(normalizeRead(null).subjects.length, 0);
 });
 
 test('every starter converts into a complete, linked project', () => {

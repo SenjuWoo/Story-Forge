@@ -166,6 +166,8 @@ export function mountShell(root, app) {
       }
     }
     app.route.set(route);
+    // Home reopens a world where it was last used (a chat opens in Play, a sim in World).
+    if (route.projectId) { try { globalThis.localStorage.setItem(`sf.lastView.${route.projectId}`, route.name); } catch { /* storage off */ } }
     app.emit('route', route);
     await unmountCurrent();
     if (my !== token) return;

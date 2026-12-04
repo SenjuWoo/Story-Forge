@@ -56,6 +56,16 @@ function others(env, self, n = 2) {
 }
 
 const BUILDERS = {
+  'vision.read'() {
+    // Offline: nobody has looked at the picture, and the answer says so.
+    return {
+      subjects: [{ label: 'figure in the foreground (offline demo: picture not seen)', kind: 'person', age: 'adult', appearance: 'unknown: no model has looked at this picture', clothing: 'dark coat (offline demo)', expression: 'guarded', pose: 'standing', doing: 'waiting', visualTags: 'adult, upper body, dark coat, guarded expression, dramatic lighting' }],
+      setting: { place: 'a doorway at dusk (offline demo)', era: '', time: 'evening', weather: '', light: 'low' },
+      objects: [], text: [], mood: 'expectant', artStyle: 'unknown (offline demo)', genre: '',
+      situation: 'Offline demo: someone has just arrived with news nobody wants.',
+      anchors: ['dark coat', 'doorway at dusk']
+    };
+  },
   'idea.spark'(env) {
     const count = intOr(env.vars.count, 4, 1, 12);
     const named = GENRES.filter((g) => str(env.vars.genres).toLowerCase().includes(g.name.toLowerCase()));

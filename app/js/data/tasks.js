@@ -37,6 +37,13 @@ export const TASKS = {
     vars: [],
     instruction: 'Describe this image so a novelist could build a story from it. Cover, in this order: SUBJECTS (who or what, apparent age band, build, face, hair, clothing or its absence, expression, pose, what they are doing); SETTING (place, era, light, weather, notable objects); MOOD; ART STYLE (medium, palette, rendering); STORY (the most interesting situation this image implies, in two sentences). Be exact and concrete. Plain paragraphs, no bullet symbols.'
   },
+  'vision.read': {
+    kind: 'json', role: 'vision', context: 'none', rated: true, params: { max_tokens: 1100, temperature: 0.2 },
+    vars: [],
+    instruction: 'Read this picture exactly, as evidence a story will be built on. Report only what is visible; mark a guess with "(guess)". Count the people and creatures and describe each one separately, left to right: apparent age band (adult or not), sex or gender presentation if visible, build, skin, face, eyes, hair (colour, length, style), clothing or its absence piece by piece, accessories, marks, expression, pose, what they are doing, who or what they look at. Then the place, era, time of day, weather, light, the notable objects, any visible writing (copied exactly), the mood, the art style, the genre the picture suggests, and the situation it implies. Finally list 6 to 12 ANCHORS: short concrete visual facts a story must keep for a reader to recognise this picture (for example "red umbrella", "rain-soaked neon street", "woman with a scar over her left eye").',
+    format: '{"subjects": [{"label": "short handle, e.g. woman in red coat", "kind": "person | creature | robot | other", "age": "adult | elderly | young adult | teen | child | unclear", "appearance": "body, skin, face, eyes, hair", "clothing": "piece by piece, or none", "expression": "", "pose": "", "doing": "", "visualTags": "12 to 20 comma-separated image-prompt tags for this subject"}], "setting": {"place": "", "era": "", "time": "", "weather": "", "light": ""}, "objects": [""], "text": [""], "mood": "", "artStyle": "", "genre": "", "situation": "two sentences: what is happening and what is about to happen", "anchors": [""]}',
+    shape: { subjects: [{ label: S, kind: S, age: S, appearance: S, clothing: S, expression: S, pose: S, doing: S, visualTags: S }], setting: { place: S, era: S, time: S, weather: S, light: S }, objects: [S], text: [S], mood: S, artStyle: S, genre: S, situation: S, anchors: [S] }
+  },
   'vision.character': {
     kind: 'text', role: 'vision', context: 'none', rated: true, params: { max_tokens: 400, temperature: 0.4 },
     vars: [],
