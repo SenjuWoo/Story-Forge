@@ -140,6 +140,9 @@ export const DEFAULT_STACK_ID = 'forge';
 export const DEFAULT_PLAY_STACK_ID = 'roleplay';
 
 // Default headings the engine puts around slot content when a slot block has no wrapper.
+// Sent in the persona slot when the reader plays as themself and gave no name.
+export const UNNAMED_PLAYER = 'The reader, with no name given. Address them in the second person: "you", lower case inside a sentence. "You" is a pronoun here, never a name.';
+
 export const SLOT_HEADINGS = {
   rating: '',
   style: '',

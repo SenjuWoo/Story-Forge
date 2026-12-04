@@ -95,6 +95,24 @@ const SENTENCE_END = /[.!?…—–~]["'”’»」』)\]*_]*/gu;
 const ENDS_COMPLETE = /[.!?…—–~]["'”’»」』)\]*_]*\s*$/u;
 
 /**
+ * True when text reads as punctuated prose that stops in the middle of a sentence: every earlier
+ * line ends a sentence and the last one does not. Verse, lists and headings (lines that never
+ * end in a full stop) are not prose in this sense and are left alone. Used when a provider does
+ * not say that it hit the length limit.
+ * @param {string} text
+ * @returns {boolean}
+ */
+export function looksCutOff(text) {
+  const lines = String(text || '').split(/\n+/).map((s) => s.trim()).filter(Boolean);
+  if (!lines.length) return false;
+  const last = lines.pop();
+  if (ENDS_COMPLETE.test(last)) return false;
+  if (!lines.every((l) => ENDS_COMPLETE.test(l))) return false;
+  const inLast = [...last.matchAll(SENTENCE_END)].filter((m) => /\s/.test(last[m.index + m[0].length] || '')).length;
+  return lines.length > 0 ? lines.length + inLast >= 2 : inLast >= 2;
+}
+
+/**
  * Prose that was cut off at the length limit, trimmed back to its last complete sentence so a
  * block never ends on a fragment (the next continuation would restate it). Text that already ends
  * on a sentence is returned unchanged; so is text where the trim would drop more than

@@ -6,7 +6,7 @@ import { estimateTokens, renderMacros, truncateToTokens } from './util.js';
 import { blockText, msgText, getEntry } from './schema.js';
 import { createPresets } from './presets.js';
 import {
-  POVS, SLOT_HEADINGS, DEFAULT_STACK_ID, DEFAULT_PLAY_STACK_ID, JSON_SYSTEM, TEXT_SYSTEM, VISION_SYSTEM, DEFAULT_RATING_ID
+  POVS, SLOT_HEADINGS, UNNAMED_PLAYER, DEFAULT_STACK_ID, DEFAULT_PLAY_STACK_ID, JSON_SYSTEM, TEXT_SYSTEM, VISION_SYSTEM, DEFAULT_RATING_ID
 } from '../data/index.js';
 import {
   findTerms, characterTerms, entryTerms, renderEntry, buildDigest, playerName, formatInput
@@ -252,7 +252,8 @@ export function buildProse(opts) {
     const pc = session.playerId ? getEntry(project, session.playerId) : null;
     if (pc) return renderEntry(pc, { detail: 'full', project });
     const p = session.persona || {};
-    return [str(p.name) || 'You', str(p.description)].filter(Boolean).join(': ');
+    const named = str(p.name) && str(p.name).toLowerCase() !== 'you';
+    return named ? [str(p.name), str(p.description)].filter(Boolean).join(': ') : [UNNAMED_PLAYER, str(p.description)].filter(Boolean).join(' ');
   };
   const slotContent = (slot) => {
     switch (slot) {

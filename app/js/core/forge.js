@@ -177,8 +177,19 @@ export async function genLore(ctx, project, { count = 4, focus = '', signal } = 
  * @returns {Promise<object[]>} Beat[]
  */
 export async function genOutline(ctx, project, { count = 8, direction = '', signal } = {}) {
-  const r = await ctx.run('forge.outline', { project, vars: { count, direction: str(direction) ? `Direction: ${str(direction)}` : '' }, signal });
-  return beatsFromData(r.value);
+  const ask = () => ctx.run('forge.outline', { project, vars: { count, direction: str(direction) ? `Direction: ${str(direction)}` : '' }, signal });
+  const usable = (list) => list.filter((b) => b.title && b.summary);
+  let list = beatsFromData((await ask()).value);
+  // A model that answers with one beat, or with titles only, gets one more try; the fuller list wins.
+  if (usable(list).length < Math.min(count, Math.max(2, Math.ceil(count / 2)))) {
+    try {
+      const again = beatsFromData((await ask()).value);
+      if (usable(again).length > usable(list).length) list = again;
+    } catch (err) {
+      if (isAbortError(err) || !list.length) throw err;
+    }
+  }
+  return list;
 }
 
 /**
@@ -350,7 +361,7 @@ export async function forgeProject(baseCtx, opts = {}) {
       const list = await genOutline(ctx, project, { count: beats, signal: sig });
       if (!list.length) throw new Error('The outline came back empty');
       project.story.outline = list;
-      return `${list.length} beats`;
+      return `${list.length} beat${list.length === 1 ? '' : 's'}`;
     });
   }
   if (withOpening) {

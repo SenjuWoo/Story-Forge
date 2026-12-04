@@ -11,7 +11,7 @@ import { newProject } from './schema.js';
 import { wordCount, estimateTokens } from './util.js';
 import { LENGTHS, UTILITY_PARAMS } from '../data/index.js';
 import { demoHandler } from './demo.js';
-import { cleanProse, cleanText, joinContinuation, completeProse, projectMeta } from './context-text.js';
+import { cleanProse, cleanText, joinContinuation, completeProse, looksCutOff, projectMeta } from './context-text.js';
 
 export { cleanProse, cleanText, joinContinuation, completeProse, stripOverlap } from './context-text.js';
 
@@ -368,7 +368,8 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
           attempts = cont + 1;
           text = cleanProse(text, task.instruction);
           // Still cut off: end on the last whole sentence instead of a fragment.
-          if (finishReason === 'length' && opts.trimIncomplete !== false) text = completeProse(text);
+          // Some community workers report "stop" for a capped reply, so plain cut-off prose counts too.
+          if (opts.trimIncomplete !== false && (finishReason === 'length' || looksCutOff(text))) text = completeProse(text);
         } else {
           const r = await call(built.messages, opts.onDelta, 1);
           finishReason = r.finishReason;

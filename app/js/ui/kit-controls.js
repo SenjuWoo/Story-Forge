@@ -444,7 +444,7 @@ export function Segmented({ options = [], value, onChange, size = 'md', class: c
     const b = h('button', {
       type: 'button', role: 'radio', class: 'sf-seg-item', 'aria-checked': 'false', tabindex: '-1',
       disabled: o.disabled || null,
-      'aria-label': !o.label && (o.title || null),
+      'aria-label': o.label ? null : (o.title || null),
       'data-tip': o.title || null,
     }, o.icon ? icon(o.icon, { size: 15 }) : null, o.label ? h('span', null, o.label) : null);
     b.addEventListener('click', () => choose(o.value, true));

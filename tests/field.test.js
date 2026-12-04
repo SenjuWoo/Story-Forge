@@ -105,3 +105,55 @@ test('offline writer names an entry when the forge asks it to invent one', async
   assert.ok(c.name && c.name !== NEW_CHARACTER, c.name);
   assert.ok(l.name && l.name !== NEW_PLACE, l.name);
 });
+
+// Found by the first real-model run in the browser: an outline answered as one object holding
+// the list, and a reply cut mid-sentence by a worker that reported "stop".
+test('a list wrapped in an object is unwrapped by shape coercion', async () => {
+  const { coerceShape } = await import('../app/js/core/json.js');
+  const shape = [{ title: 'string', summary: 'string' }];
+  const wrapped = { title: 'The Sillage of Decay', beats: [{ title: 'One', summary: 'a.' }, { title: 'Two', summary: 'b.' }] };
+  assert.deepEqual(coerceShape(wrapped, shape).value.map((b) => b.title), ['One', 'Two']);
+  assert.deepEqual(coerceShape({ outline: { acts: [{ title: 'Deep', summary: 'c.' }] } }, shape).value.map((b) => b.title), ['Deep']);
+  assert.deepEqual(coerceShape({ title: 'Solo', summary: 'only one' }, shape).value.map((b) => b.title), ['Solo'], 'a single object is still one item');
+  assert.deepEqual(coerceShape({ tags: ['a', 'b'] }, ['string']).value, ['a', 'b']);
+});
+
+test('a thin outline is asked for once more and the fuller answer is kept', async () => {
+  const { genOutline } = await import('../app/js/core/forge.js');
+  const four = [1, 2, 3, 4].map((n) => ({ title: `Beat ${n}`, summary: 'Something changes.' }));
+  let calls = 0;
+  const { ctx } = scriptedContext(byTask({ 'forge.outline': () => JSON.stringify(calls++ ? four : [{ title: 'Only the title', summary: '' }]) }));
+  const list = await genOutline(ctx, newProject({ premise: 'x' }), { count: 4 });
+  assert.equal(list.length, 4);
+  assert.equal(calls, 2);
+  calls = 1;
+  const full = scriptedContext(byTask({ 'forge.outline': () => { calls++; return JSON.stringify(four); } }));
+  await genOutline(full.ctx, newProject({ premise: 'x' }), { count: 4 });
+  assert.equal(calls, 2, 'a full outline is not asked for twice');
+});
+
+test('prose that stops mid-sentence is trimmed even when the worker reports stop', async () => {
+  const { looksCutOff } = await import('../app/js/core/context-text.js');
+  assert.equal(looksCutOff('He gripped the railing. The knocking stopped. Below, the surf churned the body into smaller'), true);
+  assert.equal(looksCutOff('The silence was worse.\n\nHe gripped the railing. Below, the surf churned'), true);
+  assert.equal(looksCutOff('Roses are red\nViolets are blue\nSugar is sweet'), false, 'verse is left alone');
+  assert.equal(looksCutOff('- first point\n- second point'), false);
+  assert.equal(looksCutOff('One sentence. And a tail'), false, 'too little to call it prose');
+  assert.equal(looksCutOff('All done here. Nothing dangling.'), false);
+  const { ctx } = scriptedContext(['The knocking stopped. The silence that followed was worse. He gripped the railing. Below, the surf churned the body into smaller pieces']);
+  const r = await ctx.run('write.continue', { project: newProject(), history: [] });
+  assert.ok(r.text.endsWith('He gripped the railing.'), r.text);
+});
+
+test('an unnamed player is addressed as "you", not as a person called You', async () => {
+  const { startSession } = await import('../app/js/core/play.js');
+  const { UNNAMED_PLAYER } = await import('../app/js/data/index.js');
+  const { ctx, requests } = scriptedContext(['The door opens. Rain comes in with you.']);
+  const p = newProject({ premise: 'A harbour town.' });
+  await startSession(ctx, p, { mode: 'adventure', persona: { name: 'You', description: 'a stranger' } });
+  const sent = requests[0].messages.map((m) => m.content).join('\n');
+  assert.ok(sent.includes(UNNAMED_PLAYER), 'the persona block explains the second person');
+  const named = scriptedContext(['Ok.']);
+  await startSession(named.ctx, newProject({ premise: 'x' }), { persona: { name: 'Maren', description: 'a diver' } });
+  assert.ok(named.requests[0].messages.map((m) => m.content).join('\n').includes('Maren: a diver'));
+});

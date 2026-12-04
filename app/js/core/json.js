@@ -105,6 +105,27 @@ export function coerceShape(value, shape) {
   return { value: out, problems };
 }
 
+/**
+ * The longest list held by an object (two levels deep at most) whose items fit the wanted item
+ * shape: objects when the shape is an object, anything otherwise. null when there is none, or
+ * when the object itself already carries one of the item's own keys with a plain value and no list.
+ */
+function wrappedList(v, item, depth = 0) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const wantObjects = item && typeof item === 'object' && !Array.isArray(item);
+  let best = null;
+  for (const val of Object.values(v)) {
+    let list = null;
+    if (Array.isArray(val)) {
+      if (val.length && (!wantObjects || val.every((x) => x && typeof x === 'object' && !Array.isArray(x)))) list = val;
+    } else if (depth < 1) {
+      list = wrappedList(val, item, depth + 1);
+    }
+    if (list && (!best || list.length > best.length)) best = list;
+  }
+  return best;
+}
+
 function coerce(v, shape, path, problems) {
   const at = path || '(root)';
   if (shape === undefined || shape === null || shape === 'any') return v;
@@ -151,6 +172,12 @@ function coerce(v, shape, path, problems) {
       return [];
     }
     if (!Array.isArray(v)) {
+      // A list wrapped in an object ({ "title": "...", "beats": [...] }) is a common slip: use the list.
+      const inner = wrappedList(v, item);
+      if (inner) {
+        problems.push(`${at}: list found inside an object`);
+        return inner.map((x, idx) => coerce(x, item, `${path}[${idx}]`, problems));
+      }
       problems.push(`${at}: expected array, got ${KIND(v)}`);
       return [coerce(v, item, `${path}[0]`, problems)];
     }
