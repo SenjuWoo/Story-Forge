@@ -71,6 +71,7 @@ const PARAM_KEYS = ['temperature', 'top_p', 'top_k', 'min_p', 'repetition_penalt
 /**
  * The JSON body chat() sends. Exported for diagnostics ("show request") and tests.
  * Undefined/null params are not sent; an empty model is omitted (the server picks its loaded model).
+ * A non-empty `request.models` array is sent as `models` and `model` is omitted (AI Horde).
  * OpenRouter additionally gets `reasoning` (from request.reasoning) and `usage: { include: true }`.
  * `request.extra` is merged last and may override anything.
  * @param {object} request chat() request
@@ -79,7 +80,9 @@ const PARAM_KEYS = ['temperature', 'top_p', 'top_k', 'min_p', 'repetition_penalt
  */
 export function buildChatBody(request, stream) {
   const body = {};
-  if (request.model) body.model = request.model;
+  const models = Array.isArray(request.models) ? request.models.filter((m) => typeof m === 'string' && m) : [];
+  if (models.length) body.models = models; // AI Horde: any of these; `model` is then omitted
+  else if (request.model) body.model = request.model;
   body.messages = request.messages || [];
   body.stream = !!stream;
   const params = request.params || {};
@@ -245,6 +248,19 @@ async function attempt(request, stream, sinks) {
   return readStream(res, request, sinks, meta);
 }
 
+/**
+ * Queue status from an AI Horde SSE comment (`horde queue_position=3 wait_time=40`).
+ * @param {string} text comment text without the leading colon
+ * @returns {{ queuePosition: number, waitTime: number } | null}
+ */
+export function parseHordeStatus(text) {
+  const s = String(text || '');
+  const q = /queue_position\s*=\s*(-?\d+(?:\.\d+)?)/i.exec(s);
+  const w = /wait_time\s*=\s*(-?\d+(?:\.\d+)?)/i.exec(s);
+  if (!q && !w) return null;
+  return { queuePosition: q ? Number(q[1]) : 0, waitTime: w ? Number(w[1]) : 0 };
+}
+
 async function readStream(res, request, sinks, meta) {
   const { signal } = request;
   const reader = res.body.getReader();
@@ -254,6 +270,17 @@ async function readStream(res, request, sinks, meta) {
   let done = false;
   let failure = null;
 
+  const onStatus = typeof request.onStatus === 'function' ? request.onStatus : null;
+  const onComment = onStatus ? (text) => {
+    const st = parseHordeStatus(text);
+    if (st) {
+      try {
+        onStatus(st);
+      } catch {
+        /* a broken status callback must not break the stream */
+      }
+    }
+  } : null;
   const parser = createSSEParser(({ data }) => {
     events++;
     rawBody = '';
@@ -282,7 +309,7 @@ async function readStream(res, request, sinks, meta) {
     sinks.reasoning(reasoningText(delta));
     sinks.text(contentText(delta.content) || (typeof choice.text === 'string' ? choice.text : ''));
     if (choice.finish_reason) meta.finishReason = choice.finish_reason;
-  });
+  }, onComment);
 
   // Cancel the body on abort even if the fetch implementation ignores the signal for the body.
   const onAbort = () => {
@@ -384,9 +411,12 @@ async function mockChat(request, sinks) {
  * Send a chat completion. Streams when `request.stream !== false` and `provider.streaming !== false`.
  * Text deltas go to onDelta (think-tag content is routed to onReasoning instead); the returned
  * `text` is authoritative (thinking stripped) and should replace the streamed preview.
- * @param {{ provider: object, model?: string, messages: Array, params?: object, reasoning?: object,
- *   stream?: boolean, signal?: AbortSignal, onDelta?: (s: string) => void,
- *   onReasoning?: (s: string) => void, responseFormat?: object, extra?: object, meta?: object }} request
+ * `request.models` (array) is sent as `models` instead of `model` (AI Horde picks any of them);
+ * `request.onStatus({ queuePosition, waitTime })` receives AI Horde queue comments while streaming.
+ * @param {{ provider: object, model?: string, models?: string[], messages: Array, params?: object,
+ *   reasoning?: object, stream?: boolean, signal?: AbortSignal, onDelta?: (s: string) => void,
+ *   onReasoning?: (s: string) => void, onStatus?: (s: { queuePosition: number, waitTime: number }) => void,
+ *   responseFormat?: object, extra?: object, meta?: object }} request
  * @returns {Promise<{ text: string, reasoning: string, usage: { promptTokens: number,
  *   completionTokens: number, cost: number }, model: string, finishReason: string }>}
  */
@@ -417,7 +447,7 @@ export async function chat(request) {
     text,
     reasoning,
     usage: normalizeUsage(meta.usage),
-    model: meta.model || request.model || '',
+    model: meta.model || request.model || (Array.isArray(request.models) && request.models[0]) || '',
     finishReason: meta.finishReason || ''
   };
 }

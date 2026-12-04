@@ -1,0 +1,382 @@
+// The forge: idea (and/or pictures) -> a complete, linked project in resilient stages, one small
+// model call per character and per place so free models can cope. SPEC 6.6.
+
+import { newProject, newChapter, newBlock, newEntry, touch } from './schema.js';
+import { createRng, nowIso, isAbortError } from './util.js';
+import { LLMError } from './llm.js';
+import { GENRES, DEFAULT_RATING_ID, DEFAULT_STYLE_ID, DEFAULT_ART_STYLE_ID } from '../data/index.js';
+import { ensureChapter } from './write.js';
+import {
+  linkRelations, linkLocations, characterFromSheet, locationFromData, loreFromData, beatsFromData, resolveName, normalizeName
+} from './forge-link.js';
+
+export { linkRelations, linkLocations, resolveName, normalizeName, characterFromSheet, locationFromData, loreFromData, beatsFromData } from './forge-link.js';
+
+const str = (v) => (v === null || v === undefined ? '' : String(v).trim());
+const aborted = (err, signal) => (signal && signal.aborted) || (err && err.code === 'aborted') || isAbortError(err);
+
+function genreNames(ctx, genreIds) {
+  const names = (genreIds || []).map((id) => {
+    if (ctx && ctx.presets && ctx.presets.has('genre', id)) return ctx.presets.get('genre', id).name;
+    const g = GENRES.find((x) => x.id === id);
+    return g ? g.name : '';
+  }).filter(Boolean);
+  return names.length ? names.join(', ') : 'any (choose what fits the idea)';
+}
+
+const TITLE_SMALL = new Set(['a', 'an', 'the', 'and', 'or', 'but', 'nor', 'of', 'in', 'on', 'at', 'to', 'for', 'by', 'with', 'as', 'from', 'into']);
+
+/** Title from the first words of a premise ("A tax collector discovers..." -> "A Tax Collector Discovers"). */
+export function titleFromPremise(premise, words = 5) {
+  const w = str(premise).replace(/[^\p{L}\p{N}'\s-]+/gu, ' ').split(/\s+/).filter(Boolean).slice(0, words);
+  if (!w.length) return 'Untitled story';
+  return w.map((x, i) => (i === 0 || !TITLE_SMALL.has(x.toLowerCase()) ? x[0].toUpperCase() + x.slice(1) : x)).join(' ');
+}
+
+/**
+ * Apply a forge.concept result to a project: title, logline, world (name, summary, era, rules,
+ * visualStyle, tone, themes). Empty values do not overwrite existing ones.
+ * @param {object} project
+ * @param {object} concept
+ * @returns {object} project
+ */
+export function applyConcept(project, concept) {
+  const c = concept && typeof concept === 'object' ? concept : {};
+  const w = c.world && typeof c.world === 'object' ? c.world : {};
+  if (str(c.title)) project.title = str(c.title);
+  if (str(c.logline)) project.logline = str(c.logline);
+  const world = project.world;
+  for (const k of ['name', 'summary', 'era', 'rules', 'visualStyle']) if (str(w[k])) world[k] = str(w[k]);
+  if (str(c.tone)) world.tone = str(c.tone);
+  const themes = (Array.isArray(c.themes) ? c.themes : []).map(str).filter(Boolean);
+  if (themes.length) world.themes = themes;
+  project.updatedAt = nowIso();
+  return project;
+}
+
+/**
+ * Add an entry to the project's codex (normalised with newEntry). Returns the stored entry.
+ * @param {object} project
+ * @param {object} entry
+ * @returns {object}
+ */
+export function addEntry(project, entry) {
+  const e = newEntry(entry && entry.type, entry);
+  project.codex.push(e);
+  project.updatedAt = nowIso();
+  return e;
+}
+
+/**
+ * Describe a picture with the vision role (vision.describe, or vision.character for mode 'character').
+ * @param {object} ctx
+ * @param {string} dataUrl
+ * @param {{ mode?: 'story'|'character', signal?: AbortSignal, project?: object }} [opts]
+ * @returns {Promise<string>}
+ */
+export async function describeImage(ctx, dataUrl, { mode = 'story', signal, project = null } = {}) {
+  const r = await ctx.run(mode === 'character' ? 'vision.character' : 'vision.describe', { project, images: [dataUrl], signal });
+  return r.text;
+}
+
+/**
+ * Premises from genre seeds (no model): `count` seeds of the given genres (all genres when none),
+ * shuffled with `seed`.
+ * @param {string[]} genreIds
+ * @param {number} [count]
+ * @param {number} [seed]
+ * @returns {{ title: string, premise: string }[]}
+ */
+export function seedIdeas(genreIds = [], count = 4, seed = 1) {
+  const pool = GENRES.filter((g) => !genreIds.length || genreIds.includes(g.id));
+  const seeds = (pool.length ? pool : GENRES).flatMap((g) => g.seeds);
+  return createRng(seed).shuffle(seeds).slice(0, Math.max(1, count)).map((premise) => ({ title: titleFromPremise(premise, 4), premise }));
+}
+
+/**
+ * Story premises from the model (idea.spark); any failure other than abort falls back to genre seeds.
+ * @param {object} ctx
+ * @param {{ genreIds?: string[], count?: number, hint?: string, signal?: AbortSignal, seed?: number }} [opts]
+ * @returns {Promise<{ title: string, premise: string }[]>}
+ */
+export async function sparkIdeas(ctx, { genreIds = [], count = 4, hint = '', signal, seed } = {}) {
+  const fallback = () => seedIdeas(genreIds, count, seed === undefined ? Date.now() : seed);
+  if (!ctx) return fallback();
+  try {
+    const r = await ctx.run('idea.spark', { vars: { count, genres: genreNames(ctx, genreIds), hint: str(hint) }, signal });
+    const ideas = (Array.isArray(r.value) ? r.value : []).map((x) => ({ title: str(x && x.title), premise: str(x && x.premise) }))
+      .filter((x) => x.premise).map((x) => ({ ...x, title: x.title || titleFromPremise(x.premise, 4) }));
+    return ideas.length ? ideas.slice(0, count) : fallback();
+  } catch (err) {
+    if (aborted(err, signal)) throw err;
+    return fallback();
+  }
+}
+
+/**
+ * Full character sheet (forge.character) -> Entry, not yet added to the project.
+ * @param {object} ctx
+ * @param {object} project
+ * @param {{ name: string, role?: string, oneLine?: string, notes?: string, signal?: AbortSignal }} opts
+ * @returns {Promise<object>} Entry
+ */
+export async function genCharacter(ctx, project, { name = '', role = '', oneLine = '', notes = '', signal } = {}) {
+  const r = await ctx.run('forge.character', { project, vars: { name, role, oneLine, notes }, signal });
+  return characterFromSheet(r.value, { name, role, oneLine });
+}
+
+/**
+ * Detailed location (forge.location) -> Entry with links as names (linkLocations resolves them).
+ * @param {object} ctx
+ * @param {object} project
+ * @param {{ name: string, kind?: string, oneLine?: string, otherPlaces?: string[], signal?: AbortSignal }} opts
+ * @returns {Promise<object>} Entry
+ */
+export async function genLocation(ctx, project, { name = '', kind = '', oneLine = '', otherPlaces = [], signal } = {}) {
+  const known = [...project.codex.filter((e) => e.type === 'location').map((e) => e.name), ...otherPlaces]
+    .filter((n) => n && normalizeName(n) !== normalizeName(name));
+  const r = await ctx.run('forge.location', {
+    project, vars: { name, kind, oneLine, otherPlaces: [...new Set(known)].join(', ') || 'none yet' }, signal
+  });
+  return locationFromData(r.value, { name, kind, oneLine });
+}
+
+/**
+ * Lore, faction and item entries (forge.lore), not yet added.
+ * @param {object} ctx
+ * @param {object} project
+ * @param {{ count?: number, focus?: string, signal?: AbortSignal }} [opts]
+ * @returns {Promise<object[]>} Entry[]
+ */
+export async function genLore(ctx, project, { count = 4, focus = '', signal } = {}) {
+  const r = await ctx.run('forge.lore', { project, vars: { count, focus: str(focus) ? `Focus: ${str(focus)}` : '' }, signal });
+  return (Array.isArray(r.value) ? r.value : []).map(loreFromData).filter(Boolean);
+}
+
+/**
+ * Outline beats (forge.outline), not yet stored.
+ * @param {object} ctx
+ * @param {object} project
+ * @param {{ count?: number, direction?: string, signal?: AbortSignal }} [opts]
+ * @returns {Promise<object[]>} Beat[]
+ */
+export async function genOutline(ctx, project, { count = 8, direction = '', signal } = {}) {
+  const r = await ctx.run('forge.outline', { project, vars: { count, direction: str(direction) ? `Direction: ${str(direction)}` : '' }, signal });
+  return beatsFromData(r.value);
+}
+
+/**
+ * Forge a project. Stages: vision (only with images) -> concept -> characters -> places -> lore ->
+ * outline -> opening. onStage({ stage, status, detail, project, skip }) with status start |
+ * progress | done | failed | skipped; calling `skip()` during a stage cancels just that stage.
+ * A failed stage is reported and skipped; a failed concept falls back to a minimal one from the
+ * premise. Rejects only on abort of `signal`.
+ * @param {object} ctx
+ * @param {object} opts see SPEC 6.6
+ * @returns {Promise<object>} Project
+ */
+export async function forgeProject(ctx, opts = {}) {
+  const {
+    images = [], genreIds = [], castCount = 4, placeCount = 4, withLore = true, withOutline = true, withOpening = true,
+    beats = 8, signal, onStage, onDelta
+  } = opts;
+  let premise = str(opts.premise);
+  const defaults = (ctx && ctx.settings && ctx.settings.defaults) || {};
+  const project = newProject({
+    premise,
+    settings: {
+      genreIds: [...genreIds],
+      ratingId: opts.ratingId || defaults.ratingId || DEFAULT_RATING_ID,
+      styleId: opts.styleId || defaults.styleId || DEFAULT_STYLE_ID,
+      artStyleId: defaults.artStyleId || DEFAULT_ART_STYLE_ID
+    }
+  });
+  const report = (ev) => {
+    if (typeof onStage !== 'function') return;
+    try {
+      onStage({ project, ...ev });
+    } catch {
+      /* a broken listener must not stop the forge */
+    }
+  };
+  const runStage = async (stage, fn) => {
+    if (signal && signal.aborted) throw new LLMError('aborted');
+    const ctrl = new AbortController();
+    const relay = () => ctrl.abort();
+    if (signal) signal.addEventListener('abort', relay, { once: true });
+    let skipped = false;
+    const skip = () => {
+      skipped = true;
+      ctrl.abort();
+    };
+    report({ stage, status: 'start', skip });
+    try {
+      const detail = await fn(ctrl.signal, (d, extra = {}) => report({ stage, status: 'progress', detail: d, skip, ...extra }));
+      report({ stage, status: 'done', detail: detail || '' });
+      return true;
+    } catch (err) {
+      if (signal && signal.aborted) throw new LLMError('aborted');
+      if (skipped) {
+        report({ stage, status: 'skipped', detail: 'Skipped' });
+        return false;
+      }
+      report({ stage, status: 'failed', detail: str(err && err.message) || 'failed', error: err });
+      return false;
+    } finally {
+      if (signal) signal.removeEventListener('abort', relay);
+    }
+  };
+
+  let imageNotes = '';
+  if (images.length) {
+    await runStage('vision', async (sig, progress) => {
+      const notes = [];
+      for (const [i, img] of images.entries()) {
+        notes.push(await describeImage(ctx, img, { mode: 'story', signal: sig, project }));
+        progress(`Picture ${i + 1} of ${images.length} described`);
+      }
+      imageNotes = notes.filter(Boolean).join('\n\n');
+      if (!premise && imageNotes) {
+        premise = imageNotes;
+        project.premise = premise;
+      }
+      return `${notes.length} picture${notes.length === 1 ? '' : 's'} described`;
+    });
+  }
+
+  let concept = null;
+  const okConcept = await runStage('concept', async (sig) => {
+    const r = await ctx.run('forge.concept', {
+      project, signal: sig, onDelta,
+      vars: {
+        premise: premise || 'Surprise me: invent an original premise.',
+        imageNotes: imageNotes ? `PICTURE NOTES (what the supplied pictures show):\n${imageNotes}` : '',
+        genres: genreNames(ctx, genreIds), castCount, placeCount
+      },
+      validate: (v) => (!str(v && v.title) ? 'the title is empty' : (castCount > 0 && !(v.cast || []).some((c) => str(c && c.name)) ? 'the cast list is empty' : null))
+    });
+    concept = r.value;
+    applyConcept(project, concept);
+    return project.title;
+  });
+  if (!okConcept || !concept) {
+    concept = { title: titleFromPremise(premise), logline: '', cast: [], places: [] };
+    if (!project.title || project.title === 'Untitled story') project.title = concept.title;
+  }
+  if (!premise && concept.logline) project.premise = concept.logline;
+
+  const sketches = (list, max) => (Array.isArray(list) ? list : []).filter((x) => x && str(x.name)).slice(0, Math.max(0, max));
+  const castSketch = sketches(concept.cast, castCount);
+  const placeSketch = sketches(concept.places, placeCount);
+
+  const perItem = async (stage, items, label, make) => {
+    if (!items.length) {
+      report({ stage, status: 'skipped', detail: `No ${label} in the concept` });
+      return;
+    }
+    await runStage(stage, async (sig, progress) => {
+      let failed = 0;
+      let lastErr = null;
+      for (const item of items) {
+        try {
+          const e = addEntry(project, await make(item, sig));
+          progress(e.name, { entry: e });
+        } catch (err) {
+          if (aborted(err, sig)) throw err;
+          failed++;
+          lastErr = err;
+          const e = addEntry(project, label === 'characters'
+            ? characterFromSheet({}, { name: item.name, role: item.role, oneLine: item.oneLine })
+            : locationFromData({}, { name: item.name, kind: item.kind, oneLine: item.oneLine }));
+          progress(`${e.name} (sketch only: ${str(err && err.message)})`, { entry: e, error: err });
+        }
+      }
+      if (failed === items.length) throw lastErr || new Error(`No ${label} could be generated`);
+      return `${items.length - failed} of ${items.length} ${label}`;
+    });
+  };
+
+  await perItem('characters', castSketch, 'characters', (c, sig) => genCharacter(ctx, project, { name: c.name, role: c.role, oneLine: c.oneLine, signal: sig }));
+  linkRelations(project);
+  await perItem('places', placeSketch, 'places', (p, sig) => genLocation(ctx, project, {
+    name: p.name, kind: p.kind, oneLine: p.oneLine, otherPlaces: placeSketch.map((x) => x.name), signal: sig
+  }));
+  linkLocations(project);
+
+  if (withLore) {
+    await runStage('lore', async (sig) => {
+      const entries = await genLore(ctx, project, { count: 4, signal: sig });
+      for (const e of entries) addEntry(project, e);
+      return `${entries.length} entries`;
+    });
+  }
+  if (withOutline) {
+    await runStage('outline', async (sig) => {
+      const list = await genOutline(ctx, project, { count: beats, signal: sig });
+      if (!list.length) throw new Error('The outline came back empty');
+      project.story.outline = list;
+      return `${list.length} beats`;
+    });
+  }
+  if (withOpening) {
+    await runStage('opening', async (sig) => {
+      const chapter = ensureChapter(project);
+      const beat = project.story.outline[0];
+      const r = await ctx.run('forge.opening', {
+        project, chapterId: chapter.id, history: [], signal: sig, onDelta,
+        vars: { beat: beat ? `Open with this beat: ${beat.title}${beat.summary ? `: ${beat.summary}` : ''}` : '' }
+      });
+      chapter.blocks.push(newBlock('prose', '', { versions: [{ text: r.text, ts: nowIso(), model: r.model || '' }] }));
+      if (beat && !beat.chapterId) beat.chapterId = chapter.id;
+      return `${r.text.split(/\s+/).filter(Boolean).length} words`;
+    });
+  }
+  return touch(project);
+}
+
+const PRIORITY_BY_ROLE = { protagonist: 70, antagonist: 60 };
+
+/**
+ * A complete project from a data/starters seed: characters (relations, homeId and
+ * fields.ext.workId resolved), two-way linked places, lore with keys, outline beats, a first
+ * chapter holding the opening as one prose block, world, genre and style settings, default rating.
+ * @param {object} starter
+ * @returns {object} Project
+ */
+export function projectFromStarter(starter) {
+  const s = starter || {};
+  const project = newProject({
+    title: str(s.title) || 'Untitled story', premise: str(s.premise), logline: str(s.logline),
+    settings: { genreIds: [...(s.genreIds || [])], styleId: s.styleId || DEFAULT_STYLE_ID, ratingId: DEFAULT_RATING_ID },
+    world: { ...(s.world || {}), themes: [...((s.world && s.world.themes) || [])] }
+  });
+  project.starterId = s.id || null;
+  for (const c of s.cast || []) {
+    const e = characterFromSheet(c);
+    e.priority = PRIORITY_BY_ROLE[str(c.role).toLowerCase()] || 50;
+    addEntry(project, e);
+  }
+  for (const p of s.places || []) addEntry(project, locationFromData(p));
+  for (const l of s.lore || []) {
+    const e = loreFromData(l);
+    if (e) addEntry(project, e);
+  }
+  linkRelations(project);
+  linkLocations(project);
+  project.story.outline = beatsFromData(s.outline);
+  const chapter = newChapter({ title: 'Chapter 1', blocks: str(s.opening) ? [newBlock('prose', str(s.opening))] : [] });
+  project.story.chapters.push(chapter);
+  project.story.activeChapterId = chapter.id;
+  if (project.story.outline[0]) project.story.outline[0].chapterId = chapter.id;
+  return touch(project);
+}
+
+/**
+ * Find a starter seed's character by loose name (helper for UIs offering "play as").
+ * @param {object} project
+ * @param {string} name
+ * @returns {object|null}
+ */
+export function findCharacter(project, name) {
+  return resolveName(project, name, { types: ['character'] });
+}

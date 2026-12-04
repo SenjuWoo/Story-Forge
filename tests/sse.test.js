@@ -65,3 +65,17 @@ test('readSSE cancels the body when the consumer stops early', async () => {
   }
   assert.equal(res.bodyUsed, true);
 });
+
+test('onComment receives comment lines (SPEC 6.15), events are unaffected', () => {
+  const events = [];
+  const comments = [];
+  const p = createSSEParser((e) => events.push(e.data), (c) => comments.push(c));
+  p.feed(': horde queue_position=3 wait_time=40\n\n:keepalive\r\ndata: {"a":1}\n\n');
+  p.end();
+  assert.deepEqual(comments, ['horde queue_position=3 wait_time=40', 'keepalive']);
+  assert.deepEqual(events, ['{"a":1}']);
+  const viaObject = [];
+  const q = createSSEParser(() => {}, { onComment: (c) => viaObject.push(c) });
+  q.feed(': OPENROUTER PROCESSING\n\n');
+  assert.deepEqual(viaObject, ['OPENROUTER PROCESSING']);
+});

@@ -8,10 +8,16 @@
  * `feed()` accepts strings or raw bytes (Uint8Array); bytes are decoded with a streaming UTF-8
  * decoder, so a chunk may end in the middle of a multi-byte character. `end()` flushes a final
  * event that was not followed by a blank line (several providers close the stream that way).
+ * Comment lines (`: text`) are not events; pass `onComment(text)` (or `{ onComment }`) to see
+ * them (AI Horde reports its queue as `: horde queue_position=3 wait_time=40`). The text has
+ * the colon and one following space removed.
  * @param {(ev: { event: string, data: string, id?: string }) => void} onEvent
+ * @param {((text: string) => void) | { onComment?: (text: string) => void }} [onComment]
  * @returns {{ feed(chunk: string|Uint8Array): void, end(): void }}
  */
-export function createSSEParser(onEvent) {
+export function createSSEParser(onEvent, onComment) {
+  const commentFn = typeof onComment === 'function' ? onComment
+    : (onComment && typeof onComment.onComment === 'function' ? onComment.onComment : null);
   let buf = '';
   let skipLF = false; // previous chunk ended with CR; a leading LF belongs to that line ending
   let first = true;
@@ -35,7 +41,10 @@ export function createSSEParser(onEvent) {
       dispatch();
       return;
     }
-    if (l[0] === ':') return; // comment, e.g. ": OPENROUTER PROCESSING"
+    if (l[0] === ':') { // comment, e.g. ": OPENROUTER PROCESSING"
+      if (commentFn) commentFn(l[1] === ' ' ? l.slice(2) : l.slice(1));
+      return;
+    }
     const colon = l.indexOf(':');
     let field = l;
     let value = '';

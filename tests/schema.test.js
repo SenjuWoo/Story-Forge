@@ -23,8 +23,9 @@ test('newProject has every array and object of the data model', () => {
   assert.match(p.id, /^prj_[a-z0-9]{12}$/);
   assert.equal(p.title, 'Ash');
   assert.deepEqual(p.settings, {
-    genreIds: [], ratingId: 'mature', styleId: 'cinematic', stackId: 'forge', samplerId: 'balanced', pov: 'third-limited',
-    tense: 'past', language: 'English', responseLength: 'medium', customDirective: '', themeId: null
+    genreIds: [], ratingId: 'unbound', styleId: 'cinematic', stackId: 'forge', samplerId: 'balanced', pov: 'third-limited',
+    tense: 'past', language: 'English', responseLength: 'medium', customDirective: '', themeId: null,
+    artStyleId: 'anime', livingPresetId: null
   });
   assert.deepEqual(p.world, { name: '', summary: '', era: '', tone: '', rules: '', themes: [], visualStyle: '' });
   assert.deepEqual(p.codex, []);
@@ -159,8 +160,21 @@ test('app settings: defaults, null roles, apiKey stripped', () => {
   assert.equal(s.roles.vision, null);
   assert.equal(s.roles.image, null);
   assert.equal(s.contextBudget, 0);
-  assert.deepEqual(s.ui, { themeId: 'oled', font: 'serif', textSize: 18, reduceMotion: false, typewriter: true, tts: false, ttsVoice: '', livingImages: true });
+  assert.deepEqual(s.ui, {
+    themeId: 'oled', font: 'serif', textSize: 18, reduceMotion: false, typewriter: true, tts: false, ttsVoice: '',
+    livingImages: true, soundscape: false, immersive: false
+  });
   assert.equal(s.onboarded, false);
+  // SPEC 6.15: image provider endpoints and new-project defaults
+  assert.deepEqual(s.imageProviders, {
+    a1111: { baseUrl: 'http://127.0.0.1:7860' }, swarmui: { baseUrl: 'http://127.0.0.1:7801' }, openrouter: { providerId: 'openrouter' }
+  });
+  assert.deepEqual(s.defaults, { ratingId: 'unbound', styleId: 'cinematic', artStyleId: 'anime' });
+  const kept = newAppSettings({ defaults: { ratingId: 'teen' }, imageProviders: { a1111: { baseUrl: 'http://box:7860' } } });
+  assert.equal(kept.defaults.ratingId, 'teen');
+  assert.equal(kept.defaults.styleId, 'cinematic');
+  assert.equal(kept.imageProviders.a1111.baseUrl, 'http://box:7860');
+  assert.equal(kept.imageProviders.swarmui.baseUrl, 'http://127.0.0.1:7801');
   const m = migrateSettings({
     providers: [{ id: 'openrouter', kind: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-secret' }],
     roles: { writer: { providerId: 'openrouter', model: 'x' }, utility: { providerId: null, model: '' } },

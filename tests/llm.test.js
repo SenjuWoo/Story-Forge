@@ -40,7 +40,7 @@ test('PROVIDER_TEMPLATES: ids, defaults, local proxying', () => {
   const t = Object.fromEntries(PROVIDER_TEMPLATES.map((x) => [x.id, x]));
   assert.equal(t.horde.baseUrl, 'https://oai.aihorde.net/v1');
   assert.equal(t.horde.needsKey, false);
-  assert.equal(t.horde.streaming, false);
+  assert.equal(t.horde.streaming, true, 'SPEC 6.15: horde streams queue comments');
   assert.equal(t.horde.kind, 'horde');
   assert.equal(t.openrouter.baseUrl, 'https://openrouter.ai/api/v1');
   assert.equal(t.openrouter.needsKey, true);
@@ -191,7 +191,7 @@ test('non-streaming providers (streaming: false) send stream false', async () =>
   const f = fakeFetch(() => jsonResponse({ object: 'chat.completion', choices: [{ message: { content: 'Horde says hi.' } }], usage: { prompt_tokens: 1, completion_tokens: 3 } }));
   configureLLM({ fetchImpl: f });
   const c = collector();
-  const r = await chat({ provider: HORDE, model: 'koboldcpp/L3-8B-Stheno-v3.2', messages: MSGS, onDelta: c.onDelta });
+  const r = await chat({ provider: { ...HORDE, streaming: false }, model: 'koboldcpp/L3-8B-Stheno-v3.2', messages: MSGS, onDelta: c.onDelta });
   assert.equal(r.text, 'Horde says hi.');
   assert.equal(f.calls[0].body.stream, false);
   assert.deepEqual(c.deltas, ['Horde says hi.']);
@@ -467,4 +467,22 @@ test('listModels: abort while the body is read -> aborted', async () => {
 test('a 200 JSON body carrying an error object is classified', async () => {
   configureLLM({ fetchImpl: fakeFetch(() => jsonResponse({ error: { code: 429, message: 'Too many requests' } })) });
   await assert.rejects(chat({ provider: OR, messages: MSGS, stream: false }), (e) => e.code === 'rate_limit');
+});
+
+test('SPEC 6.15: request.models is sent as models (model omitted); horde queue comments feed onStatus', async () => {
+  const body = sse([delta('Queued '), delta('then written.')]);
+  const f = fakeFetch(() => streamResponse([': horde queue_position=5 wait_time=60\n\n', ': horde queue_position=1 wait_time=8\n\n', body]));
+  configureLLM({ fetchImpl: f });
+  const statuses = [];
+  const r = await chat({
+    provider: HORDE, model: 'ignored', models: ['a/Model-13B', 'b/Model-8B', ''], messages: MSGS,
+    onStatus: (s) => statuses.push(s)
+  });
+  assert.equal(r.text, 'Queued then written.');
+  assert.deepEqual(f.calls[0].body.models, ['a/Model-13B', 'b/Model-8B']);
+  assert.equal('model' in f.calls[0].body, false);
+  assert.equal(f.calls[0].body.stream, true);
+  assert.deepEqual(statuses, [{ queuePosition: 5, waitTime: 60 }, { queuePosition: 1, waitTime: 8 }]);
+  assert.equal(buildChatBody({ model: 'm', models: [] }, false).model, 'm');
+  assert.equal(llm.parseHordeStatus('OPENROUTER PROCESSING'), null);
 });

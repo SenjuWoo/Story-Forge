@@ -1,0 +1,385 @@
+// The app context: the single door to a model. ctx.run(taskId, opts) resolves the task's role to a
+// provider and model, builds the messages, calls chat(), auto-continues cut-off prose, retries bad
+// JSON, cleans text, accounts usage and emits events. SPEC 6.4 + 6.15.
+
+import { chat, listModels, LLMError, configureLLM } from './llm.js';
+import { generateJson } from './json.js';
+import { resolveRole, getKey, firstRunSettings } from './settings.js';
+import { createPresets } from './presets.js';
+import { buildProse, buildUtility } from './prompt.js';
+import { newProject } from './schema.js';
+import { wordCount } from './util.js';
+import { LENGTHS, UTILITY_PARAMS } from '../data/index.js';
+import { demoHandler } from './demo.js';
+import { cleanProse, cleanText, joinContinuation, projectMeta } from './context-text.js';
+
+export { cleanProse, cleanText, joinContinuation } from './context-text.js';
+
+const MAX_CONTINUATIONS = 3;
+const DEFAULT_CONTEXT = 8192;
+const CONTEXT_CAP = 32000;
+
+/**
+ * Size in billions of parameters parsed from a model id ("L3-8B" -> 8, "8x7B" -> 56,
+ * "Qwen2.5-1.5B" -> 1.5, "270M" -> 0.27), or null when the id does not say.
+ * @param {string} id
+ * @returns {number|null}
+ */
+export function modelSizeB(id) {
+  const s = String(id || '').toLowerCase();
+  let m = /(?:^|[^a-z0-9.])(\d+)x(\d+(?:\.\d+)?)b(?![a-z0-9])/.exec(s);
+  if (m) return Number(m[1]) * Number(m[2]);
+  m = /(?:^|[^a-z0-9.])(\d+(?:\.\d+)?)b(?![a-z0-9])/.exec(s);
+  if (m) return Number(m[1]);
+  m = /(?:^|[^a-z0-9.])(\d+(?:\.\d+)?)m(?![a-z0-9])/.exec(s);
+  if (m) return Number(m[1]) / 1000;
+  return null;
+}
+
+/**
+ * Choose AI Horde text models for an empty model id: drop ids matching "debug", embedding models
+ * and sizes under 3B; prefer models with a context of 4096 or more (falling back to the rest when
+ * none qualify); sort by workers (most first), then queue (shortest first). Returns the top
+ * `count` ModelInfo objects (send their ids as `models`).
+ * @param {object[]} list ModelInfo[] from listModels
+ * @param {{ count?: number }} [opts]
+ * @returns {object[]}
+ */
+export function pickHordeModels(list, { count = 3 } = {}) {
+  const usable = (Array.isArray(list) ? list : []).filter((m) => {
+    if (!m || !m.id) return false;
+    if (/debug/i.test(m.id) || /embed/i.test(m.id)) return false;
+    const size = modelSizeB(m.id);
+    return size === null || size >= 3;
+  });
+  const big = usable.filter((m) => (Number(m.context) || 0) >= 4096);
+  const pool = big.length ? big : usable;
+  const workers = (m) => (m.queue && Number(m.queue.workers)) || 0;
+  const queued = (m) => (m.queue && Number(m.queue.queued)) || 0;
+  return pool.map((m, i) => ({ m, i }))
+    .sort((a, b) => workers(b.m) - workers(a.m) || queued(a.m) - queued(b.m) || a.i - b.i)
+    .slice(0, Math.max(1, count)).map((x) => x.m);
+}
+
+function mergeInfos(infos) {
+  const list = infos.filter(Boolean);
+  if (!list.length) return null;
+  if (list.length === 1) return list[0];
+  const pos = (k) => list.map((m) => Number(m[k]) || 0).filter((n) => n > 0);
+  return {
+    ...list[0],
+    context: pos('context').length ? Math.min(...pos('context')) : 0,
+    maxOutput: pos('maxOutput').length ? Math.min(...pos('maxOutput')) : 0,
+    vision: list.every((m) => m.vision),
+    ids: list.map((m) => m.id)
+  };
+}
+
+// Providers whose model lists report image input reliably; elsewhere `vision: false` means unknown.
+const VISION_REPORTED = new Set(['openrouter', 'horde']);
+
+function addUsage(total, u) {
+  total.promptTokens += Number(u && u.promptTokens) || 0;
+  total.completionTokens += Number(u && u.completionTokens) || 0;
+  total.cost += Number(u && u.cost) || 0;
+}
+
+/**
+ * Create the app context.
+ * @param {{ store?: object, settings?: object, presets?: object, fetchImpl?: Function,
+ *   keyStorage?: object, log?: Function }} [opts]
+ * @returns {object} ctx: run, models, modelInfo, contextLength, resolve, on, settings, presets, store
+ */
+export function createContext({ store = null, settings, presets, fetchImpl, keyStorage, log } = {}) {
+  const listeners = new Map();
+  const modelCache = new Map();
+
+  const emit = (event, data) => {
+    for (const fn of listeners.get(event) || []) {
+      try {
+        fn(data);
+      } catch (err) {
+        if (typeof log === 'function') log({ type: 'listener-error', event, message: String(err && err.message || err) });
+      }
+    }
+  };
+
+  const configure = () => {
+    const c = {};
+    if (fetchImpl) c.fetchImpl = fetchImpl;
+    if (log) c.log = log;
+    if (Object.keys(c).length) configureLLM(c);
+  };
+
+  // Runtime copy of a provider: key attached in memory only, offline demo for a bare mock.
+  const runtimeProvider = (p) => {
+    const rp = { ...p };
+    if (rp.kind === 'mock') {
+      if (typeof rp.handler !== 'function') rp.handler = demoHandler;
+    } else {
+      const key = getKey(rp.id, keyStorage);
+      if (key) rp.apiKey = key;
+    }
+    return rp;
+  };
+
+  const ctx = {
+    store,
+    settings: settings || firstRunSettings(),
+    presets: presets || createPresets(),
+    /** Report of the most recent run (for the context meter). */
+    lastReport: null,
+
+    /** Subscribe to 'call' events ({ phase: start|end|error, taskId, ... }). Returns unsubscribe. */
+    on(event, fn) {
+      if (!listeners.has(event)) listeners.set(event, new Set());
+      listeners.get(event).add(fn);
+      return () => listeners.get(event) && listeners.get(event).delete(fn);
+    },
+
+    /** Model list of a provider (cached per provider; failures are not cached). */
+    async models(providerId, { refresh = false, signal } = {}) {
+      const p = (ctx.settings.providers || []).find((x) => x && x.id === providerId);
+      if (!p) throw new LLMError('bad_request', `Unknown provider "${providerId}"`);
+      if (p.kind === 'mock' && Array.isArray(p.models)) return p.models;
+      if (!refresh && modelCache.has(providerId)) return modelCache.get(providerId);
+      configure();
+      const pending = listModels(runtimeProvider(p), { signal });
+      modelCache.set(providerId, pending);
+      try {
+        return await pending;
+      } catch (err) {
+        modelCache.delete(providerId);
+        throw err;
+      }
+    },
+
+    /**
+     * Provider, model and capability info for a role. An empty model id is resolved (SPEC 6.15):
+     * horde -> pickHordeModels (top three as `models`), openrouter -> 'openrouter/free', others ->
+     * the first listed model. Rejects with LLMError('bad_request') when nothing can be chosen.
+     */
+    async resolve(role = 'writer', { signal } = {}) {
+      const r = resolveRole(ctx.settings, role);
+      const provider = r.provider;
+      const tryList = async () => {
+        try {
+          return await ctx.models(provider.id, { signal });
+        } catch (err) {
+          if (err && err.code === 'aborted') throw err;
+          return null;
+        }
+      };
+      let model = r.model || '';
+      let models = null;
+      let infos = [];
+      if (model) {
+        const list = await tryList();
+        infos = [(list || []).find((m) => m.id === model) || null];
+      } else if (provider.kind === 'horde') {
+        const list = await ctx.models(provider.id, { signal });
+        const picks = pickHordeModels(list);
+        if (!picks.length) throw new LLMError('bad_request', 'AI Horde has no suitable text model online right now. Pick a model in Settings or try again shortly.');
+        models = picks.map((m) => m.id);
+        infos = picks;
+      } else if (provider.kind === 'openrouter') {
+        model = 'openrouter/free';
+        const list = await tryList();
+        infos = [(list || []).find((m) => m.id === model) || null];
+      } else {
+        const list = provider.kind === 'mock' ? await tryList() : await ctx.models(provider.id, { signal });
+        const first = (list || [])[0];
+        if (!first && provider.kind !== 'mock') {
+          throw new LLMError('bad_request', `No model is available from ${provider.name || provider.id}. Start the server and load a model, or pick a model in Settings.`);
+        }
+        model = first ? first.id : '';
+        infos = [first || null];
+      }
+      const info = mergeInfos(infos);
+      return { role: r.role, provider, model, models, info, contextTokens: ctx.contextLengthFor(info) };
+    },
+
+    /** Context length for a ModelInfo: a set budget wins (bounded by the model), else the model's, else 8192; capped at 32000 without a budget. */
+    contextLengthFor(info) {
+      const budget = Number(ctx.settings && ctx.settings.contextBudget) || 0;
+      const model = info && Number(info.context) > 0 ? Number(info.context) : 0;
+      if (budget > 0) return model ? Math.min(budget, model) : budget;
+      return Math.min(model || DEFAULT_CONTEXT, CONTEXT_CAP);
+    },
+
+    /** Context length for a role (never rejects; 8192 when the model is unknown). */
+    async contextLength(role = 'writer') {
+      try {
+        return (await ctx.resolve(role)).contextTokens;
+      } catch {
+        return ctx.contextLengthFor(null);
+      }
+    },
+
+    /** Cached ModelInfo for a role's model, or null. */
+    async modelInfo(role = 'writer') {
+      try {
+        return (await ctx.resolve(role)).info || null;
+      } catch {
+        return null;
+      }
+    },
+
+    /**
+     * Run a task. See SPEC 6.4. Extra opts: chapterId, validate (json), retries (json), extraSystem.
+     * @returns {Promise<{ text: string, value: unknown, usage: object, model: string, report: object,
+     *   attempts: number, finishReason: string }>}
+     */
+    async run(taskId, opts = {}) {
+      const started = Date.now();
+      const task = ctx.presets.task(taskId);
+      const kind = task.kind || 'text';
+      const images = (opts.images || []).filter(Boolean);
+      const base = { taskId, kind, role: task.role };
+      let resolved;
+      try {
+        resolved = await ctx.resolve(task.role, { signal: opts.signal });
+        const { provider, info } = resolved;
+        if ((task.role === 'vision' || images.length) && info && info.vision === false
+          && (VISION_REPORTED.has(provider.kind) || (provider.kind === 'mock' && Array.isArray(provider.models)))) {
+          throw new LLMError('bad_request', `The selected model cannot read images (${info.id || resolved.model || 'unknown model'}). Pick a vision model for the vision role in Settings.`);
+        }
+      } catch (err) {
+        emit('call', { ...base, phase: 'error', error: err });
+        throw err;
+      }
+      const { provider, info, contextTokens } = resolved;
+      const project = opts.project || null;
+      const vars = { ...(opts.vars || {}) };
+
+      // Output length: words -> tokens, or the task's ceiling; clamped to the model.
+      let words = Number(opts.words) || 0;
+      if (kind === 'prose') {
+        if (!words) words = Number(vars.words) || 0;
+        if (!words) {
+          const len = LENGTHS.find((l) => l.id === (project && project.settings && project.settings.responseLength));
+          words = len ? len.words : 350;
+        }
+        if (vars.words === undefined || vars.words === '') vars.words = words;
+      }
+      const sampler = kind === 'prose'
+        ? ((ctx.presets.get('sampler', project && project.settings && project.settings.samplerId) || {}).params || {})
+        : UTILITY_PARAMS;
+      const params = { ...sampler, ...(task.params || {}), ...(opts.params || {}) };
+      let maxTokens = opts.params && opts.params.max_tokens;
+      if (!maxTokens) maxTokens = words ? Math.round(words * 1.5 + 64) : (Number(task.params && task.params.max_tokens) || 600);
+      if (info && Number(info.maxOutput) > 0) maxTokens = Math.min(maxTokens, Number(info.maxOutput));
+      maxTokens = Math.max(16, Math.min(maxTokens, Math.floor(contextTokens / 2)));
+      params.max_tokens = maxTokens;
+
+      let built;
+      if (kind === 'prose') {
+        built = buildProse({
+          project: project || newProject(), presets: ctx.presets, taskId, vars, history: opts.history, stackId: opts.stackId,
+          castIds: opts.castIds, session: opts.session, chapterId: opts.chapterId, contextTokens, maxOutputTokens: maxTokens,
+          extraSystem: opts.extraSystem
+        });
+      } else {
+        built = buildUtility({
+          project, presets: ctx.presets, taskId, vars, images, tail: opts.tail, session: opts.session, chapterId: opts.chapterId,
+          ratingId: ctx.settings.defaults && ctx.settings.defaults.ratingId, contextTokens, maxOutputTokens: maxTokens
+        });
+      }
+      const report = { ...built.report, provider: provider.id, model: resolved.model || (resolved.models || [])[0] || '', messages: built.messages };
+      ctx.lastReport = report;
+      emit('call', { ...base, phase: 'start', providerId: provider.id, model: report.model, models: resolved.models, report });
+
+      const usage = { promptTokens: 0, completionTokens: 0, cost: 0 };
+      let calls = 0;
+      let lastModel = report.model;
+      const rp = runtimeProvider(provider);
+      const meta = { task: taskId, kind, role: task.role, shape: task.shape, vars, project: projectMeta(project) };
+      const call = async (messages, onDelta, attempt) => {
+        configure();
+        calls++;
+        const r = await chat({
+          provider: rp, model: resolved.model, models: resolved.models || undefined, messages, params, signal: opts.signal,
+          onDelta, onReasoning: opts.onReasoning, onStatus: opts.onStatus, meta: { ...meta, attempt }
+        });
+        addUsage(usage, r.usage);
+        if (r.model) lastModel = r.model;
+        return r;
+      };
+
+      let text = '';
+      let value;
+      let attempts = 1;
+      let finishReason = '';
+      try {
+        if (kind === 'json') {
+          let lastRaw = '';
+          const result = await generateJson({
+            shape: task.shape,
+            retries: opts.retries === undefined ? 1 : opts.retries,
+            validate: opts.validate,
+            run: async (correction) => {
+              const msgs = correction
+                ? [...built.messages, { role: 'assistant', content: lastRaw || '(no reply)' }, { role: 'user', content: correction }]
+                : built.messages;
+              try {
+                const r = await call(msgs, opts.onDelta, calls + 1);
+                finishReason = r.finishReason;
+                lastRaw = r.text;
+              } catch (err) {
+                if (!(err instanceof LLMError) || err.code !== 'empty') throw err;
+                lastRaw = '';
+              }
+              return lastRaw;
+            }
+          });
+          value = result.value;
+          text = result.raw;
+          attempts = result.attempts;
+        } else if (kind === 'prose') {
+          const first = await call(built.messages, opts.onDelta, 1);
+          text = first.text;
+          finishReason = first.finishReason;
+          let cont = 0;
+          while (finishReason === 'length' && words && wordCount(text) < 0.8 * words && cont < MAX_CONTINUATIONS) {
+            cont++;
+            let sep = null;
+            const soFar = text;
+            const onDelta = opts.onDelta ? (chunk) => {
+              if (sep === null) {
+                sep = joinContinuation(soFar, chunk);
+                if (sep) opts.onDelta(sep);
+              }
+              opts.onDelta(chunk);
+            } : null;
+            const more = await call([...built.messages, { role: 'assistant', content: soFar }], onDelta, cont + 1);
+            if (sep === null) sep = joinContinuation(soFar, more.text);
+            text = soFar + sep + more.text;
+            finishReason = more.finishReason;
+          }
+          attempts = cont + 1;
+          text = cleanProse(text, task.instruction);
+        } else {
+          const r = await call(built.messages, opts.onDelta, 1);
+          finishReason = r.finishReason;
+          text = cleanText(r.text);
+        }
+      } catch (err) {
+        if (project && calls) project.stats.llmCalls = (Number(project.stats.llmCalls) || 0) + calls;
+        emit('call', { ...base, phase: 'error', providerId: provider.id, model: lastModel, error: err, ms: Date.now() - started });
+        throw err;
+      }
+
+      if (project && project.stats) {
+        const s = project.stats;
+        s.llmCalls = (Number(s.llmCalls) || 0) + calls;
+        s.promptTokens = (Number(s.promptTokens) || 0) + usage.promptTokens;
+        s.completionTokens = (Number(s.completionTokens) || 0) + usage.completionTokens;
+        s.cost = (Number(s.cost) || 0) + usage.cost;
+      }
+      report.calls = calls;
+      emit('call', { ...base, phase: 'end', providerId: provider.id, model: lastModel, usage, attempts, calls, ms: Date.now() - started, report });
+      return { text, value, usage, model: lastModel, report, attempts, finishReason };
+    }
+  };
+  return ctx;
+}

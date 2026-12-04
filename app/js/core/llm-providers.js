@@ -24,7 +24,8 @@ function tpl(t) {
 export const PROVIDER_TEMPLATES = Object.freeze([
   tpl({
     id: 'horde', kind: 'horde', name: 'AI Horde (free, no key)', baseUrl: 'https://oai.aihorde.net/v1',
-    streaming: false, needsKey: false, keyUrl: 'https://aihorde.net/register',
+    // Streams (probed 2026-12-04): SSE comments report the queue until the text arrives.
+    streaming: true, needsKey: false, keyUrl: 'https://aihorde.net/register',
     keyHint: 'Optional. The anonymous key 0000000000 works; a registered key gets queue priority.',
     note: 'Volunteer-run community GPUs. Free and keyless; replies can take a minute when the queue is long.'
   }),

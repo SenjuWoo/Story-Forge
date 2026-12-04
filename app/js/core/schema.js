@@ -4,6 +4,9 @@
 
 import { uid, nowIso, wordCount, deepClone } from './util.js';
 import { PROVIDER_TEMPLATES } from './llm-providers.js';
+import {
+  DEFAULT_RATING_ID, DEFAULT_STYLE_ID, DEFAULT_STACK_ID, DEFAULT_SAMPLER_ID, DEFAULT_ART_STYLE_ID
+} from '../data/index.js';
 
 /** Current project/settings schema version. */
 export const SCHEMA_VERSION = 1;
@@ -251,8 +254,9 @@ export function newProject(partial = {}) {
   p.schema = SCHEMA_VERSION;
   p.kind = 'project';
   p.settings = fill({
-    genreIds: [], ratingId: 'mature', styleId: 'cinematic', stackId: 'forge', samplerId: 'balanced',
-    pov: 'third-limited', tense: 'past', language: 'English', responseLength: 'medium', customDirective: '', themeId: null
+    genreIds: [], ratingId: DEFAULT_RATING_ID, styleId: DEFAULT_STYLE_ID, stackId: DEFAULT_STACK_ID,
+    samplerId: DEFAULT_SAMPLER_ID, pov: 'third-limited', tense: 'past', language: 'English', responseLength: 'medium',
+    customDirective: '', themeId: null, artStyleId: DEFAULT_ART_STYLE_ID, livingPresetId: null
   }, p.settings);
   p.world = fill({ name: '', summary: '', era: '', tone: '', rules: '', themes: [], visualStyle: '' }, p.world);
   p.codex = p.codex.filter(isObj).map((e) => newEntry(e.type || 'lore', e));
@@ -333,7 +337,17 @@ export function newAppSettings(partial = {}) {
     vision: normRole(roles.vision, null),
     image: normRole(roles.image, null)
   };
-  s.ui = fill({ themeId: 'oled', font: 'serif', textSize: 18, reduceMotion: false, typewriter: true, tts: false, ttsVoice: '', livingImages: true }, s.ui);
+  s.ui = fill({
+    themeId: 'oled', font: 'serif', textSize: 18, reduceMotion: false, typewriter: true, tts: false, ttsVoice: '',
+    livingImages: true, soundscape: false, immersive: false
+  }, s.ui);
+  // Image provider endpoints (SPEC 6.11) and the defaults the UI applies to new projects.
+  s.imageProviders = fill({
+    a1111: { baseUrl: 'http://127.0.0.1:7860' },
+    swarmui: { baseUrl: 'http://127.0.0.1:7801' },
+    openrouter: { providerId: 'openrouter' }
+  }, s.imageProviders);
+  s.defaults = fill({ ratingId: DEFAULT_RATING_ID, styleId: DEFAULT_STYLE_ID, artStyleId: DEFAULT_ART_STYLE_ID }, s.defaults);
   return s;
 }
 
