@@ -1,6 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.4.1, released (source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
+- **Version**: 0.4.2 (empty world forges its cast; release in progress) (source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
@@ -17,6 +17,8 @@
   release assets match `SHA256SUMS`). Previous: `v0.3.0` at `ec41b81`.
 
 ## NEXT ACTION
+- 0.4.2: an empty or thin world forges people and places from its premise/title before it starts
+  (`core/sim-fill.js`, `ui/world-fill.js`, `tests/sim-fill.test.js`).
 - 0.4.1: tooltips flip below / edge-align when they would leave the window or a clipping panel
   (`app/js/ui/tip-place.js`, `tests/tip-place.test.js`; checked in the browser on the World toolbar).
 - 0.4.0 released: Home modes, picture fidelity, WooJuice presets, RPG mode with hot-seat co-op,

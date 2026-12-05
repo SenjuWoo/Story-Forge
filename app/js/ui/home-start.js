@@ -14,6 +14,7 @@ import { genCharacter, describeImage, addEntry } from '../core/forge.js';
 import { startSession } from '../core/play.js';
 import { createWorld } from '../core/sim-worlds.js';
 import { setRole } from '../core/sim-player.js';
+import { fillWorld } from './world-fill.js';
 import { SCALES, SIM_ROLES, LEAD_TITLES } from '../data/simrules.js';
 
 const str = (v) => (v === null || v === undefined ? '' : String(v).trim());
@@ -364,6 +365,7 @@ function openSimulate(app) {
       } else {
         project = await app.store.get('projects', pick.slice(8));
       }
+      if (!project || !(await fillWorld(app, project, scale.peek()))) return;
       const r = roleIds.includes(role.peek()) ? role.peek() : 'watch';
       createWorld(project, { scale: scale.peek(), role: r, mode: mode.peek(), seed: Date.now() >>> 0, activate: true });
       if (r === 'live') {

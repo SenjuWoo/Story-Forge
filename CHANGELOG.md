@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2
+
+### Fixed
+- Simulate never starts an empty world: when a story has fewer than 2 characters or no place,
+  "Bring the world to life" (World view and the Home Simulate sheet) forges the cast and places from
+  the premise, or the title, first.
+
 ## 0.4.1
 
 ### Fixed

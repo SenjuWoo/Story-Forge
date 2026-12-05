@@ -14,6 +14,7 @@ import {
 } from '../kit.js';
 import { createSim, tickSim, simTime, possess, SimPaused, scaleOf, leadTitle } from '../../core/sim.js';
 import { createWorld, switchWorld, listWorlds } from '../../core/sim-worlds.js';
+import { fillWorld } from '../world-fill.js';
 import { scaleChoices, setFocus } from '../../core/sim-view.js';
 import { SIM_DEFAULTS, STARTERS, SCALES } from '../../data/index.js';
 import { ScalePicker, RoleSwitch, WorldSwitcher, changeRole } from '../world-modes.js';
@@ -196,6 +197,8 @@ export async function mount(el, app, params = {}) {
     }, h('span.world-mode-icon', null, icon(iconName, { size: 18 })), h('strong', null, title), h('span', null, text));
     const begin = async () => {
       const q = getProject();
+      // Too few people or places: forge them from the premise (or title) instead of an empty world.
+      if (!(await fillWorld(app, q, scale.peek()))) { await app.saveProject(); render(); return; }
       // createWorld parks any world that is still active and names the new one.
       // A starter may also suggest your part (the company starts you as its CEO).
       createWorld(q, { seed, mode: mode.peek(), scale: scale.peek(), tickMinutes: Math.floor(minutes) || tickDefault(scale.peek()), ...(starter && starter.role ? { role: starter.role } : {}) });
@@ -238,7 +241,7 @@ export async function mount(el, app, params = {}) {
         locs.length ? h('p.world-start-places', null, locs.map((l) => l.name).join(' · ')) : null,
         ready ? null : h('div.world-start-need', null,
           icon('warn', { size: 16 }),
-          h('span', null, `A living world needs at least 2 characters and 1 place. ${chars.length < 2 ? `Add ${2 - chars.length} more character${2 - chars.length > 1 ? 's' : ''}` : ''}${chars.length < 2 && !locs.length ? ' and ' : ''}${!locs.length ? 'add a place' : ''}.`),
+          h('span', null, `A living world needs at least 2 characters and 1 place; "Bring the world to life" forges them from the premise.  ${chars.length < 2 ? `Add ${2 - chars.length} more character${2 - chars.length > 1 ? 's' : ''}` : ''}${chars.length < 2 && !locs.length ? ' and ' : ''}${!locs.length ? 'add a place' : ''}.`),
           chars.length < 2 ? h('a.world-start-link', { href: formatRoute('codex', p.id, { query: { new: 'character' } }) }, 'New character') : null,
           !locs.length ? h('a.world-start-link', { href: formatRoute('codex', p.id, { query: { new: 'location' } }) }, 'New place') : null)),
       parkedWorlds.length ? h('section.world-start-sec.world-start-worlds', null,
@@ -261,7 +264,7 @@ export async function mount(el, app, params = {}) {
           Field({ label: 'Time per tick' }, minutesSel),
           Field({ label: 'Model call cap', hint: 'The world pauses and asks when it is reached.' }, TextInput({ type: 'number', value: String(cap), size: 'sm', onInput: (x) => { cap = Number(x) || SIM_DEFAULTS.callCap; } })))),
       h('div.world-start-go', null,
-        Button({ label: 'Bring the world to life', icon: 'play', variant: 'primary', size: 'lg', class: 'world-begin', disabled: !ready, onClick: begin })));
+        Button({ label: 'Bring the world to life', icon: 'play', variant: 'primary', size: 'lg', class: 'world-begin', onClick: begin })));
     root.appendChild(screen);
     return () => { for (const f of frames) f.destroy(); };
   };
