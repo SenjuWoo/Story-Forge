@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The Simulate sheet's button names the forge step it is on (concept, each person, each place)
+  while a new world is built, so a slow model does not look stuck.
+
 ## 0.4.2
 
 ### Fixed

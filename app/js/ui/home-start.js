@@ -346,6 +346,7 @@ function openSimulate(app) {
   autoSource();
   let dlg = null;
   const busy = signal(false);
+  const stage = signal('');
   const go = async () => {
     if (busy.peek()) return;
     busy.set(true);
@@ -356,6 +357,9 @@ function openSimulate(app) {
         if (!line.peek().trim()) { toast('Describe the world in one line first.', { tone: 'info' }); return; }
         const { forgeProject } = await import('../core/forge.js');
         project = await app.task('Forging the world', (sig) => forgeProject(app.ctx, {
+          // The forge makes several model calls (concept, each person, each place, lore): the button
+          // names the step so a slow model does not look stuck.
+          onStage: (ev) => { if (ev.status === 'start' || ev.status === 'progress') stage.set(String(ev.detail || ev.stage || '')); },
           premise: `${line.peek().trim()} (a ${scale.peek()} to simulate: a large cast with jobs, rivalries and secrets, and the places they move between)`,
           castCount: 6, placeCount: 5, withLore: true, withOutline: false, withOpening: false, signal: sig
         }));
@@ -377,7 +381,7 @@ function openSimulate(app) {
       app.navigate(formatRoute('world', saved.id));
     } catch (err) {
       app.showError(err);
-    } finally { busy.set(false); }
+    } finally { busy.set(false); stage.set(''); }
   };
   const roleLabel = (r) => (r.id === 'lead' ? `Lead it (${leaderName(scale.get())})` : r.name);
   const option = (value, title, lineText) => h('button', {
@@ -414,7 +418,7 @@ function openSimulate(app) {
       ] })),
     actions: [
       { label: 'Cancel', variant: 'quiet' },
-      { label: () => (busy.get() ? 'Building...' : 'Bring it to life'), variant: 'primary', icon: 'play', onClick: () => { go(); return false; } }
+      { label: () => (busy.get() ? (stage.get() ? `Building: ${stage.get().slice(0, 40)}...` : 'Building...') : 'Bring it to life'), variant: 'primary', icon: 'play', onClick: () => { go(); return false; } }
     ]
   });
 }
