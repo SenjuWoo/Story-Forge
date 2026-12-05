@@ -126,6 +126,12 @@ export function sceneBannerAsset(project, session) {
   if (loc && loc.imageAssetId) return loc.imageAssetId;
   const msgs = (session && session.messages) || [];
   for (let i = msgs.length - 1; i >= 0; i--) if (msgs[i].assetId) return msgs[i].assetId;
+  // No place set and nothing illustrated: the picture of where the cast lives, so the stage is never
+  // an empty backdrop when the codex has one.
+  if (!loc) {
+    const homes = ((session && session.castIds) || []).map((id) => getEntry(project, id)).map((c) => c && c.fields && c.fields.homeId).filter(Boolean);
+    for (const id of homes) { const home = getEntry(project, id); if (home && home.imageAssetId) return home.imageAssetId; }
+  }
   return null;
 }
 

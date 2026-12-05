@@ -10,7 +10,8 @@
   sharply, and the depth map is softened more.
 - Chat and adventure paint their own scenes by default: a new picture when the place changes, and
   one right away when a scene has none ("Pictures on their own" now starts at "When the scene
-  changes"; turn it off per session).
+  changes"; turn it off per session). With no place set, the Stage and banner show the picture of
+  where the cast lives instead of an empty backdrop.
 
 ## 0.4.1
 
