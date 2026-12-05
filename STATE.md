@@ -1,6 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.4.2, released (source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
+- **Version**: 0.4.3, released (source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
@@ -13,7 +13,7 @@
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: tag and release `v0.4.2` at `164a975` (previous: `v0.4.1` at `b73d781`) (CI, CodeQL and release-verify green; 0 open alerts;
+- **Last known good**: tag and release `v0.4.3` (previous: `v0.4.2` at `164a975`) (CI, CodeQL and release-verify green; 0 open alerts;
   release assets match `SHA256SUMS`). Previous: `v0.3.0` at `ec41b81`.
 
 ## NEXT ACTION

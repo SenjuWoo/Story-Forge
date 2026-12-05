@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.3
 
 ### Changed
 - The Simulate sheet's button names the forge step it is on (concept, each person, each place)
