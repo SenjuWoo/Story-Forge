@@ -116,7 +116,7 @@ Type `/` for the list. An unknown command says so and sends nothing.
   one line at a time in a text box. Tap (or Space) to go on, Left to step back.
 - **The scene follows the story**: when a reply names a place from the Codex, the background moves
   there, with a line to undo it. `/go` moves it by hand.
-- **Pictures on their own**: off, every few replies, or when the scene moves. Never blocks the
+- **Pictures on their own**: when the scene moves (the default), every few replies, or off; a scene with no picture yet gets one after the next reply. Never blocks the
   chat; a failure stays quiet.
 - **Read aloud**: each character in their own voice (Settings > Voices).
 - Typing indicator, streaming, and the soundscape for the place.

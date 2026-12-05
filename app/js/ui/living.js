@@ -188,9 +188,14 @@ void main() {
   float inside = clamp(min(edge.x, edge.y) + 0.5, 0.0, 1.0);
   vec2 uv = (buv + uShake - uFocus) / uZoom + uFocus;
   float d = texture2D(uMaps, mirror(uv)).r;
-  vec2 p = uv + uParallax * (d - uPivot);
+  // Steep depth (an outline in front of a far wall) would stretch pixels into rips: the parallax
+  // shrinks where the depth changes fast, so edges slide together instead of tearing.
+  float gx = texture2D(uMaps, mirror(uv + vec2(0.006, 0.0))).r - texture2D(uMaps, mirror(uv - vec2(0.006, 0.0))).r;
+  float gy = texture2D(uMaps, mirror(uv + vec2(0.0, 0.006))).r - texture2D(uMaps, mirror(uv - vec2(0.0, 0.006))).r;
+  vec2 par = uParallax / (1.0 + 6.0 * length(vec2(gx, gy)));
+  vec2 p = uv + par * (d - uPivot);
   d = texture2D(uMaps, mirror(p)).r;
-  p = uv + uParallax * (d - uPivot);
+  p = uv + par * (d - uPivot);
   vec4 m = texture2D(uMaps, mirror(p));
   float t = uTime;
   float wave = 0.55 * sin(t * 1.07 + p.y * 4.5 + p.x * 2.3)

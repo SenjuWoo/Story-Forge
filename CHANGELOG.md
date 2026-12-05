@@ -6,6 +6,11 @@
 - Simulate never starts an empty world: when a story has fewer than 2 characters or no place,
   "Bring the world to life" (World view and the Home Simulate sheet) forges the cast and places from
   the premise, or the title, first.
+- Living pictures no longer tear at outlines: the depth parallax eases off where depth changes
+  sharply, and the depth map is softened more.
+- Chat and adventure paint their own scenes by default: a new picture when the place changes, and
+  one right away when a scene has none ("Pictures on their own" now starts at "When the scene
+  changes"; turn it off per session).
 
 ## 0.4.1
 

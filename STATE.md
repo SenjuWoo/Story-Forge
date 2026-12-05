@@ -17,6 +17,8 @@
   release assets match `SHA256SUMS`). Previous: `v0.3.0` at `ec41b81`.
 
 ## NEXT ACTION
+- 0.4.2 also: parallax damped at depth edges (no tearing), auto scene pictures default to "scene"
+  plus one when a scene has none (`ui/views/play.js`, `data/play.js`).
 - 0.4.2: an empty or thin world forges people and places from its premise/title before it starts
   (`core/sim-fill.js`, `ui/world-fill.js`, `tests/sim-fill.test.js`).
 - 0.4.1: tooltips flip below / edge-align when they would leave the window or a clipping panel

@@ -257,7 +257,10 @@ export async function mount(el, app, params = {}) {
         }
       })();
     }
-    if (illustrateDue(s, { sceneChanged: !!mv })) {
+    // A scene with no picture at all (no place picture, nothing illustrated yet) gets one too, so the
+    // stage and banner never sit on an empty background while pictures are on.
+    const noPicture = live.autoIllustrate !== 'off' && !sceneBannerAsset(project, s);
+    if (illustrateDue(s, { sceneChanged: !!mv }) || noPicture) {
       // Never blocks the chat; a failure stays quiet.
       list.illustrate(replies[replies.length - 1], { quiet: true }).catch(() => {});
     }

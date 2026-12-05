@@ -31,7 +31,7 @@ export const NOTE_DEFAULTS = { text: '', position: 'depth', depth: 4, interval: 
 // What makes the chat feel alive (session.live, stored sparse).
 // layout: 'messages' | 'stage'; autoIllustrate: 'off' | 'every' | 'scene'.
 export const LIVE_DEFAULTS = {
-  layout: 'messages', followPlace: true, autoIllustrate: 'off', illustrateEvery: 5, readAloud: false, askExpression: false
+  layout: 'messages', followPlace: true, autoIllustrate: 'scene', illustrateEvery: 5, readAloud: false, askExpression: false
 };
 
 // Quick replies: the buttons above the input. label and text may hold macros ({{char}}, {{user}},

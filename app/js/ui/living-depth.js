@@ -330,7 +330,7 @@ export function estimateDepth(data, w, h) {
   }
   const sigmaS = Math.max(w, h) * 0.08;
   const smooth = edgeAwareSmooth(raw, luma, w, h, { sigmaS, sigmaR: 0.25, iterations: 3 });
-  const soft = boxBlur(smooth, w, h, Math.max(1, Math.round(Math.max(w, h) / 128)), 2);
+  const soft = boxBlur(smooth, w, h, Math.max(1, Math.round(Math.max(w, h) / 64)), 2);
   const depth = normalize(soft, 0.02, 0.98, 0.5);
 
   // Focus point = saliency centroid, pulled toward the centre; pivot = centre-weighted mean depth so
