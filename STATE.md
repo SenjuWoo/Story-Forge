@@ -8,7 +8,7 @@
   `.github/workflows/release-verify.yml` (rebuilds a release from its tag).
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
 - **Tests**: `python server/storyforge.py verify` runs the three gates as one table:
-  `node --test tests/` (716), `python -I -m unittest discover -s tests/server -p "test_*.py"` (109),
+  `node --test tests/` (723), `python -I -m unittest discover -s tests/server -p "test_*.py"` (109),
   `python tests/e2e/smoke.py` (111 interface steps in headless Edge or Chrome, offline demo).
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
@@ -17,25 +17,10 @@
   release assets match `SHA256SUMS`). Previous: `v0.3.0` at `ec41b81`.
 
 ## NEXT ACTION
-- 0.4.2 also: parallax damped at depth edges (no tearing), auto scene pictures default to "scene"
-  plus one when a scene has none (`ui/views/play.js`, `data/play.js`).
-- 0.4.2: an empty or thin world forges people and places from its premise/title before it starts
-  (`core/sim-fill.js`, `ui/world-fill.js`, `tests/sim-fill.test.js`).
-- 0.4.1: tooltips flip below / edge-align when they would leave the window or a clipping panel
-  (`app/js/ui/tip-place.js`, `tests/tip-place.test.js`; checked in the browser on the World toolbar).
-- 0.4.0 released: Home modes, picture fidelity, WooJuice presets, RPG mode with hot-seat co-op,
-  company scale and the leader role, generated sound (ACE-Step music, AssetForge effects), living
-  scenes (wallpaper-style sky/water/lamp regions, scene beats from replies, no GPU) and optional
-  clips. First CI run of the merged work caught three CI-only failures (company tick budget,
-  a zombie grandchild read as alive, the beats self-test expecting a strike on a hidden page) and
-  one code-scanning ReDoS in the sound-cue caps regex; all fixed before the tag.
-  Left: new README screenshots (Home, Play with a living scene).
-  Not run for real: picture reading with a vision model (none installed), a live model writing
+- Left from 0.4.0: new README screenshots (Home, Play with a living scene).
+- Not run for real: picture reading with a vision model (none installed), a live model writing
   RPG turns, sound cues and scene beats, Living + clips (no video model), Stable Audio Open (no
-  checkpoint). Living scenes checked in the browser on a drawn night lake and the starter scene
-  art (harbour, saltmarsh, lighthouse, canal: sky and water right; throne hall, crypt, cottage:
-  no false sky). Real runs: ACE-Step 10 s / 30 s through the launcher (8.4 s / 9.2 s), AssetForge
-  2 s effect (83.8 s cold).
+  checkpoint).
 - In order of value: run what 0.3.0 only tested against stand-in servers (list in
   `docs/EVIDENCE.md`, "Not run for real"): a voice server, a video model, the face pass, recall by
   embeddings, a local text server on first run.
@@ -72,6 +57,27 @@
     servers, speech input (`docs/LIVING.md`, `docs/VOICE.md`).
   - One-screen first run, Setup status, "Bring my SillyTavern" (`docs/SETUP.md`).
   - Real runs recorded in `docs/EVIDENCE.md` ("Chat, worlds and living people on real services").
+
+- 0.4.0-0.4.3:
+  - 0.4.0: Home modes (Chat, Group chat, Adventure, Write, Simulate on one screen), picture
+    fidelity, WooJuice presets everywhere, RPG mode with hot-seat co-op, company scale and the
+    leader role, generated sound (ACE-Step music, AssetForge effects), living scenes
+    (wallpaper-style sky/water/lamp regions, scene beats from replies, no GPU) and optional clips.
+    First CI run of the merged work caught three CI-only failures (company tick budget, a zombie
+    grandchild read as alive, the beats self-test expecting a strike on a hidden page) and one
+    code-scanning ReDoS in the sound-cue caps regex; all fixed before the tag.
+  - 0.4.1: tooltips flip below / edge-align when they would leave the window or a clipping panel
+    (`app/js/ui/tip-place.js`, `tests/tip-place.test.js`; checked in the browser on the World toolbar).
+  - 0.4.2: an empty or thin world forges people and places from its premise/title before it starts
+    (`core/sim-fill.js`, `ui/world-fill.js`, `tests/sim-fill.test.js`); parallax damped at depth
+    edges (no tearing); auto scene pictures default to "scene" plus one when a scene has none
+    (`ui/views/play.js`, `data/play.js`).
+  - 0.4.3: the Simulate sheet's button names the forge step (concept, each person, each place)
+    while a new world is built.
+  - Real runs for 0.4.0: ACE-Step 10 s / 30 s through the launcher (8.4 s / 9.2 s), AssetForge
+    2 s effect (83.8 s cold); living scenes checked in the browser on a drawn night lake and the
+    starter scene art (harbour, saltmarsh, lighthouse, canal: sky and water right; throne hall,
+    crypt, cottage: no false sky).
 
 ## Open items
 - See PLAN.md rows that are not `complete`.

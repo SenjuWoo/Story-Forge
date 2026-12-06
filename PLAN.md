@@ -35,7 +35,7 @@ images and an OLED-first interface. Contract: `docs/SPEC.md`. Policy choices: `D
 | T23 | Consistency: one seed and verbatim visual tags per character across portrait, expressions and manga panels; automatic model profile; panel requests carry the place; documents checked against the code | complete | T20 | cmd:node --test tests/consistency.test.js | cmd:node --test tests/ @ 4934e45 exit=0 (tests/consistency.test.js, tests/images-review.test.js) |
 | T24 | Real run in the app on a local GPU (SwarmUI + Anima): test picture, portrait, ten expression sprites, visual novel scene, manga page; defects fixed | complete | T20, T22 | file:docs/EVIDENCE.md | file:docs/EVIDENCE.md ("Pictures on a local GPU, inside the app") |
 | T25 | Presentation: README to the forge standard with real screenshots, hero, social preview; changelog; spec amendments | complete | T22, T24 | cmd:node --test tests/consistency.test.js | cmd:node --test tests/ @ 4934e45 exit=0; file:README.md, file:docs/presentation/ |
-| T26 | Independent verification, fixes, commit, CI and alerts on the commit, reproducible release `v0.2.0` | in_progress | T20-T25 | cmd:python server/storyforge.py verify --json | gates @ 4934e45 exit=0 (466 / 71 / 77); verifier: FAIL @ 56e4570 (8 defects), fixed @ 4934e45; CI, alerts and release recorded in STATE.md |
+| T26 | Independent verification, fixes, commit, CI and alerts on the commit, reproducible release `v0.2.0` | complete | T20-T25 | cmd:python server/storyforge.py verify --json | gates @ 4934e45 exit=0 (466 / 71 / 77); verifier: FAIL @ 56e4570 (8 defects), fixed @ 4934e45; CI, alerts and release recorded in STATE.md; shipped as tag v0.2.0 @ 3293fe0 |
 
 ## 0.3.0: chat and group chat, worlds at every scale, living pictures, one-click setup
 
@@ -65,6 +65,13 @@ maintainer session.
 | T34 | 2 | Living people: blink, breathe and talk on any portrait (painted frames blended where they differ; without frames, eye and mouth points found or placed by hand and warped), mouth driven by the voice, in Play, the visual novel and the world; voices per character; voice servers (any OpenAI-compatible speech endpoint) beside the browser voice; speech input; "Bring this picture to life" on any gallery picture | `ui/living*.js`, `ui/talking.js`, `core/voice.js`, `ui/vn-stage.js`, `ui/settings-ui.js` | done | cmd:python tests/e2e/smoke.py | cmd:python tests/e2e/smoke.py @ e789758 exit=0 |
 | T35 | 2 | One-click setup: the launcher finds every local text, picture and voice server and the app configures the best one, picks a model and proves it with a test line and a test picture; first run is one screen; "Bring my SillyTavern" imports characters, lorebooks, personas, chats and presets from a SillyTavern folder; plain-language names with the technical word in the hint | `server/storyforge.py`, `ui/views/onboarding.js`, `ui/settings-models.js`, `ui/setup.js`, `core/st-import.js` | done | cmd:python server/storyforge.py verify | cmd:python server/storyforge.py verify @ e789758 exit=0 |
 | T36 | 3 | Real runs (group chat on a real model, a house and a country simulated, look lock on SwarmUI + Anima, a talking portrait, the SillyTavern import on a real folder), docs, version 0.3.0, independent verification, CI and alerts, reproducible release | all | done | cmd:python server/storyforge.py verify --json | cmd:python server/storyforge.py verify --json @ e789758 exit=0 ; real runs in docs/EVIDENCE.md |
+
+## 0.4.x (released, tags v0.4.0-v0.4.3)
+
+| ID | Task | Status | Depends on | Verify | Evidence |
+|----|------|--------|------------|--------|----------|
+| T40 | Home modes on one screen (Chat, Group chat, Adventure, Write, Simulate), picture fidelity, WooJuice presets everywhere, RPG mode with hot-seat co-op, company scale and the leader role, generated sound (ACE-Step music, AssetForge effects), living scenes and optional clips | complete | T36 | cmd:python -I server/storyforge.py verify | CI and release-verify green @ f54f80e (723 / 109 / 111); assets match SHA256SUMS; real runs in STATE.md Done |
+| T41 | Tooltip flip/edge-align (0.4.1), empty-world forge + parallax damping at depth edges + auto scene pictures (0.4.2), Simulate button names the forge step (0.4.3) | complete | T40 | cmd:node --test tests/ | CI green @ f54f80e; tags v0.4.1, v0.4.2, v0.4.3 |
 
 ## Assumptions
 
