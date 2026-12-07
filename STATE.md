@@ -1,6 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.4.11, released locally (tag `v0.4.11`, not pushed yet; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
+- **Version**: 0.4.11, released (tag `v0.4.11` @ `15f9536`; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
@@ -13,9 +13,9 @@
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: tag `v0.4.11` (local; gates green, release zip built and checked locally,
-  push pending the owner's word). Previous: tag and release `v0.4.10` @ `0fdd0ac` (CI, CodeQL and
-  release-verify green; 0 open alerts; release assets match `SHA256SUMS`). Previous: `v0.4.9`.
+- **Last known good**: tag and release `v0.4.11` @ `15f9536` (CI, CodeQL and release-verify green;
+  0 open alerts; release assets match `SHA256SUMS`). Previous: tag and release `v0.4.10` @ `0fdd0ac`.
+  Previous: `v0.4.9`.
 
 ## NEXT ACTION
 - Left from 0.4.0: new README screenshots (Home, Play with a living scene).
@@ -170,6 +170,8 @@
     WooJuice V12.1) resolves for Do/Say formatting in history too — previously the built-ins-only
     fallback registry could not resolve it and prior Say lines rendered quoted.
   - `sessionHistory` falls back to the built-in chat profile for unknown custom ids.
+    Pushed on the owner's word: CI, CodeQL and release-verify green on `15f9536`; 0 open alerts.
+    (One docs-only commit in between hit a flaky sound-timeout server test on CI; re-run green.)
 
 ## Open items
 - See PLAN.md rows that are not `complete`.
