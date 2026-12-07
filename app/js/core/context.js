@@ -441,7 +441,7 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
         let recall = opts.recall;
         if (recall === undefined && project && normRecall(project.settings && project.settings.recall).mode === 'meaning') {
           try {
-            const turns = opts.history || (session ? sessionHistory(project, session) : storyHistory(project, { chapterId: opts.chapterId }));
+            const turns = opts.history || (session ? sessionHistory(project, session, { presets: ctx.presets }) : storyHistory(project, { chapterId: opts.chapterId }));
             recall = await recallFor(ctx, project, session, {
               query: recallQuery(turns, vars), castIds: opts.castIds || (session && session.castIds) || [], chapterId: opts.chapterId,
               contextTokens: effectiveCtx, signal: opts.signal,

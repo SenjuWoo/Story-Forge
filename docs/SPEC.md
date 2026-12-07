@@ -1656,3 +1656,11 @@ still. Reference: `docs/LIVING.md` ("Regions", "Scene beats").
   regenerate inputs, RPG narration lines, summary transcripts and recall chunks. Fix-format takes
   its rules from the same lock text; impersonate defers to the chat's format lock. Read-aloud
   segmentation already auto-detects the lock format per reply.
+
+### 6.34 Amendments in 0.4.11: history uses the real registry (binding)
+
+- Every `sessionHistory` call in core passes the caller's preset registry (`{ presets }`), so a
+  user-imported chat stack resolves for formatting exactly as it does for the prompt itself;
+  with no registry, an unknown custom stack id falls back to the built-in chat stack's profile
+  instead of generic. Regression-covered by the custom-stack `playTurn` test in
+  tests/mode-presets.test.js.

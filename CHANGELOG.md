@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.11
+
+### Fixed
+- With your own imported chat preset selected (e.g. your WooJuice V12.1 stack), player Say lines
+  no longer render quoted in chat history: history is now built with your real preset registry
+  at every call site (play, group, regenerate, rewrite, RPG, recall), so Do/Say formatting
+  follows the selected stack everywhere, as intended in 0.4.10.
+
+## 0.4.10
+
 ## 0.4.10
 
 ### Changed

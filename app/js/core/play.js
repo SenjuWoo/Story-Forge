@@ -128,7 +128,7 @@ async function runReply(ctx, project, session, {
     view.castExclude = others;
   }
   const notes = notePlacement(project, session, { speakerId: speaker ? speaker.id : (session.castIds || [])[0] || null, turns: playerTurns(session) });
-  const turns = history || sessionHistory(project, session, uptoMsgId ? { uptoMsgId } : {});
+  const turns = history || sessionHistory(project, session, uptoMsgId ? { uptoMsgId, presets: ctx.presets } : { presets: ctx.presets });
   const params = {};
   if (group && speaker) {
     // The lane sampler for this session (group stop strings ride on its params), as in context.js.
@@ -314,7 +314,7 @@ export async function playTurn(ctx, project, session, { input, inputMode = 'do',
   const player = newMsg('player', text, { inputMode, charId: session.playerId || null });
 
   if (!isGroupChat(project, session)) {
-    const history = sessionHistory(project, session);
+    const history = sessionHistory(project, session, { presets: ctx.presets });
     session.messages.push(player);
     if (session.mode === 'chat' && groupOf(session).order === 'manual') {
       session.updatedAt = nowIso();
@@ -506,8 +506,8 @@ export async function regenerateReply(ctx, project, session, { msgId, signal, on
   const upto = Math.max(0, Math.floor(Number(session.summarizedUpTo) || 0));
   // A message already folded into the summary: its history is the messages before it, not the fold.
   const histOf = (stopId) => (idx < upto
-    ? sessionHistory(project, { ...session, summarizedUpTo: 0 }, { uptoMsgId: stopId })
-    : sessionHistory(project, session, { uptoMsgId: stopId }));
+    ? sessionHistory(project, { ...session, summarizedUpTo: 0 }, { uptoMsgId: stopId, presets: ctx.presets })
+    : sessionHistory(project, session, { uptoMsgId: stopId, presets: ctx.presets }));
   const group = isGroupChat(project, session);
   const speaker = msg.charId ? getEntry(project, msg.charId) : null;
   let r;
@@ -561,7 +561,7 @@ export async function continueMessage(ctx, project, session, { msgId, signal, on
   const who = msg.role === 'player' ? playerName(project, session) : speaker ? speaker.name : 'the narrator';
   const soFar = msgText(msg);
   const upto = Math.max(0, Math.floor(Number(session.summarizedUpTo) || 0));
-  const history = sessionHistory(project, idx < upto ? { ...session, summarizedUpTo: 0 } : session, next ? { uptoMsgId: next.id } : {});
+  const history = sessionHistory(project, idx < upto ? { ...session, summarizedUpTo: 0 } : session, next ? { uptoMsgId: next.id, presets: ctx.presets } : { presets: ctx.presets });
   let sep = null;
   const delta = onDelta ? (chunk) => {
     if (sep === null) { sep = joinContinuation(soFar, chunk); if (sep) onDelta(sep); }
@@ -654,7 +654,7 @@ export async function rewriteMessage(ctx, project, session, { msgId, signal, onD
   const text = msgText(at.msg);
   if (!str(text)) throw new PlayError('empty', 'That message has no text to rewrite');
   const speaker = at.msg.charId ? getEntry(project, at.msg.charId) : null;
-  const history = sessionHistory(project, session, { uptoMsgId: at.msg.id });
+  const history = sessionHistory(project, session, { uptoMsgId: at.msg.id, presets: ctx.presets });
   const r = await runReply(ctx, project, session, {
     taskId: 'play.rewrite', history, speakerId: speaker ? speaker.id : null, castIds: session.castIds, signal, onDelta, onStatus,
     generationType: 'regenerate', vars: { text, speaker: speaker ? speaker.name : 'the narrator' }

@@ -3,6 +3,18 @@
 Why Story Forge is the way it is. Newest first. A decision stays until a later entry replaces it;
 where a rule is enforced, the code or test is named.
 
+## 0.4.11
+
+- **History must be built with the real preset registry.** 0.4.10's formatting sync resolved the
+  chat stack for the new input via `ctx.presets`, but most history builders called
+  `sessionHistory(project, session)` with no registry: a built-ins-only registry cannot resolve
+  a user-imported stack id, so the profile fell back to generic and prior Say lines rendered
+  quoted — exactly when the owner's own WooJuice stack was selected. All core call sites now
+  pass `ctx.presets` (play, group, regenerate, rewrite, RPG turns/rounds, recall query, prompt
+  tail), and `sessionHistory` falls back to the built-in chat stack when a custom id is unknown
+  to a default registry. Regression test: a custom-id WooJuice clone as `chatStackId` keeps both
+  history and new Say input bare through a full `playTurn`.
+
 ## 0.4.10
 
 - **Formatting syncs to the chosen chat preset.** `formatProfileOf(stack)` (core/prompt-render.js)

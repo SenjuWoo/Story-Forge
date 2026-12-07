@@ -134,7 +134,9 @@ export function sessionHistory(project, session, { uptoMsgId, presets } = {}) {
   const name = playerName(project, session);
   // Player turns render in the chosen chat preset's format (0.4.10): WooJuice/GM locks get bare
   // plain speech and asterisked actions; generic presets keep quoted third-person.
-  const fmtProfile = formatProfileOf(resolveStack(presets || createPresets(), project, null, session, 'play.turn'));
+  let fmtStack = resolveStack(presets || createPresets(), project, null, session, 'play.turn');
+  if (!fmtStack) fmtStack = createPresets().get('stack', 'chat'); // unknown custom id in a default registry: the built-in chat lock still applies
+  const fmtProfile = formatProfileOf(fmtStack);
   const turns = [];
   for (let i = start; i < session.messages.length; i++) {
     const m = session.messages[i];
@@ -794,7 +796,7 @@ export function buildUtility(opts) {
     let tail = opts.tail;
     if (tail === undefined || tail === null) {
       tail = session
-        ? sessionHistory(project, session).map((t) => contentText(t.content)).join('\n\n')
+        ? sessionHistory(project, session, { presets: reg }).map((t) => contentText(t.content)).join('\n\n')
         : storyHistory(project, { chapterId }).filter((t) => t.role === 'assistant').map((t) => t.content).join('\n\n');
     }
     tail = str(tail);

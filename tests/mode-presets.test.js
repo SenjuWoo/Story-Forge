@@ -8,8 +8,9 @@ import { buildChatBody, configureLLM } from '../app/js/core/llm.js';
 import { createContext } from '../app/js/core/context.js';
 import { fakeFetch, streamResponse, jsonResponse, sse, delta } from './fixtures/http.js';
 import { importSTPreset } from '../app/js/core/cards-lore.js';
-import { newProject, migrateProject, newEntry, newSession, newAppSettings } from '../app/js/core/schema.js';
+import { newProject, migrateProject, newEntry, newSession, newMsg, newAppSettings } from '../app/js/core/schema.js';
 import { createPresets } from '../app/js/core/presets.js';
+import { playTurn } from '../app/js/core/play.js';
 import { STACKS, SAMPLERS } from '../app/js/data/index.js';
 import { formatProfileOf } from '../app/js/core/prompt-render.js';
 
@@ -305,6 +306,39 @@ test('formatProfileOf (0.4.10): the chosen stack decides WooJuice / GM / generic
   assert.equal(formatProfileOf(byId('forge')).kind, 'generic');
   assert.equal(formatProfileOf(null).kind, 'generic');
   assert.equal(formatProfileOf({}).kind, 'generic');
+});
+
+test('custom imported chat stack: say lines stay bare in history AND input (0.4.11 regression)', async () => {
+  configureLLM();
+  const chats = [];
+  const f = fakeFetch((call) => {
+    chats.push(call);
+    return streamResponse([sse([delta('Sure thing.'), { id: 'g', choices: [{ finish_reason: 'stop' }] }])]);
+  });
+  const provider = { id: 'c1', kind: 'openai', name: 'Remote', baseUrl: 'https://llm.example.com/v1', streaming: true, headers: {} };
+  // A user-imported WooJuice-style stack: the built-in WooJuice chat stack under a custom id,
+  // unknown to a built-ins-only registry, so history built without the real registry used to
+  // fall back to generic quoted rendering (0.4.10 bug).
+  const wooBlocks = structuredClone(STACKS.find((s) => s.id === 'chat').blocks);
+  const presets = createPresets([{
+    kind: 'preset', presetKind: 'stack',
+    data: { id: 'my-woo', name: 'My WooJuice', blocks: wooBlocks }
+  }]);
+  const ctx = createContext({
+    settings: newAppSettings({ providers: [provider], roles: { writer: { providerId: 'c1', model: 'm1' } } }),
+    fetchImpl: f, presets
+  });
+  const hero = newEntry('character', { name: 'Hero', summary: 'Brave.' });
+  const session = newSession({ mode: 'chat', castIds: [hero.id] });
+  session.messages.push(newMsg('player', 'Earlier words', { inputMode: 'say' }), newMsg('character', 'Noted.', { charId: hero.id }));
+  const project = newProject({ settings: { chatStackId: 'my-woo' } });
+  project.codex.push(hero);
+  await playTurn(ctx, project, session, { input: 'Hello again', inputMode: 'say' });
+  const chatCall = chats.find((c) => c.body && Array.isArray(c.body.messages));
+  const all = chatCall.body.messages.map((m) => m.content).join('\n');
+  assert.ok(all.includes('says: Earlier words'), 'history player speech is bare plain text');
+  assert.ok(all.includes('says: Hello again'), 'the new say input is bare plain text');
+  assert.ok(!all.includes('says: "Hello again"'), 'no quoted rendering anywhere');
 });
 
 test('context (0.4.8): a per-mode context size wins over the preset sampler size', async () => {

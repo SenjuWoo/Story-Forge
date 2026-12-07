@@ -826,7 +826,7 @@ async function narrate(ctx, project, session, { actions = [], history, signal, o
     vars.sheet = sheetSummary(session, { actorIds: actors.map((p) => p.id) });
   }
   const res = await runPlayReply(ctx, project, session, {
-    taskId: isRules ? 'rpg.turn' : 'rpg.story', history: history || sessionHistory(project, session), castIds: session.castIds,
+    taskId: isRules ? 'rpg.turn' : 'rpg.story', history: history || sessionHistory(project, session, { presets: ctx.presets }), castIds: session.castIds,
     vars, signal, onDelta: blockFilter(onDelta), onStatus, trimIncomplete: false, generationType
   });
   const applied = isRules && apply ? applyStateBlock(session, res.text, { actorIds: actors.map((p) => p.id) }) : { text: parseStateBlock(res.text).text, changes: [] };
@@ -935,7 +935,7 @@ export async function rpgTurn(ctx, project, session, { input, inputMode = 'do', 
   if (!text) throw new RpgError('empty_input', 'Write what you do or say first');
   const actor = (playerId && r.party.find((p) => p.id === playerId)) || activePlayer(session);
   const saved = deepClone(r);
-  const history = sessionHistory(project, session);
+  const history = sessionHistory(project, session, { presets: ctx.presets });
   const before = snapshot(r);
   const msg = newAction(actor, text, inputMode);
   session.messages.push(msg);
@@ -977,7 +977,7 @@ export async function resolveRound(ctx, project, session, { actions, signal, onD
     .filter((a) => a.player && a.text);
   if (!list.length) throw new RpgError('empty_input', 'Nobody has written an action for this round yet');
   const saved = deepClone(r);
-  const history = sessionHistory(project, session);
+  const history = sessionHistory(project, session, { presets: ctx.presets });
   const before = snapshot(r);
   const msgs = list.map((a) => newAction(a.player, a.text, a.inputMode));
   session.messages.push(...msgs);
@@ -1038,7 +1038,7 @@ export async function regenerateRpgReply(ctx, project, session, { msgId, signal,
   const isLast = idx === msgs.length - 1;
   const upto = Math.max(0, Math.floor(Number(session.summarizedUpTo) || 0));
   const stopId = actions.length ? actions[0].id : msg.id;
-  const history = sessionHistory(project, idx < upto ? { ...session, summarizedUpTo: 0 } : session, { uptoMsgId: stopId });
+  const history = sessionHistory(project, idx < upto ? { ...session, summarizedUpTo: 0 } : session, { uptoMsgId: stopId, presets: ctx.presets });
   const saved = deepClone(r);
   let out;
   try {

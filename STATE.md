@@ -1,6 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.4.10, released (tag `v0.4.10` @ `0fdd0ac`; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
+- **Version**: 0.4.11, released locally (tag `v0.4.11`, not pushed yet; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
@@ -8,14 +8,14 @@
   `.github/workflows/release-verify.yml` (rebuilds a release from its tag).
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
 - **Tests**: `python server/storyforge.py verify` runs the three gates as one table:
-  `node --test tests/` (744), `python -I -m unittest discover -s tests/server -p "test_*.py"` (109),
+  `node --test tests/` (745), `python -I -m unittest discover -s tests/server -p "test_*.py"` (109),
   `python tests/e2e/smoke.py` (112 interface steps in headless Edge or Chrome, offline demo).
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: tag and release `v0.4.10` @ `0fdd0ac` (CI, CodeQL and release-verify green;
-  0 open alerts; release assets match `SHA256SUMS`). Previous: tag and release `v0.4.9` @ `4316ffb`.
-  Previous: `v0.4.8`.
+- **Last known good**: tag `v0.4.11` (local; gates green, release zip built and checked locally,
+  push pending the owner's word). Previous: tag and release `v0.4.10` @ `0fdd0ac` (CI, CodeQL and
+  release-verify green; 0 open alerts; release assets match `SHA256SUMS`). Previous: `v0.4.9`.
 
 ## NEXT ACTION
 - Left from 0.4.0: new README screenshots (Home, Play with a living scene).
@@ -164,6 +164,12 @@
   - Fix-format takes its rules from the stack's own lock block; impersonate defers to the chat
     format lock instead of hardcoding internet-RP style.
     Pushed on the owner's word: CI, CodeQL and release-verify green on `0fdd0ac`; 0 open alerts.
+
+- 0.4.11 (say-quoting fix):
+  - History builders now pass the real preset registry, so a user-imported chat stack (his
+    WooJuice V12.1) resolves for Do/Say formatting in history too — previously the built-ins-only
+    fallback registry could not resolve it and prior Say lines rendered quoted.
+  - `sessionHistory` falls back to the built-in chat profile for unknown custom ids.
 
 ## Open items
 - See PLAN.md rows that are not `complete`.
