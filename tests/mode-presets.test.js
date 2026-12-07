@@ -112,12 +112,29 @@ test('buildChatBody: reasoning_effort maps per provider and stays absent when un
 test('importSTPreset: a SillyTavern preset keeps its reasoning effort in the sampler half', () => {
   const { sampler } = importSTPreset({
     name: 'WooJuice V12.1', temperature: 1, top_p: 0.95, reasoning_effort: 'low', openai_max_tokens: 40000,
+    seed: 42, verbosity: 'low', logit_bias: { '123': 5 }, openai_max_context: 1048576,
     prompts: [], prompt_order: []
   });
   assert.equal(sampler.temperature, 1);
   assert.equal(sampler.top_p, 0.95);
   assert.equal(sampler.reasoning_effort, 'low');
   assert.equal(sampler.max_tokens, 40000);
+  assert.equal(sampler.seed, 42);
+  assert.equal(sampler.verbosity, 'low');
+  assert.deepEqual(sampler.logit_bias, { '123': 5 });
+  assert.equal(sampler.max_context, 1048576);
+});
+
+test('buildChatBody (0.4.7): verbosity and logit_bias pass through, seed -1 sends nothing', () => {
+  const body = buildChatBody({
+    provider: { kind: 'custom' }, model: 'm', messages: [],
+    params: { verbosity: 'low', logit_bias: { '7': -2 }, seed: 42 }
+  }, false);
+  assert.equal(body.verbosity, 'low');
+  assert.deepEqual(body.logit_bias, { '7': -2 });
+  assert.equal(body.seed, 42);
+  const noSeed = buildChatBody({ provider: { kind: 'custom' }, model: 'm', messages: [], params: { seed: -1 } }, false);
+  assert.equal(noSeed.seed, undefined, 'SillyTavern seed -1 (random) is not sent');
 });
 
 test('presetLane (0.4.6): sessions first, then the vn/sim/rpg task families', () => {
@@ -211,4 +228,53 @@ test('context: an explicit RPG lane sampler overrides the adjudicate task temper
   const lane = mk({ rpgSamplerId: 'precise' });
   await lane.ctx.run('rpg.adjudicate', { project: lane.project, vars });
   assert.equal(lane.chats[0].body.temperature, 0.7, 'explicit RPG lane (Precise) wins');
+});
+
+test('context (0.4.7): a preset max_tokens and max_context are honored like SillyTavern', async () => {
+  configureLLM();
+  const mk = (samplerParams) => {
+    const chats = [];
+    const f = fakeFetch((call) => {
+      if (call.url.endsWith('/models')) return jsonResponse({ data: [{ id: 'm1', context_length: 1048576 }] });
+      chats.push(call);
+      return streamResponse([sse([delta('A long answer follows here.'), { id: 'g', choices: [{ finish_reason: 'stop' }] }])]);
+    });
+    const provider = { id: 'c1', kind: 'openai', name: 'Remote', baseUrl: 'https://llm.example.com/v1', streaming: true, headers: {} };
+    const presets = createPresets();
+    presets.upsert('sampler', { id: 'wj-test', name: 'WJ test', params: samplerParams });
+    const ctx = createContext({
+      settings: newAppSettings({ providers: [provider], roles: { writer: { providerId: 'c1', model: 'm1' } } }),
+      fetchImpl: f, presets
+    });
+    return { ctx, chats };
+  };
+  const big = mk({ temperature: 1, top_p: 0.95, max_tokens: 40000, max_context: 1048576 });
+  const p1 = newProject({ settings: { samplerId: 'wj-test' } });
+  await big.ctx.run('write.continue', { project: p1, words: 100, history: [{ role: 'assistant', content: 'Earlier.' }] });
+  assert.equal(big.chats[0].body.max_tokens, 40000, 'the preset reply cap beats the passage-length derivation');
+  const small = mk({ temperature: 1, top_p: 0.95, max_tokens: 40000, max_context: 2048 });
+  const p2 = newProject({ settings: { samplerId: 'wj-test' } });
+  await small.ctx.run('write.continue', { project: p2, words: 100, history: [{ role: 'assistant', content: 'Earlier.' }] });
+  assert.equal(small.chats[0].body.max_tokens, 1024, 'the preset context size caps the reply at half of it');
+});
+
+test('context (0.4.7): an empty/reasoning-only reply retries once with more headroom', async () => {
+  configureLLM();
+  const chats = [];
+  let n = 0;
+  const f = fakeFetch((call) => {
+    if (call.url.endsWith('/models')) return jsonResponse({ data: [{ id: 'm1', context_length: 32768 }] });
+    chats.push(call);
+    n += 1;
+    if (n === 1) return streamResponse([sse([{ id: 'g', object: 'chat.completion.chunk', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] }])]);
+    if (n === 2) return jsonResponse({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] });
+    return streamResponse([sse([delta('Recovered reply.'), { id: 'g', choices: [{ finish_reason: 'stop' }] }])]);
+  });
+  const provider = { id: 'c1', kind: 'openai', name: 'Remote', baseUrl: 'https://llm.example.com/v1', streaming: true, headers: {} };
+  const ctx = createContext({ settings: newAppSettings({ providers: [provider], roles: { writer: { providerId: 'c1', model: 'm1' } } }), fetchImpl: f });
+  const project = newProject();
+  const r = await ctx.run('write.continue', { project, words: 100, history: [{ role: 'assistant', content: 'Earlier.' }] });
+  assert.equal(r.text, 'Recovered reply.');
+  assert.equal(chats.length, 3, 'empty stream, empty retry inside chat(), then the headroom retry');
+  assert.ok(chats[2].body.max_tokens > chats[0].body.max_tokens, 'the retry asks with a larger cap');
 });

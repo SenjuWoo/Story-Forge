@@ -89,7 +89,9 @@ export const SAMPLER_PARAMS = [
   { key: 'repetition_penalty', label: 'Repetition penalty', min: 1, max: 1.5, step: 0.01, def: 1.05, hint: 'Pushes away from words already used (1 means off).' },
   { key: 'frequency_penalty', label: 'Frequency penalty', min: -2, max: 2, step: 0.05, def: 0.2, hint: 'Penalises words by how often they appeared.' },
   { key: 'presence_penalty', label: 'Presence penalty', min: -2, max: 2, step: 0.05, def: 0.2, hint: 'Penalises any word that appeared at all: nudges toward new topics.' },
-  { key: 'max_tokens', label: 'Max tokens', min: 64, max: 4096, step: 16, def: 800, hint: 'A ceiling on the reply length (the model and context still cap it).' }
+  { key: 'max_tokens', label: 'Max tokens', min: 64, max: 65536, step: 16, def: 800, hint: 'The reply length cap for this preset (the model and context still cap it). WooJuice runs 40000 so reasoning models have room to think.' },
+  { key: 'seed', label: 'Seed', min: -1, max: 100000, step: 1, def: -1, hint: 'A fixed seed makes the same prompt answer the same way. -1 (or off) means random, like SillyTavern.' },
+  { key: 'max_context', label: 'Context size', min: 1024, max: 1048576, step: 1024, def: 8192, hint: 'How much context this preset uses, whatever the model allows. Off follows the model (Settings context budget still caps it).' }
 ];
 
 /** Living-image parameters (data/visuals.js comments). */
@@ -272,7 +274,7 @@ export function presetImport(json, { kind = '', has = () => false } = {}) {
 
 // SillyTavern markers that become slots or the history position (cards-lore.js maps them).
 const ST_HANDLED = ['chatHistory', 'worldInfoBefore', 'worldInfoAfter', 'charDescription', 'charPersonality', 'scenario', 'personaDescription'];
-const ST_SAMPLER_KEYS = ['temperature', 'top_p', 'top_k', 'min_p', 'repetition_penalty', 'frequency_penalty', 'presence_penalty', 'openai_max_tokens', 'max_tokens', 'reasoning_effort'];
+const ST_SAMPLER_KEYS = ['temperature', 'top_p', 'top_k', 'min_p', 'repetition_penalty', 'frequency_penalty', 'presence_penalty', 'openai_max_tokens', 'max_tokens', 'reasoning_effort', 'seed', 'verbosity', 'logit_bias', 'openai_max_context', 'max_context'];
 
 /**
  * What a SillyTavern preset import kept and what it left out, for the report shown after import.

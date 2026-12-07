@@ -3,6 +3,23 @@
 Why Story Forge is the way it is. Newest first. A decision stays until a later entry replaces it;
 where a rule is enforced, the code or test is named.
 
+## 0.4.7
+
+- **Settings parity (audited against WooJuice V12.1 and SillyTavern's own preset fields).**
+  Carried: temperature, top_p, top_k, min_p, repetition/frequency/presence penalties, seed
+  (-1 = random, not sent), reasoning effort, verbosity, logit bias (imported pass-through;
+  token ids are per-model, so no editor), max_tokens and max_context. Honoured where they were
+  previously decorative: a preset's max_tokens now sets the reply cap (caller > task ceiling >
+  preset > passage length; WooJuice 40000 gives reasoning models room to think instead of
+  answering empty), and a preset's max_context caps the call's context (the Settings context
+  budget still caps everything; an explicit preset size may exceed the automatic 32k cap).
+  Already equivalent: squash_system_messages (one system message by construction), streaming
+  (provider capability), impersonate/continue/group nudges (tasks), world/scenario/personality
+  formats (slot wrappers). Deliberately not carried: tool/function calling (Story Forge tools are
+  tasks, not model tools), `n` > 1 (replies are single-choice), and per-source model/url fields
+  (provider templates own those). Empty completions retry once at double the cap
+  (`callWithEmptyRetry` in `core/context.js`). Proven by `tests/mode-presets.test.js`.
+
 ## 0.4.6
 
 - **Task lanes beside session lanes.** `presetLane(taskId, session)` in `core/prompt.js`: chat

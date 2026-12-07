@@ -401,10 +401,28 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
         }
         if (opts.params) for (const k of Object.keys(opts.params)) params[k] = opts.params[k];
       }
-      let maxTokens = opts.params && opts.params.max_tokens;
-      if (!maxTokens) maxTokens = words ? Math.round(words * 1.5 + 64) : (Number(task.params && task.params.max_tokens) || 600);
+      // Preset context size (0.4.7, SillyTavern parity): a sampler's `max_context` caps the
+      // context for this call (the global Settings budget still caps it), and an explicit preset
+      // size may exceed the automatic 32k cap. Unset: the resolved model context stands.
+      const presetCtx = Number(sampler && sampler.max_context) || 0;
+      let effectiveCtx = contextTokens;
+      if (presetCtx > 0) {
+        const modelCtx = info && Number(info.context) > 0 ? Number(info.context) : 0;
+        effectiveCtx = Math.min(presetCtx, modelCtx || presetCtx);
+        const budgetCap = Number(ctx.settings && ctx.settings.contextBudget) || 0;
+        if (budgetCap > 0) effectiveCtx = Math.min(effectiveCtx, budgetCap);
+      }
+      // Reply length (0.4.7): caller, then the task's ceiling, then the preset sampler's
+      // max_tokens (WooJuice runs 40000 so reasoning models have room to think), then the
+      // passage-length setting. Built-in samplers set no max_tokens, so this changes nothing
+      // until a preset carries one.
+      const samplerMax = (kind === 'prose' || laneSampler) ? (Number(sampler.max_tokens) || 0) : 0;
+      let maxTokens = (opts.params && opts.params.max_tokens)
+        || (Number(task.params && task.params.max_tokens) || 0)
+        || samplerMax
+        || (words ? Math.round(words * 1.5 + 64) : 600);
       if (info && Number(info.maxOutput) > 0) maxTokens = Math.min(maxTokens, Number(info.maxOutput));
-      maxTokens = Math.max(16, Math.min(maxTokens, Math.floor(contextTokens / 2)));
+      maxTokens = Math.max(16, Math.min(maxTokens, Math.floor(effectiveCtx / 2)));
       params.max_tokens = maxTokens;
 
       let built;
@@ -419,7 +437,7 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
             const turns = opts.history || (session ? sessionHistory(project, session) : storyHistory(project, { chapterId: opts.chapterId }));
             recall = await recallFor(ctx, project, session, {
               query: recallQuery(turns, vars), castIds: opts.castIds || (session && session.castIds) || [], chapterId: opts.chapterId,
-              contextTokens, signal: opts.signal
+              contextTokens: effectiveCtx, signal: opts.signal
             });
           } catch (err) {
             if (err && err.code === 'aborted') {
@@ -431,14 +449,14 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
         }
         built = buildProse({
           project: proj, presets: ctx.presets, taskId, vars, history: opts.history, stackId: opts.stackId,
-          castIds: opts.castIds, session, chapterId: opts.chapterId, contextTokens, maxOutputTokens: maxTokens,
+          castIds: opts.castIds, session, chapterId: opts.chapterId, contextTokens: effectiveCtx, maxOutputTokens: maxTokens,
           extraSystem: opts.extraSystem, model: resolved.model || (resolved.models || [])[0] || '', recall,
           turn: opts.turn, loreState: opts.loreState, macroVars: opts.macroVars, now: opts.now
         });
       } else {
         built = buildUtility({
           project, presets: ctx.presets, taskId, vars, images, tail: opts.tail, session: opts.session, chapterId: opts.chapterId,
-          ratingId: ctx.settings.defaults && ctx.settings.defaults.ratingId, contextTokens, maxOutputTokens: maxTokens
+          ratingId: ctx.settings.defaults && ctx.settings.defaults.ratingId, contextTokens: effectiveCtx, maxOutputTokens: maxTokens
         });
       }
       const report = { ...built.report, provider: provider.id, model: resolved.model || (resolved.models || [])[0] || '', messages: built.messages };
@@ -468,6 +486,21 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
         }
         if (r.model) lastModel = r.model;
         return r;
+      };
+
+      // Empty/reasoning-only replies (0.4.7): retry once with more headroom. Reasoning models
+      // can spend a small reply cap entirely on hidden thinking and answer nothing; a second
+      // attempt at double the cap (context-capped) usually lands the answer. Still empty after
+      // that, the 'empty' error stands with its guidance.
+      const callWithEmptyRetry = async (messages, onDelta, attempt) => {
+        try {
+          return await call(messages, onDelta, attempt);
+        } catch (err) {
+          if (!(err instanceof LLMError) || err.code !== 'empty') throw err;
+          const cap = Math.floor(effectiveCtx / 2);
+          params.max_tokens = Math.max(16, Math.min(Math.max(params.max_tokens * 2, params.max_tokens + 2048), cap));
+          return call(messages, onDelta, attempt + 1);
+        }
       };
 
       let text = '';
@@ -500,7 +533,7 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
           text = result.raw;
           attempts = result.attempts;
         } else if (kind === 'prose') {
-          const first = await call(built.messages, opts.onDelta, 1);
+          const first = await callWithEmptyRetry(built.messages, opts.onDelta, 1);
           text = first.text;
           finishReason = first.finishReason;
           let cont = 0;
@@ -527,7 +560,7 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
           // community worker), so plain cut-off prose counts too.
           if (opts.trimIncomplete !== false && (finishReason === 'length' || looksCutOff(text))) text = completeProse(text);
         } else {
-          const r = await call(built.messages, opts.onDelta, 1);
+          const r = await callWithEmptyRetry(built.messages, opts.onDelta, 1);
           finishReason = r.finishReason;
           text = cleanText(r.text);
         }

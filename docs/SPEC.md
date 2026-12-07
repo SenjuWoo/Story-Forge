@@ -1604,3 +1604,18 @@ still. Reference: `docs/LIVING.md` ("Regions", "Scene beats").
   is a sampler lane; its wording stays the editable `vn.script` task prompt.
 - **Personas** are per-world saved identities (`project.play.personas`, Play > Personas) plus
   Codex characters marked Player character; see `docs/CHAT.md`.
+
+### 6.30 Amendments in 0.4.7: preset settings parity and empty replies (binding)
+
+- **Sampler fields** (editor in Presets, transport in `PARAM_KEYS`): temperature, top_p, top_k,
+  min_p, repetition/frequency/presence penalties, seed (negative = random, not sent), verbosity,
+  logit bias (imported pass-through, no editor), reasoning effort, `max_tokens`, `max_context`.
+  SillyTavern imports carry all of them (`openai_max_tokens`/`openai_max_context` mapped).
+- **Honoured**: a preset's `max_tokens` is the reply cap when the caller and task set none
+  (prose and explicit-lane calls), clamped by the model and by half the effective context; a
+  preset's `max_context` caps the call context (Settings context budget still caps all; an
+  explicit preset size may exceed the automatic 32k cap). See DECISIONS.md 0.4.7 for the
+  fields deliberately not carried (tool calling, `n` > 1, per-source model fields).
+- **Empty completions**: a prose or text call that comes back empty or reasoning-only retries
+  once at double the reply cap (`callWithEmptyRetry`); still empty surfaces the guiding error
+  instead of a blank reply.

@@ -223,9 +223,9 @@ export function modelsPanel(app) {
         b.dataset.action = 'add-provider';
         return b;
       })())),
-    section('How much the model remembers at once (context budget)', 'How much of the story goes with each request. Automatic uses what the model can take, up to 32k tokens (about 24,000 words).',
+    section('How much the model remembers at once (context budget)', 'How much of the story goes with each request. Automatic uses what the model can take, up to 32k tokens (about 24,000 words). A preset can carry its own context size (Presets > samplers), which may go higher; this budget still caps everything.',
       Slider({
-        value: budget, min: 0, max: 131072, step: 1024, ariaLabel: 'Context budget',
+        value: budget, min: 0, max: 1048576, step: 1024, ariaLabel: 'Context budget',
         format: (v) => (v ? `${Math.round(v / 1024)}k tokens` : 'Automatic'),
         onCommit: (v) => { app.settings.contextBudget = v; app.saveSettings(); }
       })),

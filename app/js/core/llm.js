@@ -66,7 +66,7 @@ function urlFor(provider, path) {
 }
 
 const PARAM_KEYS = ['temperature', 'top_p', 'top_k', 'min_p', 'repetition_penalty', 'frequency_penalty',
-  'presence_penalty', 'max_tokens', 'stop', 'seed'];
+  'presence_penalty', 'max_tokens', 'stop', 'seed', 'verbosity', 'logit_bias'];
 
 /**
  * The JSON body chat() sends. Exported for diagnostics ("show request") and tests.
@@ -89,6 +89,7 @@ export function buildChatBody(request, stream) {
   for (const k of PARAM_KEYS) {
     const v = params[k];
     if (v === undefined || v === null) continue;
+    if (k === 'seed' && Number(v) < 0) continue; // SillyTavern's -1 means random: send nothing
     if (k === 'stop' && Array.isArray(v) && !v.length) continue;
     body[k] = v;
   }
@@ -448,7 +449,9 @@ export async function chat(request) {
   const { text, thinking } = stripThinking(sinks.st.raw);
   const reasoning = [sinks.st.reasoning, thinking].filter(Boolean).join('\n\n');
   if (!text.trim()) {
-    throw new LLMError('empty', reasoning ? 'The model only produced reasoning and no answer (try a larger max tokens)' : undefined);
+    throw new LLMError('empty', reasoning
+      ? 'The model only produced reasoning and no answer (try a larger max tokens)'
+      : 'The model returned an empty reply (try again, a larger reply length, or another model)');
   }
   return {
     text,

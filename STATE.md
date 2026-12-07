@@ -1,6 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.4.6, released (tag `v0.4.6` @ `6cddec5`; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
+- **Version**: 0.4.7, released locally (tag `v0.4.7`, not pushed yet; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
@@ -8,14 +8,14 @@
   `.github/workflows/release-verify.yml` (rebuilds a release from its tag).
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
 - **Tests**: `python server/storyforge.py verify` runs the three gates as one table:
-  `node --test tests/` (737), `python -I -m unittest discover -s tests/server -p "test_*.py"` (109),
+  `node --test tests/` (740), `python -I -m unittest discover -s tests/server -p "test_*.py"` (109),
   `python tests/e2e/smoke.py` (112 interface steps in headless Edge or Chrome, offline demo).
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: tag and release `v0.4.6` @ `6cddec5` (CI, CodeQL and release-verify green;
-  0 open alerts; release assets match `SHA256SUMS`). Previous: tag and release `v0.4.5` @ `4ae343b`.
-  Previous: `v0.4.4`.
+- **Last known good**: tag `v0.4.7` (local; gates green, release zip built and checked locally,
+  push pending the owner's word). Previous: tag and release `v0.4.6` @ `6cddec5` (CI, CodeQL and
+  release-verify green; 0 open alerts; release assets match `SHA256SUMS`). Previous: `v0.4.5`.
 
 ## NEXT ACTION
 - Left from 0.4.0: new README screenshots (Home, Play with a living scene).
@@ -121,6 +121,13 @@
     task's tuned values. Personas documented in `docs/CHAT.md` (Play > Personas > New persona;
     Codex Player character). Pushed on the owner's word: CI, CodeQL and release-verify green on
     `6cddec5`; release published, zip byte-identical to the tag rebuild; 0 open alerts.
+
+- 0.4.7:
+  - Settings parity with SillyTavern presets (audited against WooJuice V12.1): preset
+    `max_tokens` now sets the reply cap and `max_context` caps the call context (Settings budget
+    slider reaches 1M); seed, verbosity and logit bias carried by imports and sent when set.
+    Empty/reasoning-only completions retry once at double the cap instead of failing blank.
+    Deliberately not carried: model tool-calling, `n` > 1, per-source model fields (DECISIONS).
 
 ## Open items
 - See PLAN.md rows that are not `complete`.

@@ -315,7 +315,7 @@ test('importSTPreset maps prompts and prompt_order to a PromptStack', () => {
   assert.equal(stack.blocks.some((b) => /Examples/.test(b.name)), false, 'dialogueExamples dropped');
   assert.deepEqual(sampler, {
     temperature: 1.05, top_p: 0.95, top_k: 40, min_p: 0.02, repetition_penalty: 1.03,
-    frequency_penalty: 0.1, presence_penalty: 0.2, max_tokens: 1200
+    frequency_penalty: 0.1, presence_penalty: 0.2, max_tokens: 1200, max_context: 32000
   });
   assert.throws(() => importSTPreset({ temperature: 1 }), (e) => e.code === 'bad_preset');
   assert.throws(() => importSTPreset('{oops'), (e) => e.code === 'bad_preset');

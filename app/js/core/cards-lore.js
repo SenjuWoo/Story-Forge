@@ -341,8 +341,14 @@ export function importSTPreset(json) {
     const v = j[from] !== undefined ? j[from] : j[to];
     if (typeof v === 'number' && Number.isFinite(v)) sampler[to] = v;
   }
-  // String-valued sampler fields a SillyTavern preset carries (WooJuice: low / medium).
+  // String- and object-valued sampler fields a SillyTavern preset carries (WooJuice: reasoning
+  // effort low, max context 1048576 -> max_context, seed, verbosity, logit bias pass-through).
   if (typeof j.reasoning_effort === 'string' && j.reasoning_effort) sampler.reasoning_effort = j.reasoning_effort;
+  if (typeof j.seed === 'number' && Number.isFinite(j.seed)) sampler.seed = j.seed;
+  if (typeof j.verbosity === 'string' && j.verbosity) sampler.verbosity = j.verbosity;
+  if (j.logit_bias && typeof j.logit_bias === 'object' && !Array.isArray(j.logit_bias)) sampler.logit_bias = j.logit_bias;
+  const presetCtx = Number(j.openai_max_context !== undefined ? j.openai_max_context : j.max_context);
+  if (Number.isFinite(presetCtx) && presetCtx > 0) sampler.max_context = presetCtx;
   return {
     stack: {
       id: uid('stack_'),

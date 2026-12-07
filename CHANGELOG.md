@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.7
+
+### Changed
+- SillyTavern parity for preset settings: a sampler preset's **Max tokens** and **Context size**
+  are honoured on every call now (WooJuice's 40000 / 1048576 included), instead of the reply cap
+  silently coming from the passage-length setting. Seed (with SillyTavern's -1 = random) and a
+  Verbosity choice join the sampler editor; logit bias and verbosity from imported presets pass
+  through to providers that accept them. The Settings context budget slider now reaches 1M.
+- Empty replies recover: when a model answers with hidden reasoning only (common with reasoning
+  models under a small cap), the call retries once with double the reply cap before failing with
+  a clear message.
+
 ## 0.4.6
 
 ### Changed

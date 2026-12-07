@@ -158,11 +158,30 @@ function samplerForm(app, draft, builtin, onDirty) {
         onDirty();
       }
     }));
+  // Verbosity (SillyTavern parity): some providers accept it, the rest ignore it.
+  const verbosity = Field({ label: 'Verbosity', hint: 'How long-winded the model aims to be. Only some providers accept this; the rest ignore it. Off sends nothing.' },
+    Select({
+      value: draft.params.verbosity || null,
+      ariaLabel: 'Verbosity',
+      options: [
+        { value: null, label: 'Off' },
+        { value: 'low', label: 'Low' },
+        { value: 'medium', label: 'Medium' },
+        { value: 'high', label: 'High' }
+      ],
+      onChange: (v) => {
+        if (v) draft.params.verbosity = v; else delete draft.params.verbosity;
+        onDirty();
+      }
+    }));
+  const biasNote = draft.params.logit_bias && typeof draft.params.logit_bias === 'object'
+    ? note('Logit bias came over with this preset and is sent as-is (token ids are model-specific; edit it in the preset JSON).')
+    : null;
   return [
     block('About', null,
       textField(draft, 'name', { label: 'Name', wide: false }, onDirty),
       textField(draft, 'summary', { label: 'Summary', wide: false, multiline: true, rows: 1, maxRows: 4 }, onDirty)),
-    block('Parameters', 'Switched-off values are not sent, so the provider\'s own default applies.', ParamsEditor(draft, { keepEmpty: true }, onDirty), effort)
+    block('Parameters', 'Switched-off values are not sent, so the provider\'s own default applies.', ParamsEditor(draft, { keepEmpty: true }, onDirty), effort, verbosity, biasNote)
   ];
 }
 
