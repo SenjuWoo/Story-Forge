@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  stageAt, advance, choose, generateSegment, normalizeSegment, sceneFromChapter, sceneFromSession, normExpression, normPosition, VNError
+  stageAt, advance, choose, generateSegment, normalizeSegment, sceneFromChapter, sceneFromSession, sceneWithCharacter, normExpression, normPosition, VNError
 } from '../app/js/core/vn.js';
 import { newVNScene, newVNLine, newSession, newMsg } from '../app/js/core/schema.js';
 import { starterProject, fakeCtx } from './fixtures/world-project.js';
@@ -20,6 +20,23 @@ const project = () => starterProject('saltmarsh-lane');
 function scene(lines) {
   return newVNScene({ lines: lines.map(([type, p]) => newVNLine(type, p)) });
 }
+
+test('sceneWithCharacter starts a scene with that character on stage (0.4.9)', () => {
+  const p = project();
+  const maren = p.codex.find((e) => e.id === MAREN);
+  const s = sceneWithCharacter(p, maren);
+  assert.equal(s.title, maren.name);
+  assert.equal(s.lines.length, 1);
+  assert.equal(s.lines[0].type, 'enter');
+  assert.equal(s.lines[0].charId, MAREN);
+  assert.equal(s.lines[0].name, maren.name);
+  assert.equal(s.cursor, 0);
+  const st = stageAt(p, s, 0);
+  assert.ok(st.cast.some((c) => c.charId === MAREN), 'she is on stage from the first frame');
+  const empty = sceneWithCharacter(p, null);
+  assert.equal(empty.title, 'Scene');
+  assert.equal(empty.lines[0].charId, null);
+});
 
 test('stageAt replays bg, enters, exits and says up to the cursor', () => {
   const p = project();

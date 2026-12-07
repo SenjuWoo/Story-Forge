@@ -1,6 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.4.8, released (tag `v0.4.8` @ `c6445d1`; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
+- **Version**: 0.4.9, released locally (tag `v0.4.9`, not pushed yet; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
@@ -8,14 +8,14 @@
   `.github/workflows/release-verify.yml` (rebuilds a release from its tag).
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
 - **Tests**: `python server/storyforge.py verify` runs the three gates as one table:
-  `node --test tests/` (742), `python -I -m unittest discover -s tests/server -p "test_*.py"` (109),
+  `node --test tests/` (743), `python -I -m unittest discover -s tests/server -p "test_*.py"` (109),
   `python tests/e2e/smoke.py` (112 interface steps in headless Edge or Chrome, offline demo).
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: tag and release `v0.4.8` @ `c6445d1` (CI, CodeQL and release-verify green;
-  0 open alerts; release assets match `SHA256SUMS`). Previous: tag and release `v0.4.7` @ `96c54e8`.
-  Previous: `v0.4.6`.
+- **Last known good**: tag `v0.4.9` (local; gates green, release zip built and checked locally,
+  push pending the owner's word). Previous: tag and release `v0.4.8` @ `c6445d1` (CI, CodeQL and
+  release-verify green; 0 open alerts; release assets match `SHA256SUMS`). Previous: `v0.4.7`.
 
 ## NEXT ACTION
 - Left from 0.4.0: new README screenshots (Home, Play with a living scene).
@@ -147,6 +147,14 @@
     sampler was assigned to the chat lane (Characters story + new-story default).
     Pushed on the owner's word: CI, CodeQL and release-verify green on `c6445d1`; release
     published, zip byte-identical to the tag rebuild; 0 open alerts.
+
+- 0.4.9 (full-audit fixes):
+  - Stopping a group turn mid-flight now wipes the whole turn (player message, landed replies,
+    lore timers/vars snapshot, no summary) and rethrows — resending starts clean, matching
+    single-chat and RPG rollback. Other cancel paths audited clean (Write ghost preview, manga
+    page on success only, codex entries on success, Forge explicit Keep/Discard).
+  - Visual novel starts with one character from its own tab: scene manager "With a character"
+    menu and the empty state's "Scene with …" (`sceneWithCharacter`), mirroring Play.
 
 ## Open items
 - See PLAN.md rows that are not `complete`.

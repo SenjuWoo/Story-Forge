@@ -6,7 +6,7 @@
 // play-commands.js (slash commands, quick replies); this module re-exports them.
 
 import { newSession, newMsg, msgText, getEntry, touch } from './schema.js';
-import { nowIso, renderMacros } from './util.js';
+import { nowIso, renderMacros, deepClone } from './util.js';
 import { sessionHistory, castInPlay, greetingsFor, resolveSamplerId, resolveStack } from './prompt.js';
 import { playerName, formatInput, characterTerms, findTerms, renderEntry } from './prompt-render.js';
 import { updateSessionSummary, transcript } from './memory.js';
@@ -349,6 +349,10 @@ export async function playTurn(ctx, project, session, { input, inputMode = 'do',
     throw err;
   }
   out.waiting = !pick.speakers.length;
+  // Snapshot lore timers/vars before the turn (0.4.9): a stopped turn rolls these back too, so
+  // resending starts from the exact state before the canceled request.
+  const savedLoreState = deepClone(session.loreState);
+  const savedVars = deepClone(session.vars);
   for (let i = 0; i < pick.speakers.length; i++) {
     const member = pick.speakers[i];
     if (onSpeaker) onSpeaker(member, i);
@@ -360,13 +364,15 @@ export async function playTurn(ctx, project, session, { input, inputMode = 'do',
       out.replies.push(msg);
     } catch (err) {
       if (aborted(err) || (signal && signal.aborted)) {
-        out.stopped = true;
-        if (!out.replies.length) {
-          const at = session.messages.indexOf(player);
-          if (at >= 0) session.messages.splice(at, 1);
-          throw err;
-        }
-        break;
+        // Stopped mid-turn (0.4.9): wipe the whole turn — the player message, any replies that
+        // already landed, and the lore timers/vars they advanced — then rethrow. The UI gives
+        // the words back for resending, and no summary is scheduled over a canceled turn.
+        // (Single-speaker and RPG turns already rolled back like this; group turns now match.)
+        const landed = new Set(out.replies);
+        session.messages = session.messages.filter((m) => m !== player && !landed.has(m));
+        if (savedLoreState === undefined) delete session.loreState; else session.loreState = savedLoreState;
+        if (savedVars === undefined) delete session.vars; else session.vars = savedVars;
+        throw err;
       }
       out.failed.push({ id: member.id, name: member.name, error: err });
     }

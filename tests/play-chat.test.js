@@ -151,6 +151,17 @@ test('a failed speaker does not lose the turn; a stop with no reply gives the in
   const before = s.messages.length;
   await assert.rejects(playTurn(stopper, p, s, { input: 'Again' }), (e) => e.code === 'aborted');
   assert.equal(s.messages.length, before, 'nothing came back: the player message is removed');
+  // A stop AFTER a member already answered wipes the whole turn (0.4.9): no player message,
+  // no partial replies, no lore progress — resending starts from the exact pre-turn state.
+  s.loreState = { maren: { turns: 2 } };
+  const { ctx: partial } = scriptedContext((req) => {
+    if (req.meta.vars.speaker === 'Tom Reyes') { s.loreState = { mutated: true }; throw new LLMError('aborted', 'stopped'); }
+    return 'First reply.';
+  });
+  const beforePartial = s.messages.length;
+  await assert.rejects(playTurn(partial, p, s, { input: 'Both of you?' }), (e) => e.code === 'aborted');
+  assert.equal(s.messages.length, beforePartial, 'the partial turn left nothing behind');
+  assert.deepEqual(s.loreState, { maren: { turns: 2 } }, 'lore timers rolled back with the turn');
   // retry the one who failed
   const { ctx: ok } = scriptedContext(() => 'Back now.');
   const m = await speakNow(ok, p, s, { speakerId: 'ent_tom' });

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.9
+
+### Fixed
+- Stopping a group-chat turn now wipes the whole turn — your message, any replies that already
+  landed, and the lore progress they made — exactly like single chats and RPG turns already did.
+  Resending after a stop starts from the exact state before the canceled request, with no
+  summary taken over it.
+- A visual novel can now start with one character from its own tab (Scenes > With a character,
+  or the empty state's "Scene with …"), mirroring Play's "New chat with…", instead of only from
+  a chapter, a play session, or a blank page.
+
 ## 0.4.8
 
 ### Changed

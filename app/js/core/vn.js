@@ -350,7 +350,27 @@ export function normalizeSegment(project, scene, raw) {
 }
 
 /**
- * Generate the next segment with the vn.script task and append it to scene.lines.
+ * A fresh scene that starts with one character already on stage (0.4.9): the VN tab's own
+ * character-first start, mirroring Play's "New chat with…". The first advance writes the next
+ * segment with that character in it.
+ * @param {object} project
+ * @param {object} entry a codex character entry
+ * @returns {object} VNScene (not yet pushed into the project)
+ */
+export function sceneWithCharacter(project, entry) {
+  const c = entry || {};
+  void project;
+  return newVNScene({
+    title: c.name || 'Scene',
+    lines: [newVNLine('enter', { charId: c.id || null, name: c.name || '' })],
+    cursor: 0
+  });
+}
+
+/**
+ * Generate the next segment of lines for a scene and append them. The model's JSON lines are
+ * normalised against the project's cast and places; advances the cursor past stage cues when the
+ * scene was empty. Throws VNError('empty') when nothing usable came back.
  * @param {object} ctx
  * @param {object} project
  * @param {object} scene

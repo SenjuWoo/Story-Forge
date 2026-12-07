@@ -3,6 +3,20 @@
 Why Story Forge is the way it is. Newest first. A decision stays until a later entry replaces it;
 where a rule is enforced, the code or test is named.
 
+## 0.4.9
+
+- **Stop means stop, everywhere (audit).** Cancel paths audited across Play, Write, Forge, Codex,
+  Manga, the living world and Visual Novel: single chat, RPG turns/rounds, writing, manga pages
+  and codex entries already committed nothing on abort; Forge stops keep an explicit
+  Keep/Discard draft by design. The one leak was group chat: a stop after a member had answered
+  kept the player message and partial replies and scheduled a summary over them, so resending
+  duplicated the canceled turn in memory. `playTurn` now rolls the whole turn back (messages,
+  lore timers/vars snapshot) and rethrows, matching every other surface.
+- **Visual novel character-first start.** `sceneWithCharacter` (core/vn.js) opens a scene with
+  the chosen character already on stage; the scene manager gains "With a character" and the VN
+  empty state offers "Scene with …" when no chapter exists, consistent with Play's "New chat
+  with…". Proven by `tests/play-chat.test.js` and `tests/vn.test.js`.
+
 ## 0.4.8
 
 - **Empty replies and the visual novel stall share one cause and one fix.** Reasoning models

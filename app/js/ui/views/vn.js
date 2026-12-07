@@ -7,7 +7,7 @@
 import {
   h, clear, signal, effect, Button, IconButton, EmptyState, Menu, Spinner, toast, shortcut, openLayerCount
 } from '../kit.js';
-import { generateSegment, sceneFromChapter, sceneFromSession, choose, stageAt } from '../../core/vn.js';
+import { generateSegment, sceneFromChapter, sceneFromSession, sceneWithCharacter, choose, stageAt } from '../../core/vn.js';
 import { ambience } from '../media.js';
 import { formatRoute } from '../router.js';
 import { createStage } from '../vn-stage.js';
@@ -224,12 +224,22 @@ export async function mount(el, app, params = {}) {
   const frame = h('div.vn-frame', null, stage.el, controls);
   const chapters = project.story.chapters || [];
   const firstChapter = chapters.find((c) => (c.blocks || []).length) || chapters[0];
+  const firstChar = (project.codex || []).find((x) => x.type === 'character' && x.enabled !== false && !(x.fields && x.fields.isPlayer));
+  const startWithCharacter = (entry) => {
+    const scene = sceneWithCharacter(project, entry);
+    project.vn.scenes.push(scene);
+    project.vn.activeSceneId = scene.id;
+    app.saveProject();
+    open(scene.id);
+  };
   const empty = h('div.vn-empty', null, EmptyState({
     icon: 'theater', title: 'Your visual novel starts here',
-    body: 'Adapt a chapter or a play session into a scene with backgrounds, characters and choices, or write one line by line.',
+    body: 'Adapt a chapter or a play session into a scene with backgrounds, characters and choices, start with one character on stage, or write one line by line.',
     action: firstChapter
       ? { label: `Adapt “${firstChapter.title || 'Chapter 1'}”`, icon: 'book', onClick: () => buildAndOpen({ type: 'chapter', id: firstChapter.id }) }
-      : { label: 'New empty scene', icon: 'plus', onClick: () => openScenes() },
+      : firstChar
+        ? { label: `Scene with ${firstChar.name}`, icon: 'user', onClick: () => startWithCharacter(firstChar) }
+        : { label: 'New empty scene', icon: 'plus', onClick: () => openScenes() },
     secondary: { label: 'More ways to start', icon: 'list', onClick: openScenes }
   }));
   const buildingEl = h('div.vn-building', { 'aria-live': 'polite' }, Spinner({ size: 18 }), h('span', null, building), h('span.vn-building-sub', null, 'The scene opens as soon as it is written. Esc stops.'));

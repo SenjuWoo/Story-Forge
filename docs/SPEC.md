@@ -1635,3 +1635,14 @@ still. Reference: `docs/LIVING.md` ("Regions", "Scene beats").
 - **Empty replies**: prose/text calls retry once at `max(2x cap, 8192)` (context-capped); JSON
   correction attempts bump the same way. Built-in WooJuice chat/speech/RPG samplers carry
   max_tokens 8192/6000/8192.
+
+### 6.32 Amendments in 0.4.9: stop rollback and VN character start (binding)
+
+- **Stopped turns leave no memory**: a group `playTurn` aborted mid-turn removes the player
+  message and every reply the turn landed, restores the lore timers/vars snapshot, schedules no
+  summary, and rethrows — the same contract as single-speaker turns, RPG turns/rounds, writing
+  continuations and manga pages (all audited 0.4.9; Forge stops remain an explicit
+  Keep/Discard draft).
+- **Visual novel character start**: `sceneWithCharacter` opens a scene with the character's
+  enter line on stage; the scene manager's "With a character" menu and the VN empty state's
+  "Scene with …" action use it, mirroring Play's "New chat with…".

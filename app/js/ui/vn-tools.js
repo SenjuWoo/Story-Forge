@@ -5,6 +5,7 @@ import {
   h, signal, onCleanup, Drawer, Button, IconButton, Menu, EmptyState, promptDialog, confirmDialog, toast, pickFile, downloadBlob
 } from './kit.js';
 import { getEntry, newVNScene } from '../core/schema.js';
+import { sceneWithCharacter } from '../core/vn.js';
 import { expressionImageRequest, locationImageRequest } from '../core/images.js';
 import { buildVnPlayerHtml, collectAssetIds } from '../core/vn-export.js';
 import { LivingFrame, makeImage, importImage } from './media.js';
@@ -58,6 +59,21 @@ export function sceneManager(app, project, ctl) {
     if (!sessions.length) { toast('There is no play session yet. Start one in Play.', { tone: 'info' }); return; }
     Menu(e.currentTarget, sessions.map((s) => ({ label: s.title || 'Session', icon: 'theater', onClick: () => { d.close(); ctl.build({ type: 'session', id: s.id }); } })), { label: 'From a play session' });
   };
+  const withCharacter = (e) => {
+    const chars = (project.codex || []).filter((x) => x.type === 'character' && x.enabled !== false && !(x.fields && x.fields.isPlayer));
+    if (!chars.length) { toast('No characters yet. Add one in the Codex first.', { tone: 'info' }); return; }
+    Menu(e.currentTarget, chars.slice(0, 24).map((c) => ({
+      label: c.name, icon: 'user',
+      onClick: () => {
+        const scene = sceneWithCharacter(project, c);
+        project.vn.scenes.push(scene);
+        project.vn.activeSceneId = scene.id;
+        app.saveProject();
+        d.close();
+        ctl.open(scene.id);
+      }
+    })), { label: 'Start with a character' });
+  };
   const rename = async (scene) => {
     const t = await promptDialog({ title: 'Rename scene', label: 'Title', value: scene.title || '' });
     if (t === null) return;
@@ -90,6 +106,7 @@ export function sceneManager(app, project, ctl) {
     h('div.vn-scenes-new', null,
       Button({ label: 'From a chapter', icon: 'book', size: 'sm', class: 'vn-from-chapter', onClick: fromChapter }),
       Button({ label: 'From a session', icon: 'theater', size: 'sm', onClick: fromSession }),
+      Button({ label: 'With a character', icon: 'user', size: 'sm', class: 'vn-from-character', onClick: withCharacter }),
       Button({ label: 'Empty', icon: 'plus', size: 'sm', class: 'vn-new-empty', onClick: newEmpty })),
     () => {
       rev.get();
