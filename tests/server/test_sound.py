@@ -48,6 +48,18 @@ def pid_alive(pid: int) -> bool:
     return True
 
 
+def wait_until_dead(pid: int, seconds: float = 15.0) -> bool:
+    """Poll until the pid is gone. A killed grandchild whose parent also died is reaped by init
+    on its own schedule; a loaded CI runner can take longer than a few seconds (seen once at
+    0.4.8: 5s was not always enough)."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if not pid_alive(pid):
+            return True
+        time.sleep(0.1)
+    return not pid_alive(pid)
+
+
 class SoundCase(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory(prefix='storyforge-sound-')
@@ -186,11 +198,7 @@ class SoundEndpointTests(SoundCase):
         self.assertEqual((status, json.loads(body)['error']['code']), (504, 'sfx_timeout'))
         self.assertLess(time.monotonic() - t, 40)
         child = int(self.child.read_text(encoding='utf-8'))
-        for _ in range(50):
-            if not pid_alive(child):
-                break
-            time.sleep(0.1)
-        self.assertFalse(pid_alive(child), 'the grandchild was stopped with its parent')
+        self.assertTrue(wait_until_dead(child), 'the grandchild was stopped with its parent')
         self.assertEqual(self.server.sound_jobs, {})
 
     def test_cancel_stops_only_that_job(self):
@@ -216,11 +224,7 @@ class SoundEndpointTests(SoundCase):
         self.assertEqual(result['r'][0], 409)
         self.assertEqual(json.loads(result['r'][2])['error']['code'], 'sfx_cancelled')
         child = int(self.child.read_text(encoding='utf-8'))
-        for _ in range(50):
-            if not pid_alive(child):
-                break
-            time.sleep(0.1)
-        self.assertFalse(pid_alive(child))
+        self.assertTrue(wait_until_dead(child))
 
 
 class MissingToolTests(SoundCase):
