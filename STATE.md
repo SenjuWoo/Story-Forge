@@ -1,6 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.4.8, released locally (tag `v0.4.8`, not pushed yet; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
+- **Version**: 0.4.8, released (tag `v0.4.8` @ `c6445d1`; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
@@ -13,9 +13,9 @@
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: tag `v0.4.8` (local; gates green, release zip built and checked locally,
-  push pending the owner's word). Previous: tag and release `v0.4.7` @ `96c54e8` (CI, CodeQL and
-  release-verify green; 0 open alerts; release assets match `SHA256SUMS`). Previous: `v0.4.6`.
+- **Last known good**: tag and release `v0.4.8` @ `c6445d1` (CI, CodeQL and release-verify green;
+  0 open alerts; release assets match `SHA256SUMS`). Previous: tag and release `v0.4.7` @ `96c54e8`.
+  Previous: `v0.4.6`.
 
 ## NEXT ACTION
 - Left from 0.4.0: new README screenshots (Home, Play with a living scene).
@@ -145,6 +145,8 @@
     max_context under the global budget. Presets "Use for new stories" covers stacks/samplers;
     ST import report offers one-click chat/writing assignment. Locally, the imported WooJuice
     sampler was assigned to the chat lane (Characters story + new-story default).
+    Pushed on the owner's word: CI, CodeQL and release-verify green on `c6445d1`; release
+    published, zip byte-identical to the tag rebuild; 0 open alerts.
 
 ## Open items
 - See PLAN.md rows that are not `complete`.
