@@ -1,6 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.4.10, released locally (tag `v0.4.10`, not pushed yet; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
+- **Version**: 0.4.10, released (tag `v0.4.10` @ `0fdd0ac`; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
@@ -13,9 +13,9 @@
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: tag `v0.4.10` (local; gates green, release zip built and checked locally,
-  push pending the owner's word). Previous: tag and release `v0.4.9` @ `4316ffb` (CI, CodeQL and
-  release-verify green; 0 open alerts; release assets match `SHA256SUMS`). Previous: `v0.4.8`.
+- **Last known good**: tag and release `v0.4.10` @ `0fdd0ac` (CI, CodeQL and release-verify green;
+  0 open alerts; release assets match `SHA256SUMS`). Previous: tag and release `v0.4.9` @ `4316ffb`.
+  Previous: `v0.4.8`.
 
 ## NEXT ACTION
 - Left from 0.4.0: new README screenshots (Home, Play with a living scene).
@@ -163,6 +163,7 @@
     speech + asterisked actions; GM/generic unchanged).
   - Fix-format takes its rules from the stack's own lock block; impersonate defers to the chat
     format lock instead of hardcoding internet-RP style.
+    Pushed on the owner's word: CI, CodeQL and release-verify green on `0fdd0ac`; 0 open alerts.
 
 ## Open items
 - See PLAN.md rows that are not `complete`.
