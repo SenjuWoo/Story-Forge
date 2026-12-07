@@ -212,7 +212,7 @@ export const TASKS = {
   // WooJuice impersonation prompt: the player's next line in their own style, read from the chat.
   'play.impersonate': {
     kind: 'prose', role: 'writer', vars: ['words'],
-    instruction: 'Write your next reply from the point of view of {{player}}, in about {{words}} words, using the chat history so far as a guideline for the writing style of {{player}}: in character, true to who {{player}} is and what they want in this scene. Write 1 reply only in internet RP style. Do not write as anyone else or as the system, and do not describe anyone else\'s actions or how they react.'
+    instruction: 'Write your next reply from the point of view of {{player}}, in about {{words}} words, using the chat history so far as a guideline for the writing style of {{player}}: in character, true to who {{player}} is and what they want in this scene. Write 1 reply only, in the chat\'s own format (the format lock after the history): bare plain dialogue when the lock says so, never quoted speech unless this chat uses quotes. Do not write as anyone else or as the system, and do not describe anyone else\'s actions or how they react.'
   },
   // WooJuice continue nudge.
   'play.extend': {

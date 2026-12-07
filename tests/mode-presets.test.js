@@ -11,6 +11,7 @@ import { importSTPreset } from '../app/js/core/cards-lore.js';
 import { newProject, migrateProject, newEntry, newSession, newAppSettings } from '../app/js/core/schema.js';
 import { createPresets } from '../app/js/core/presets.js';
 import { STACKS, SAMPLERS } from '../app/js/data/index.js';
+import { formatProfileOf } from '../app/js/core/prompt-render.js';
 
 const chat = { mode: 'chat' };
 const call = { mode: 'chat', call: true };
@@ -292,6 +293,18 @@ test('buildUtility (0.4.8): VN script calls carry the VN stack and the VN lane s
   p.settings.vnStackId = 'forge';
   assert.equal(resolveStack(reg, p, null, null, 'vn.script').id, 'forge', 'an explicit VN stack wins');
   assert.equal(resolveStyleId(p.settings, null, 'vn.script'), 'pulp');
+});
+
+test('formatProfileOf (0.4.10): the chosen stack decides WooJuice / GM / generic formatting', () => {
+  const byId = (id) => STACKS.find((s) => s.id === id);
+  const woo = formatProfileOf(byId('chat'));
+  assert.equal(woo.kind, 'woojuice');
+  assert.ok(woo.lock.includes('FORMAT LOCK') && woo.lock.includes('bare text'), 'the lock text comes with the profile');
+  assert.equal(formatProfileOf(byId('roleplay')).kind, 'gm');
+  assert.equal(formatProfileOf(byId('rpg')).kind, 'gm');
+  assert.equal(formatProfileOf(byId('forge')).kind, 'generic');
+  assert.equal(formatProfileOf(null).kind, 'generic');
+  assert.equal(formatProfileOf({}).kind, 'generic');
 });
 
 test('context (0.4.8): a per-mode context size wins over the preset sampler size', async () => {

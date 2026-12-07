@@ -8,7 +8,8 @@ import { normRecall } from './lore-settings.js';
 import { generateJson } from './json.js';
 import { resolveRole, getKey, firstRunSettings } from './settings.js';
 import { createPresets } from './presets.js';
-import { buildProse, buildUtility, explicitLaneSamplerId, presetLane, resolveSamplerId, sessionHistory, storyHistory } from './prompt.js';
+import { buildProse, buildUtility, explicitLaneSamplerId, presetLane, resolveSamplerId, resolveStack, sessionHistory, storyHistory } from './prompt.js';
+import { formatProfileOf } from './prompt-render.js';
 import { newProject } from './schema.js';
 import { wordCount, estimateTokens } from './util.js';
 import { LENGTHS, UTILITY_PARAMS } from '../data/index.js';
@@ -443,7 +444,8 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
             const turns = opts.history || (session ? sessionHistory(project, session) : storyHistory(project, { chapterId: opts.chapterId }));
             recall = await recallFor(ctx, project, session, {
               query: recallQuery(turns, vars), castIds: opts.castIds || (session && session.castIds) || [], chapterId: opts.chapterId,
-              contextTokens: effectiveCtx, signal: opts.signal
+              contextTokens: effectiveCtx, signal: opts.signal,
+              fmtProfile: (() => { try { return formatProfileOf(resolveStack(ctx.presets, project, null, session, taskId)); } catch { return 'generic'; } })()
             });
           } catch (err) {
             if (err && err.code === 'aborted') {

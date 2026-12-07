@@ -30,12 +30,12 @@ export async function summarizeChapter(ctx, project, chapter, { signal } = {}) {
 }
 
 /** Plain transcript lines for a slice of session messages ("Name: text"); hidden messages are left out. */
-export function transcript(project, session, from = 0, to = undefined) {
+export function transcript(project, session, from = 0, to = undefined, fmtProfile) {
   const name = playerName(project, session);
   return (session.messages || []).slice(from, to).map((m) => {
     const t = m.hidden ? '' : msgText(m).trim();
     if (!t) return '';
-    if (m.role === 'player') return formatInput(t, m.inputMode || 'do', String(m.name || '').trim() || name);
+    if (m.role === 'player') return formatInput(t, m.inputMode || 'do', String(m.name || '').trim() || name, fmtProfile);
     if (m.role === 'character' && (m.charId || m.name)) {
       const who = (m.charId && (getEntry(project, m.charId) || {}).name) || String(m.name || '').trim();
       return who && !t.startsWith(`${who}:`) ? `${who}: ${t}` : t;
@@ -54,7 +54,7 @@ export function transcript(project, session, from = 0, to = undefined) {
  * @param {{ signal?: AbortSignal, keepTurns?: number, force?: boolean, contextTokens?: number }} [opts]
  * @returns {Promise<{ updated: boolean, summary: string, summarizedUpTo: number }>}
  */
-export async function updateSessionSummary(ctx, project, session, { signal, keepTurns = 12, force = false, contextTokens } = {}) {
+export async function updateSessionSummary(ctx, project, session, { signal, keepTurns = 12, force = false, contextTokens, fmtProfile } = {}) {
   const from = Math.max(0, Math.floor(Number(session.summarizedUpTo) || 0));
   const total = (session.messages || []).length;
   const to = total - Math.max(0, keepTurns);
@@ -62,9 +62,9 @@ export async function updateSessionSummary(ctx, project, session, { signal, keep
   if (to <= from) return result();
   if (!force) {
     const ctxTokens = contextTokens || (typeof ctx.contextLength === 'function' ? await ctx.contextLength('writer') : 8192);
-    if (estimateTokens(transcript(project, session, from)) <= ctxTokens / 2) return result();
+    if (estimateTokens(transcript(project, session, from, undefined, fmtProfile)) <= ctxTokens / 2) return result();
   }
-  const text = truncateToTokens(transcript(project, session, from, to), 6000, { from: 'end' });
+  const text = truncateToTokens(transcript(project, session, from, to, fmtProfile), 6000, { from: 'end' });
   const r = await ctx.run('memory.summarize', {
     project, session, signal, vars: { previous: session.summary || '(nothing yet)', text, words: 250 }
   });

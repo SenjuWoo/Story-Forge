@@ -122,7 +122,7 @@ test('a group turn: each member answers as itself in its own message, the speake
   assert.equal(res.reply, res.replies[0]);
   assert.deepEqual(res.replies.map(msgText), ['"Sit."', '"Fine, fine."', 'Ines watches.'], 'labels stripped, another speaker\'s line cut');
   assert.deepEqual(requests.map((r) => r.meta.task), ['play.reply', 'play.reply', 'play.reply']);
-  assert.ok(lastMessage(requests[0]).content.includes('Kit says: "Can I sit?"'), 'the first speaker gets the input');
+  assert.ok(lastMessage(requests[0]).content.includes('Kit says: Can I sit?'), 'the first speaker gets the input (bare speech, WooJuice profile)');
   assert.equal(allText(requests[0]).split('Can I sit?').length - 1, 1, 'the input appears once');
   assert.ok(!lastMessage(requests[1]).content.includes('Kit acts'), 'later speakers read it from the history');
   assert.ok(allText(requests[1]).includes('Maren Holt: "Sit."'), 'and see the earlier replies');

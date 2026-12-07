@@ -8,7 +8,7 @@
 import { newSession, newMsg, msgText, getEntry, touch } from './schema.js';
 import { nowIso, renderMacros, deepClone } from './util.js';
 import { sessionHistory, castInPlay, greetingsFor, resolveSamplerId, resolveStack } from './prompt.js';
-import { playerName, formatInput, characterTerms, findTerms, renderEntry } from './prompt-render.js';
+import { playerName, formatInput, formatProfileOf, characterTerms, findTerms, renderEntry } from './prompt-render.js';
 import { updateSessionSummary, transcript } from './memory.js';
 import { joinContinuation } from './context-text.js';
 import {
@@ -88,9 +88,16 @@ function stripSpeakerLabel(text, name) {
   return text.replace(re, '');
 }
 
+/** The format profile of the preset this session's lane resolves to (0.4.10), for input rendering. */
+function fmtProfileOf(ctx, project, session, taskId) {
+  const reg = ctx && ctx.presets && typeof ctx.presets.get === 'function' ? ctx.presets : null;
+  if (!reg) return 'generic';
+  try { return formatProfileOf(resolveStack(reg, project, null, session, taskId)); } catch { return 'generic'; }
+}
+
 function scheduleSummary(ctx, project, session) {
   // Not awaited by the UI stream; failures (and aborts) never surface as unhandled rejections.
-  return updateSessionSummary(ctx, project, session).catch((err) => ({ updated: false, error: err, summary: session.summary || '' }));
+  return updateSessionSummary(ctx, project, session, { fmtProfile: fmtProfileOf(ctx, project, session, 'play.turn') }).catch((err) => ({ updated: false, error: err, summary: session.summary || '' }));
 }
 
 const playerTurns = (session) => (session.messages || []).filter((m) => m.role === 'player').length;
@@ -170,14 +177,14 @@ async function memberReply(ctx, project, session, member, { input = '', inputMod
   const name = playerName(project, session);
   if (member.narrator) {
     const r = input
-      ? await runReply(ctx, project, session, { taskId: 'play.turn', uptoMsgId, vars: { input: formatInput(input, inputMode, name), speakers: '' }, signal, onDelta, onStatus })
+      ? await runReply(ctx, project, session, { taskId: 'play.turn', uptoMsgId, vars: { input: formatInput(input, inputMode, name, fmtProfileOf(ctx, project, session, 'play.turn')), speakers: '' }, signal, onDelta, onStatus })
       : await runReply(ctx, project, session, { taskId: 'play.continue', vars: { speakers: '' }, signal, onDelta, onStatus });
     return newReply(project, session, { r, speaker: null });
   }
   const others = otherNames(project, session, member.id).filter((n) => n !== name);
   const r = await runReply(ctx, project, session, {
     taskId: 'play.reply', speakerId: member.id, group: true, uptoMsgId: input ? uptoMsgId : undefined, signal, onDelta, onStatus,
-    vars: { input: input ? formatInput(input, inputMode, name) : '', speaker: member.name, others: others.length ? others.join(', ') : 'the others' }
+    vars: { input: input ? formatInput(input, inputMode, name, fmtProfileOf(ctx, project, session, 'play.reply')) : '', speaker: member.name, others: others.length ? others.join(', ') : 'the others' }
   });
   return newReply(project, session, { r, speaker: member.entry, group: true });
 }
@@ -323,7 +330,7 @@ export async function playTurn(ctx, project, session, { input, inputMode = 'do',
       r = await runReply(ctx, project, session, {
         taskId: 'play.turn', history, castIds: [...speakers.map((e) => e.id), ...(session.castIds || [])], signal, onDelta, onStatus,
         speakerId: speaker ? speaker.id : null,
-        vars: { input: formatInput(text, inputMode, name), speakers: speakersLine(speakers) }
+        vars: { input: formatInput(text, inputMode, name, fmtProfileOf(ctx, project, session, 'play.turn')), speakers: speakersLine(speakers) }
       });
     } catch (err) {
       const i = session.messages.indexOf(player);
@@ -510,14 +517,14 @@ export async function regenerateReply(ctx, project, session, { msgId, signal, on
     const afterPlayer = prev && prev.role === 'player';
     r = await runReply(ctx, project, session, {
       taskId: 'play.reply', speakerId: member.id, group: true, history: histOf(afterPlayer ? prev.id : msg.id), signal, onDelta, onStatus, generationType: 'regenerate',
-      vars: { input: afterPlayer ? formatInput(msgText(prev), prev.inputMode || 'do', name) : '', speaker: member.name, others: others.length ? others.join(', ') : 'the others' }
+      vars: { input: afterPlayer ? formatInput(msgText(prev), prev.inputMode || 'do', name, fmtProfileOf(ctx, project, session, 'play.reply')) : '', speaker: member.name, others: others.length ? others.join(', ') : 'the others' }
     });
   } else if (prev && prev.role === 'player') {
     const input = msgText(prev);
     const speakers = speaker ? [speaker] : pickSpeakers(project, session, input);
     r = await runReply(ctx, project, session, {
       taskId: 'play.turn', history: histOf(prev.id), castIds: [...speakers.map((e) => e.id), ...(session.castIds || [])], speakerId: speaker ? speaker.id : null,
-      signal, onDelta, onStatus, generationType: 'regenerate', vars: { input: formatInput(input, prev.inputMode || 'do', name), speakers: speakersLine(speakers) }
+      signal, onDelta, onStatus, generationType: 'regenerate', vars: { input: formatInput(input, prev.inputMode || 'do', name, fmtProfileOf(ctx, project, session, 'play.turn')), speakers: speakersLine(speakers) }
     });
   } else if (idx === 0) {
     r = await runReply(ctx, project, session, { taskId: 'play.open', history: [], castIds: session.castIds, signal, onDelta, onStatus, generationType: 'regenerate', vars: { scenario: str(session.scenario) } });
@@ -599,6 +606,8 @@ export function formatRules(ctx, project, session) {
   const reg = ctx.presets && typeof ctx.presets.get === 'function' ? ctx.presets : null;
   if (!reg) return '';
   const stack = resolveStack(reg, project, null, session) || {};
+  const profile = formatProfileOf(stack);
+  if (profile.lock) return renderMacros(profile.lock, { player: playerName(project, session), user: playerName(project, session), char: 'the character', language: (project.settings && project.settings.language) || 'English' });
   const block = (stack.blocks || []).find((b) => b && b.enabled !== false && b.kind === 'text' && /(?:lock|format)$/i.test(String(b.id || '')));
   return block ? renderMacros(String(block.content || ''), { player: playerName(project, session), user: playerName(project, session), char: 'the character', language: (project.settings && project.settings.language) || 'English' }) : '';
 }

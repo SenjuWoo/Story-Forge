@@ -11,7 +11,7 @@ import {
   LORE_HEADINGS
 } from '../data/index.js';
 import {
-  findTerms, characterTerms, renderEntry, buildDigest, playerName, formatInput
+  findTerms, characterTerms, renderEntry, buildDigest, playerName, formatInput, formatProfileOf
 } from './prompt-render.js';
 import { runLore, loreReason, AUTO_SCAN_TOKENS } from './lore.js';
 import { normRecall, normLoreState, cardPromptsOn } from './lore-settings.js';
@@ -128,10 +128,13 @@ export function storyHistory(project, { chapterId, uptoBlockId } = {}) {
  * @param {{ uptoMsgId?: string }} [opts] stop before this message
  * @returns {{ role: 'assistant'|'user', content: string }[]}
  */
-export function sessionHistory(project, session, { uptoMsgId } = {}) {
+export function sessionHistory(project, session, { uptoMsgId, presets } = {}) {
   if (!session || !Array.isArray(session.messages)) return [];
   const start = Math.max(0, Math.floor(Number(session.summarizedUpTo) || 0));
   const name = playerName(project, session);
+  // Player turns render in the chosen chat preset's format (0.4.10): WooJuice/GM locks get bare
+  // plain speech and asterisked actions; generic presets keep quoted third-person.
+  const fmtProfile = formatProfileOf(resolveStack(presets || createPresets(), project, null, session, 'play.turn'));
   const turns = [];
   for (let i = start; i < session.messages.length; i++) {
     const m = session.messages[i];
@@ -141,7 +144,7 @@ export function sessionHistory(project, session, { uptoMsgId } = {}) {
     if (!t) continue;
     if (m.role === 'player') {
       // A player message may carry its own actor's name (RPG co-op: several players on one screen).
-      turns.push({ role: 'user', content: formatInput(t, m.inputMode || 'do', str(m.name) || name) });
+      turns.push({ role: 'user', content: formatInput(t, m.inputMode || 'do', str(m.name) || name, fmtProfile) });
     } else if (m.role === 'system') {
       turns.push({ role: 'user', content: `[${t}]` });
     } else {
@@ -356,7 +359,7 @@ export function buildProse(opts) {
 
   const rawTurns = opts.history !== undefined && opts.history !== null
     ? opts.history
-    : (session ? sessionHistory(project, session) : storyHistory(project, { chapterId }));
+    : (session ? sessionHistory(project, session, { presets: reg }) : storyHistory(project, { chapterId }));
   const turns = (rawTurns || []).filter((t) => t && contentText(t.content).trim())
     .map((t) => ({ role: t.role === 'user' || t.role === 'system' ? t.role : 'assistant', content: t.content }));
 

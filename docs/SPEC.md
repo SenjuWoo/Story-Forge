@@ -1646,3 +1646,13 @@ still. Reference: `docs/LIVING.md` ("Regions", "Scene beats").
 - **Visual novel character start**: `sceneWithCharacter` opens a scene with the character's
   enter line on stage; the scene manager's "With a character" menu and the VN empty state's
   "Scene with …" action use it, mirroring Play's "New chat with…".
+
+### 6.33 Amendments in 0.4.10: preset-synced formatting (binding)
+
+- `formatProfileOf(stack)` derives the formatting family from the resolved stack's own lock text
+  (WooJuice: FORMAT LOCK mandating bare speech; GM: state-line lock with quoted speech; else
+  generic). Player Do/Say rendering (`formatInput`) follows it — WooJuice: bare plain speech and
+  asterisked actions; GM/generic: quoted speech and plain actions — in session history, play and
+  regenerate inputs, RPG narration lines, summary transcripts and recall chunks. Fix-format takes
+  its rules from the same lock text; impersonate defers to the chat's format lock. Read-aloud
+  segmentation already auto-detects the lock format per reply.

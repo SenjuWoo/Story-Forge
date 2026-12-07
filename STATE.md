@@ -1,6 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.4.9, released (tag `v0.4.9` @ `4316ffb`; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
+- **Version**: 0.4.10, released locally (tag `v0.4.10`, not pushed yet; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
@@ -8,14 +8,14 @@
   `.github/workflows/release-verify.yml` (rebuilds a release from its tag).
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
 - **Tests**: `python server/storyforge.py verify` runs the three gates as one table:
-  `node --test tests/` (743), `python -I -m unittest discover -s tests/server -p "test_*.py"` (109),
+  `node --test tests/` (744), `python -I -m unittest discover -s tests/server -p "test_*.py"` (109),
   `python tests/e2e/smoke.py` (112 interface steps in headless Edge or Chrome, offline demo).
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: tag and release `v0.4.9` @ `4316ffb` (CI, CodeQL and release-verify green;
-  0 open alerts; release assets match `SHA256SUMS`). Previous: tag and release `v0.4.8` @ `c6445d1`.
-  Previous: `v0.4.7`.
+- **Last known good**: tag `v0.4.10` (local; gates green, release zip built and checked locally,
+  push pending the owner's word). Previous: tag and release `v0.4.9` @ `4316ffb` (CI, CodeQL and
+  release-verify green; 0 open alerts; release assets match `SHA256SUMS`). Previous: `v0.4.8`.
 
 ## NEXT ACTION
 - Left from 0.4.0: new README screenshots (Home, Play with a living scene).
@@ -156,6 +156,13 @@
   - Visual novel starts with one character from its own tab: scene manager "With a character"
     menu and the empty state's "Scene with …" (`sceneWithCharacter`), mirroring Play.
     Pushed on the owner's word: CI, CodeQL and release-verify green on `4316ffb`; 0 open alerts.
+
+- 0.4.10 (preset-synced formatting):
+  - `formatProfileOf(stack)` derives WooJuice/GM/generic from the chosen stack's lock text;
+    Do/Say rendering, history, summaries, recall and RPG lines follow it (WooJuice: bare plain
+    speech + asterisked actions; GM/generic unchanged).
+  - Fix-format takes its rules from the stack's own lock block; impersonate defers to the chat
+    format lock instead of hardcoding internet-RP style.
 
 ## Open items
 - See PLAN.md rows that are not `complete`.

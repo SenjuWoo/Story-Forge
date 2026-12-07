@@ -231,20 +231,62 @@ export function playerName(project, session) {
  * @param {string} [name]
  * @returns {string}
  */
-export function formatInput(input, inputMode = 'do', name = 'You') {
+/**
+ * Which formatting family a prompt stack speaks (0.4.10), derived from its own text blocks so
+ * player-facing formatting follows the preset actually chosen:
+ * - 'woojuice': a FORMAT LOCK block (WooJuice V12.1 dialogue rules: bare plain speech,
+ *   *narration*, (thoughts), VC:, > written lines).
+ * - 'gm': a game-master lock (the lock text names the state line): asterisk narration, plain
+ *   dialogue, state line allowed.
+ * - 'generic': anything else (normal internet RP: quoted speech, plain actions).
+ * Also returns the lock block's text (for Fix-format), when the stack has one.
+ * @param {object} stack a prompt stack preset
+ * @returns {{ kind: string, lock: string }}
+ */
+export function formatProfileOf(stack) {
+  const blocks = ((stack && stack.blocks) || []).filter((b) => b && b.enabled !== false && b.kind === 'text');
+  const textOf = (b) => String(b.content || '');
+  // WooJuice's lock mandates bare plain speech ("spoken aloud = bare text"); the GM lock uses
+  // double-quoted speech and plain narration instead, so it renders like generic (below).
+  const woo = blocks.find((b) => textOf(b).includes('FORMAT LOCK') && /bare/i.test(textOf(b)));
+  if (woo) return { kind: 'woojuice', lock: textOf(woo) };
+  const gm = blocks.find((b) => /state line/i.test(textOf(b)));
+  if (gm || (stack && (stack.id === 'roleplay' || stack.id === 'rpg'))) {
+    const lockBlock = gm || blocks.find((b) => /lock|format/i.test(`${b.id || ''} ${b.name || ''}`));
+    return { kind: 'gm', lock: lockBlock ? textOf(lockBlock) : '' };
+  }
+  const lockBlock = blocks.find((b) => /lock|format/i.test(`${b.id || ''} ${b.name || ''}`));
+  return { kind: 'generic', lock: lockBlock ? textOf(lockBlock) : '' };
+}
+
+/**
+ * Render one player turn for the prompt, in the chosen chat preset's format (0.4.10):
+ * lock presets (WooJuice/GM) get plain bare speech and *asterisked* actions; generic presets
+ * keep the classic `Name says: "..."` / plain third-person rendering. `profile` is a kind
+ * string or a formatProfileOf result; omitted means generic (the historical behaviour).
+ */
+export function formatInput(input, inputMode = 'do', name = 'You', profile) {
   const text = str(input);
   if (!text) return '';
   const who = str(name) || 'You';
+  const kind = typeof profile === 'string' ? profile : (profile && profile.kind) || 'generic';
+  const locked = kind === 'woojuice'; // GM locks quote speech and narrate plainly: generic rendering
   if (inputMode === 'story') return text;
   if (inputMode === 'say') {
     const inner = text.replace(/^["“”']+|["“”']+$/g, '').trim();
-    return `${who} says: "${inner}"`;
+    return locked ? `${who} says: ${inner}` : `${who} says: "${inner}"`;
   }
-  if (normalizeForMatch(text).startsWith(`${normalizeForMatch(who)} `)) return text;
-  const iMatch = /^I\s+(.*)$/s.exec(text);
-  if (iMatch) return `${who} ${iMatch[1]}`;
-  const rest = /^[A-Z][a-z]/.test(text) && !/^[A-Z][a-z]+\s+[A-Z]/.test(text) ? text[0].toLowerCase() + text.slice(1) : text;
-  return `${who} ${rest}`;
+  let sentence;
+  if (normalizeForMatch(text).startsWith(`${normalizeForMatch(who)} `)) sentence = text;
+  else {
+    const iMatch = /^I\s+(.*)$/s.exec(text);
+    if (iMatch) sentence = `${who} ${iMatch[1]}`;
+    else {
+      const rest = /^[A-Z][a-z]/.test(text) && !/^[A-Z][a-z]+\s+[A-Z]/.test(text) ? text[0].toLowerCase() + text.slice(1) : text;
+      sentence = `${who} ${rest}`;
+    }
+  }
+  return locked && !sentence.startsWith('*') ? `*${sentence}*` : sentence;
 }
 
 /**

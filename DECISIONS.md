@@ -3,6 +3,16 @@
 Why Story Forge is the way it is. Newest first. A decision stays until a later entry replaces it;
 where a rule is enforced, the code or test is named.
 
+## 0.4.10
+
+- **Formatting syncs to the chosen chat preset.** `formatProfileOf(stack)` (core/prompt-render.js)
+  derives the family from the stack's own lock text: WooJuice (a FORMAT LOCK block mandating bare
+  plain speech) renders player Do/Say input as asterisked narration / bare speech and hands
+  Fix-format that lock text; GM locks (quoted speech, plain narration, state line) render like
+  generic quoted RP; generic stacks are unchanged. Threaded through session history, play/group/
+  regenerate inputs, RPG narration lines, summary transcripts and recall chunks; the impersonate
+  task now defers to the chat's format lock instead of hardcoding internet-RP style.
+
 ## 0.4.9
 
 - **Stop means stop, everywhere (audit).** Cancel paths audited across Play, Write, Forge, Codex,

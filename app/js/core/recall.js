@@ -102,7 +102,7 @@ function activeChapterIndex(project, chapterId) {
  * @param {{ castIds?: string[], chapterId?: string, maxTokens?: number }} [opts]
  * @returns {{ id: string, source: 'message'|'chapter'|'document', name: string, label: string, text: string, order: number }[]}
  */
-export function recallChunks(project, session, { castIds = [], chapterId, maxTokens = CHUNK_TOKENS } = {}) {
+export function recallChunks(project, session, { castIds = [], chapterId, maxTokens = CHUNK_TOKENS, fmtProfile } = {}) {
   const out = [];
   let order = 0;
   const push = (source, name, text) => {
@@ -116,7 +116,7 @@ export function recallChunks(project, session, { castIds = [], chapterId, maxTok
       const m = session.messages[i];
       const t = msgText(m).trim();
       if (!t || m.role === 'system' || m.hidden) continue; // hidden from the model (0.3.0)
-      if (m.role === 'player') lines.push(formatInput(t, m.inputMode || 'do', who));
+      if (m.role === 'player') lines.push(formatInput(t, m.inputMode || 'do', who, fmtProfile));
       else if (m.role === 'character' && m.charId) {
         const n = (getEntry(project, m.charId) || {}).name;
         lines.push(n && !t.startsWith(`${n}:`) ? `${n}: ${t}` : t);
@@ -278,7 +278,7 @@ function decodeVector(s) {
 export async function recallFor(ctx, project, session, opts = {}) {
   const cfg = normRecall(project && project.settings && project.settings.recall);
   if (cfg.mode !== 'meaning') return keywordRecall(project, session, opts);
-  const all = recallChunks(project, session, { castIds: opts.castIds || [], chapterId: opts.chapterId });
+  const all = recallChunks(project, session, { castIds: opts.castIds || [], chapterId: opts.chapterId, fmtProfile: opts.fmtProfile });
   const query = String(opts.query || '').trim();
   if (!all.length || !query) return { chunks: [], mode: 'meaning', note: '' };
   try {

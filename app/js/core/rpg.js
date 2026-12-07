@@ -7,8 +7,8 @@
 
 import { newSession, newMsg, newEntry, newProject, msgText, touch } from './schema.js';
 import { nowIso, createRng, deepClone, uid, isAbortError } from './util.js';
-import { sessionHistory } from './prompt.js';
-import { formatInput } from './prompt-render.js';
+import { sessionHistory, resolveStack } from './prompt.js';
+import { formatInput, formatProfileOf } from './prompt-render.js';
 import { updateSessionSummary, transcript } from './memory.js';
 import { looksCutOff, completeProse } from './context-text.js';
 import { extractJson } from './json.js';
@@ -812,7 +812,8 @@ async function narrate(ctx, project, session, { actions = [], history, signal, o
   const actors = actorIds.map((id) => r.party.find((p) => p.id === id)).filter(Boolean);
   const actorNames = actors.length ? actors.map((p) => p.name) : r.party.map((p) => p.name);
   const others = r.party.filter((p) => actors.length && !actors.includes(p)).map((p) => p.name);
-  const lines = actions.map((m) => formatInput(msgText(m), m.inputMode || 'do', str(m.name) || 'The player'));
+  const fmtProfile = (() => { try { return formatProfileOf(resolveStack(ctx.presets, project, null, session, 'rpg.turn')); } catch { return 'generic'; } })();
+  const lines = actions.map((m) => formatInput(msgText(m), m.inputMode || 'do', str(m.name) || 'The player', fmtProfile));
   const rolls = actions.flatMap((m) => (Array.isArray(m.rolls) ? m.rolls : []));
   const isRules = r.rules === 'rpg';
   const vars = {

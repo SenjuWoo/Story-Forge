@@ -91,9 +91,9 @@ test('history: chapter turns and session turns', () => {
   s.messages.push(newMsg('narrator', 'Old.'), newMsg('player', 'look around', { inputMode: 'do' }), newMsg('character', 'Hello.', { charId: maren.id }), newMsg('player', 'Hi', { inputMode: 'say' }));
   s.summarizedUpTo = 1;
   assert.deepEqual(sessionHistory(p, s), [
-    { role: 'user', content: 'Ines look around' },
+    { role: 'user', content: '*Ines look around*' },
     { role: 'assistant', content: 'Maren Holt: Hello.' },
-    { role: 'user', content: 'Ines says: "Hi"' }
+    { role: 'user', content: 'Ines says: Hi' }
   ]);
   s.mode = 'adventure';
   assert.equal(sessionHistory(p, s)[1].content, 'Hello.', 'no name prefix outside chat mode');

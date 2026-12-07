@@ -24,6 +24,9 @@ test('formatInput and playerName', () => {
   assert.equal(formatInput('Open the door', 'do', 'Ines'), 'Ines open the door');
   assert.equal(formatInput('Ines waves', 'do', 'Ines'), 'Ines waves', 'already starts with the name');
   assert.equal(formatInput('"Hello there"', 'say', 'Ines'), 'Ines says: "Hello there"');
+  assert.equal(formatInput('"Hello there"', 'say', 'Ines', 'woojuice'), 'Ines says: Hello there', 'lock presets: plain bare dialogue (0.4.10)');
+  assert.equal(formatInput('open the door', 'do', 'Ines', 'woojuice'), '*Ines open the door*', 'lock presets: asterisked actions');
+  assert.equal(formatInput('open the door', 'do', 'Ines', 'generic'), 'Ines open the door');
   assert.equal(formatInput('The bell rings.', 'story', 'Ines'), 'The bell rings.');
   assert.equal(formatInput('  ', 'do', 'Ines'), '');
   const { p, ines } = cast();
@@ -74,7 +77,7 @@ test('playTurn: raw input stored, history excludes it, chat reply is the charact
   await res.summary;
   const req = requests[0];
   assert.equal(req.meta.task, 'play.turn');
-  assert.ok(lastMessage(req).content.includes('Ines Duarte says: "Where is the ledger?"'));
+  assert.ok(lastMessage(req).content.includes('Ines Duarte says: Where is the ledger?'), 'WooJuice chat profile: speech is bare plain text (0.4.10)');
   assert.ok(lastMessage(req).content.includes('Maren Holt is the one most likely to respond'));
   assert.equal(allText(req).split('Where is the ledger?').length - 1, 1, 'the new input appears exactly once (not also as history)');
   assert.equal(res.player.role, 'player');

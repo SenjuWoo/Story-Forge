@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.10
+
+### Changed
+- Formatting follows the preset you chose: with a WooJuice-format chat stack, your Do lines render
+  as asterisked narration and your Say lines as plain bare speech (no quotes) everywhere they
+  reach the model — history, summaries, recall and tool tasks — and Fix-format plus impersonate
+  take their rules from that stack's own lock block. GM/RPG stacks keep their quoted-speech,
+  plain-narration rendering, and generic stacks are unchanged.
+
 ## 0.4.9
 
 ### Fixed
