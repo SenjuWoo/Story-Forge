@@ -4,6 +4,7 @@ import {
   PlayError, pickSpeakers, startSession, playTurn, continueScene, regenerateReply, suggestActions, sceneCast, playerName, formatInput
 } from '../app/js/core/play.js';
 import { newProject, newEntry, newSession, newMsg, msgText } from '../app/js/core/schema.js';
+import { sayBubbleText } from '../app/js/core/prompt-render.js';
 import { LLMError } from '../app/js/core/llm.js';
 import { scriptedContext, byTask, lastMessage } from './fixtures/engine-helpers.js';
 
@@ -27,6 +28,10 @@ test('formatInput and playerName', () => {
   assert.equal(formatInput('"Hello there"', 'say', 'Ines', 'woojuice'), 'Ines says: Hello there', 'lock presets: plain bare dialogue (0.4.10)');
   assert.equal(formatInput('open the door', 'do', 'Ines', 'woojuice'), '*Ines open the door*', 'lock presets: asterisked actions');
   assert.equal(formatInput('open the door', 'do', 'Ines', 'generic'), 'Ines open the door');
+  assert.equal(sayBubbleText('sup', 'woojuice'), 'sup', 'bubble display follows the WooJuice lock: bare (0.4.12)');
+  assert.equal(sayBubbleText('"sup"', 'woojuice'), 'sup', 'typed outer quotes are stripped either way');
+  assert.equal(sayBubbleText('sup', 'generic'), '“sup”', 'generic presets keep quoted display');
+  assert.equal(sayBubbleText('sup'), '“sup”');
   assert.equal(formatInput('The bell rings.', 'story', 'Ines'), 'The bell rings.');
   assert.equal(formatInput('  ', 'do', 'Ines'), '');
   const { p, ines } = cast();

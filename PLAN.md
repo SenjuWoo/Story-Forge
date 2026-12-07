@@ -81,6 +81,7 @@ maintainer session.
 | T48 | Audit fixes (0.4.9): group-chat stop rolls back the whole turn (messages + lore snapshot, no summary); VN character-first start (`sceneWithCharacter`, scene manager + empty state); cancel paths audited across Play/Write/Forge/Codex/Manga/World/VN | complete | T47 | cmd:python server/storyforge.py verify | cmd:python server/storyforge.py verify @ fc91784 exit=0 (743 / 109 / 112) |
 | T49 | Preset-synced formatting (0.4.10): `formatProfileOf` derives WooJuice/GM/generic from the chosen stack's lock text; Do/Say rendering, history, summaries, recall and RPG lines follow it; Fix-format takes the stack's lock text; impersonate defers to the chat format | complete | T48 | cmd:python server/storyforge.py verify | cmd:python server/storyforge.py verify @ cd0c27f exit=0 (744 / 109 / 112) |
 | T50 | Say-quoting fix (0.4.11): all core `sessionHistory` call sites pass the real preset registry so user-imported chat stacks resolve for formatting; built-in chat fallback for unknown custom ids in default registries; custom-stack playTurn regression test | complete | T49 | cmd:python server/storyforge.py verify | cmd:python server/storyforge.py verify @ 3b869cf exit=0 (745 / 109 / 112) |
+| T51 | Bubble display sync (0.4.12): player Say bubbles render via `sayBubbleText` with the resolved stack profile (WooJuice bare, else quoted) instead of always wrapping quotes | pending | T50 | cmd:python server/storyforge.py verify | - |
 
 ## Assumptions
 

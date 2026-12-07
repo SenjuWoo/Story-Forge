@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.12
+
+### Fixed
+- Your own Say bubbles no longer display wrapped in quotes when a WooJuice-format chat preset is
+  selected: the message bubble now follows the same preset profile as the prompt, so your lines
+  read bare plain dialogue on screen too. GM/generic presets keep quoted display.
+
 ## 0.4.11
 
 ### Fixed

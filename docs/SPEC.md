@@ -1664,3 +1664,9 @@ still. Reference: `docs/LIVING.md` ("Regions", "Scene beats").
   with no registry, an unknown custom stack id falls back to the built-in chat stack's profile
   instead of generic. Regression-covered by the custom-stack `playTurn` test in
   tests/mode-presets.test.js.
+
+### 6.35 Amendments in 0.4.12: bubble display follows the profile (binding)
+
+- Player Say bubbles render through `sayBubbleText(text, profile)` with the session's resolved
+  chat-stack profile: WooJuice = bare plain text, otherwise quoted. Display, prompt input and
+  history therefore agree for any selected stack.

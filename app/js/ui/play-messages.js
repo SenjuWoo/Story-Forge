@@ -19,6 +19,8 @@ import { inspectorBody } from './shell-inspector.js';
 import { speakerName, INPUT_MODES } from './play-logic.js';
 import { speakerPortrait, setSpeakingFor, readAloud } from './play-portrait.js';
 import { isRpg, regenerateRpgReply, syncRpgVersion } from '../core/rpg.js';
+import { resolveStack } from '../core/prompt.js';
+import { formatProfileOf, sayBubbleText } from '../core/prompt-render.js';
 import { rpgMessageExtras, rpgKey } from './play-rpg.js';
 
 /**
@@ -155,7 +157,12 @@ export function createMessageList(app, ctl) {
       return box;
     }
     const text = msgText(m);
-    if (m.role === 'player' && m.inputMode === 'say') return h('div.play-msg-text.read.no-lead', null, h('p', null, `“${text.replace(/^["“]|["”]$/g, '')}”`));
+    if (m.role === 'player' && m.inputMode === 'say') {
+      // The bubble follows the chosen chat preset's format (0.4.12): WooJuice locks display bare.
+      let profile = 'generic';
+      try { profile = formatProfileOf(resolveStack(app.presets, ctl.project(), null, s, 'play.turn')); } catch { profile = 'generic'; }
+      return h('div.play-msg-text.read.no-lead', null, h('p', null, sayBubbleText(text, profile)));
+    }
     return h('div.play-msg-text.read.no-lead', null, prose(text));
   }
 

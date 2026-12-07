@@ -3,6 +3,14 @@
 Why Story Forge is the way it is. Newest first. A decision stays until a later entry replaces it;
 where a rule is enforced, the code or test is named.
 
+## 0.4.12
+
+- **The bubble displays in the preset's format too.** The play view wrapped every player Say
+  line in curly quotes for display regardless of stack. `sayBubbleText(text, profile)`
+  (core/prompt-render.js) now drives the bubble from the same `formatProfileOf` result as the
+  prompt rendering: WooJuice locks display bare plain speech, GM/generic keep quotes; outer
+  quotes the player typed are stripped either way, matching the prompt.
+
 ## 0.4.11
 
 - **History must be built with the real preset registry.** 0.4.10's formatting sync resolved the

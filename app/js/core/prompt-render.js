@@ -260,6 +260,20 @@ export function formatProfileOf(stack) {
 }
 
 /**
+ * How a player Say line is DISPLAYED in their bubble, in the chosen preset's format (0.4.12):
+ * WooJuice locks speak bare plain text, so no quotes; GM/generic speech is quoted. Outer quotes
+ * the player typed are stripped either way, matching what the prompt sends.
+ * @param {string} text the stored message text
+ * @param {string|object} [profile] a format kind or a formatProfileOf result
+ * @returns {string}
+ */
+export function sayBubbleText(text, profile) {
+  const kind = typeof profile === 'string' ? profile : (profile && profile.kind) || 'generic';
+  const inner = str(text).replace(/^["“”']+|["“”']+$/g, '');
+  return kind === 'woojuice' ? inner : `“${inner}”`;
+}
+
+/**
  * Render one player turn for the prompt, in the chosen chat preset's format (0.4.10):
  * lock presets (WooJuice/GM) get plain bare speech and *asterisked* actions; generic presets
  * keep the classic `Name says: "..."` / plain third-person rendering. `profile` is a kind
