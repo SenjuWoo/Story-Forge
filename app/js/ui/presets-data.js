@@ -80,6 +80,18 @@ export function ensureAdultsLine(builtinDirective, edited, line = adultsLine()) 
   return `${text.trimEnd()}${text.trim() ? ' ' : ''}${line}`;
 }
 
+/** Context-size choices shared by the per-mode pickers (Bible and Settings defaults). 0 = automatic. */
+export const CONTEXT_SIZES = [
+  { value: 0, label: 'Automatic' },
+  { value: 8192, label: '8k' },
+  { value: 16384, label: '16k' },
+  { value: 32768, label: '32k' },
+  { value: 65536, label: '64k' },
+  { value: 131072, label: '128k' },
+  { value: 262144, label: '256k' },
+  { value: 1048576, label: '1M' }
+];
+
 /** Sampler parameters: range, step, default when switched on and a plain-word hint. */
 export const SAMPLER_PARAMS = [
   { key: 'temperature', label: 'Temperature', min: 0, max: 2, step: 0.05, def: 0.9, hint: 'Higher picks less likely words: more surprise, more mess.' },
@@ -327,5 +339,5 @@ export function projectSettingKey(kind) {
  * @returns {string|null}
  */
 export function defaultSettingKey(kind) {
-  return { rating: 'ratingId', style: 'styleId', artStyle: 'artStyleId' }[kind] || null;
+  return { rating: 'ratingId', style: 'styleId', artStyle: 'artStyleId', stack: 'stackId', sampler: 'samplerId' }[kind] || null;
 }

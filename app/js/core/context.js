@@ -401,17 +401,23 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
         }
         if (opts.params) for (const k of Object.keys(opts.params)) params[k] = opts.params[k];
       }
-      // Preset context size (0.4.7, SillyTavern parity): a sampler's `max_context` caps the
-      // context for this call (the global Settings budget still caps it), and an explicit preset
-      // size may exceed the automatic 32k cap. Unset: the resolved model context stands.
+      // Context size for this call (0.4.7 preset, 0.4.8 per-mode setting): the story's own
+      // per-mode context size wins, then the preset sampler's `max_context`, then the resolved
+      // model context under the global Settings budget. An explicit size may exceed the
+      // automatic 32k cap; the global budget still caps everything.
+      const laneCtxKeys = { write: 'contextWrite', chat: 'contextChat', call: 'contextChat', play: 'contextPlay', rpg: 'contextRpg', sim: 'contextSim', vn: 'contextVn' };
+      const laneCtx = Number(laneSettings && laneSettings[laneCtxKeys[presetLane(taskId, opts.session)]]) || 0;
       const presetCtx = Number(sampler && sampler.max_context) || 0;
       let effectiveCtx = contextTokens;
-      if (presetCtx > 0) {
-        const modelCtx = info && Number(info.context) > 0 ? Number(info.context) : 0;
-        effectiveCtx = Math.min(presetCtx, modelCtx || presetCtx);
-        const budgetCap = Number(ctx.settings && ctx.settings.contextBudget) || 0;
-        if (budgetCap > 0) effectiveCtx = Math.min(effectiveCtx, budgetCap);
-      }
+      const modelCtx = info && Number(info.context) > 0 ? Number(info.context) : 0;
+      const budgetCap = Number(ctx.settings && ctx.settings.contextBudget) || 0;
+      const capBy = (n) => {
+        let v = Math.min(n, modelCtx || n);
+        if (budgetCap > 0) v = Math.min(v, budgetCap);
+        return v;
+      };
+      if (laneCtx > 0) effectiveCtx = capBy(laneCtx);
+      else if (presetCtx > 0) effectiveCtx = capBy(presetCtx);
       // Reply length (0.4.7): caller, then the task's ceiling, then the preset sampler's
       // max_tokens (WooJuice runs 40000 so reasoning models have room to think), then the
       // passage-length setting. Built-in samplers set no max_tokens, so this changes nothing
@@ -498,7 +504,7 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
         } catch (err) {
           if (!(err instanceof LLMError) || err.code !== 'empty') throw err;
           const cap = Math.floor(effectiveCtx / 2);
-          params.max_tokens = Math.max(16, Math.min(Math.max(params.max_tokens * 2, params.max_tokens + 2048), cap));
+          params.max_tokens = Math.max(16, Math.min(Math.max(params.max_tokens * 2, 8192), cap));
           return call(messages, onDelta, attempt + 1);
         }
       };
@@ -524,6 +530,10 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
                 lastRaw = r.text;
               } catch (err) {
                 if (!(err instanceof LLMError) || err.code !== 'empty') throw err;
+                // Empty/reasoning-only (0.4.8): the correction attempt asks with real headroom,
+                // the same floor as prose retries, instead of starving again at the task cap.
+                const cap = Math.floor(effectiveCtx / 2);
+                params.max_tokens = Math.max(16, Math.min(Math.max((params.max_tokens || 0) * 2, 8192), cap));
                 lastRaw = '';
               }
               return lastRaw;

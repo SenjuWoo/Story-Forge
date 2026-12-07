@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.8
+
+### Changed
+- Reasoning models no longer come back empty: an empty or reasoning-only reply retries with a
+  real headroom floor (8192 tokens, context-capped) instead of merely doubling a starved cap —
+  including visual-novel script generation, which used to die silently at the end choice.
+  Advancing a visual novel at its last written line now writes the next segment straight away.
+- Visual novels are presets like every other mode: their own stack (built in, editable), sampler,
+  style and context size, picked in the Bible ("Presets by mode") and sent with every script call.
+- Settings are organised by mode and in sync: Settings now carries per-mode defaults for new
+  stories (stack, sampler, style and context size for writing, chat, adventure, RPG, the living
+  world, visual novels and voice calls), the Bible carries the same lanes per story, and context
+  size is settable per mode in both. Presets' "Use for new stories" now covers stacks and
+  samplers too, and importing a SillyTavern preset offers one-click "Use for chat" / "Use for
+  writing" for the open story.
+
 ## 0.4.7
 
 ### Changed

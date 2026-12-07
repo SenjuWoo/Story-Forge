@@ -29,7 +29,9 @@ test('newProject has every array and object of the data model', () => {
     chatStackId: null, playStackId: null, chatSamplerId: null, playSamplerId: null, callSamplerId: null,
     chatStyleId: null, playStyleId: null,
     rpgStackId: null, rpgSamplerId: null, rpgStyleId: null,
-    simStackId: null, simSamplerId: null, simStyleId: null, vnSamplerId: null
+    simStackId: null, simSamplerId: null, simStyleId: null, vnSamplerId: null,
+    vnStackId: null, vnStyleId: null,
+    contextWrite: null, contextChat: null, contextPlay: null, contextRpg: null, contextSim: null, contextVn: null
   });
   assert.deepEqual(p.world, { name: '', summary: '', era: '', tone: '', rules: '', themes: [], visualStyle: '' });
   assert.deepEqual(p.codex, []);
@@ -176,7 +178,11 @@ test('app settings: defaults, null roles, apiKey stripped', () => {
     comfyui: { baseUrl: 'http://127.0.0.1:8188', useProxy: true, workflow: '', workflowImg2img: '', workflowVideo: '' }, openrouter: { providerId: 'openrouter' }
   });
   assert.deepEqual(s.imageLook, {}, '0.3.0 look lock switches, sparse');
-  assert.deepEqual(s.defaults, { ratingId: 'unbound', styleId: 'cinematic', artStyleId: 'anime' });
+  assert.equal(s.defaults.ratingId, 'unbound');
+  assert.equal(s.defaults.styleId, 'cinematic');
+  assert.equal(s.defaults.artStyleId, 'anime');
+  assert.equal(s.defaults.chatSamplerId, null, 'per-mode defaults start unset (lane built-ins)');
+  assert.equal(s.defaults.contextChat, null);
   const kept = newAppSettings({ defaults: { ratingId: 'teen' }, imageProviders: { a1111: { baseUrl: 'http://box:7860' } } });
   assert.equal(kept.defaults.ratingId, 'teen');
   assert.equal(kept.defaults.styleId, 'cinematic');

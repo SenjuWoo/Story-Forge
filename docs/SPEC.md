@@ -1619,3 +1619,19 @@ still. Reference: `docs/LIVING.md` ("Regions", "Scene beats").
 - **Empty completions**: a prose or text call that comes back empty or reasoning-only retries
   once at double the reply cap (`callWithEmptyRetry`); still empty surfaces the guiding error
   instead of a blank reply.
+
+### 6.31 Amendments in 0.4.8: settings organisation, VN lane, reasoning headroom (binding)
+
+- **Three surfaces, one lane model**: Settings `defaults` carry per-mode stack/sampler/style/
+  context for new stories (inherited at creation); the Bible carries the same lanes per story;
+  Presets edits presets ("Use for new stories" = writing-lane default, stack and sampler
+  included; ST import report offers chat/writing assignment for the open story).
+- **Context size precedence** (`core/context.js`): the story's per-mode context setting
+  (`contextWrite/Chat/Play/Rpg/Sim/Vn`) wins, then the preset sampler's `max_context`, then the
+  resolved model context — always under the global Settings budget when set.
+- **Visual novel lane**: built-in `visual-novel` stack; on `vn.*` utility calls its text blocks,
+  Style slot (in the VN lane's style) and the custom directive ride along (`buildUtility`).
+  Settings `vnStackId`/`vnStyleId`/`vnSamplerId`/`contextVn`.
+- **Empty replies**: prose/text calls retry once at `max(2x cap, 8192)` (context-capped); JSON
+  correction attempts bump the same way. Built-in WooJuice chat/speech/RPG samplers carry
+  max_tokens 8192/6000/8192.

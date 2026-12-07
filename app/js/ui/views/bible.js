@@ -8,6 +8,7 @@ import { genCharacter, genLocation, genLore, genOutline, addEntry, linkRelations
 import { entriesOfType, blockText } from '../../core/schema.js';
 import { sceneImageRequest } from '../../core/images.js';
 import { POVS, TENSES, LENGTHS } from '../../data/index.js';
+import { CONTEXT_SIZES } from '../presets-data.js';
 import { makeImage, importImage, LivingFrame } from '../media.js';
 import { BeatsEditor } from '../write-beats.js';
 import { InlineField, Section } from '../bible-fields.js';
@@ -199,6 +200,7 @@ export async function mount(el, app, params = {}) {
       sel('Prose style', s.styleId, app.presets.list('style').map((r) => ({ value: r.id, label: r.name })), (v) => { s.styleId = v; }),
       sel('Writing stack', s.stackId, app.presets.list('stack').map((r) => ({ value: r.id, label: r.name })), (v) => { s.stackId = v; }),
       sel('Writing sampler', s.samplerId, app.presets.list('sampler').map((r) => ({ value: r.id, label: r.name })), (v) => { s.samplerId = v; }),
+      sel('Writing context size', s.contextWrite || 0, CONTEXT_SIZES, (v) => { s.contextWrite = v || null; }),
       sel('Point of view', s.pov, POVS.map((p) => ({ value: p.id, label: p.name })), (v) => { s.pov = v; }),
       sel('Tense', s.tense, TENSES.map((p) => ({ value: p.id, label: p.name })), (v) => { s.tense = v; }),
       sel('Passage length', s.responseLength, LENGTHS.map((p) => ({ value: p.id, label: `${p.name} (~${p.words} words)` })), (v) => { s.responseLength = v; }),
@@ -224,16 +226,23 @@ export async function mount(el, app, params = {}) {
       sel('Chat stack', s.chatStackId || null, stackOpts('WooJuice chat (default)'), (v) => { s.chatStackId = v; }),
       sel('Chat sampler', s.chatSamplerId || null, samplerOpts('Same as writing sampler'), (v) => { s.chatSamplerId = v; }),
       sel('Chat style', s.chatStyleId || null, styleOpts(), (v) => { s.chatStyleId = v; }),
+      sel('Chat context size', s.contextChat || 0, CONTEXT_SIZES, (v) => { s.contextChat = v || null; }),
       sel('Adventure stack', s.playStackId || null, stackOpts('Game master (default)'), (v) => { s.playStackId = v; }),
       sel('Adventure sampler', s.playSamplerId || null, samplerOpts('Same as writing sampler'), (v) => { s.playSamplerId = v; }),
       sel('Adventure style', s.playStyleId || null, styleOpts(), (v) => { s.playStyleId = v; }),
+      sel('Adventure context size', s.contextPlay || 0, CONTEXT_SIZES, (v) => { s.contextPlay = v || null; }),
       sel('RPG stack', s.rpgStackId || null, stackOpts('RPG game master (default)'), (v) => { s.rpgStackId = v; }),
       sel('RPG sampler', s.rpgSamplerId || null, samplerOpts('Same as writing sampler'), (v) => { s.rpgSamplerId = v; }),
       sel('RPG style', s.rpgStyleId || null, styleOpts(), (v) => { s.rpgStyleId = v; }),
+      sel('RPG context size', s.contextRpg || 0, CONTEXT_SIZES, (v) => { s.contextRpg = v || null; }),
       sel('Living world stack', s.simStackId || null, stackOpts('Living world (default)'), (v) => { s.simStackId = v; }),
       sel('Living world sampler', s.simSamplerId || null, samplerOpts('Same as writing sampler'), (v) => { s.simSamplerId = v; }),
       sel('Living world style', s.simStyleId || null, styleOpts(), (v) => { s.simStyleId = v; }),
+      sel('Living world context size', s.contextSim || 0, CONTEXT_SIZES, (v) => { s.contextSim = v || null; }),
+      sel('Visual novel stack', s.vnStackId || null, stackOpts('Visual novel (default)'), (v) => { s.vnStackId = v; }),
       sel('Visual novel sampler', s.vnSamplerId || null, samplerOpts('Same as writing sampler'), (v) => { s.vnSamplerId = v; }),
+      sel('Visual novel style', s.vnStyleId || null, styleOpts(), (v) => { s.vnStyleId = v; }),
+      sel('Visual novel context size', s.contextVn || 0, CONTEXT_SIZES, (v) => { s.contextVn = v || null; }),
       sel('Voice call sampler', s.callSamplerId || null, samplerOpts('Same as chat sampler'), (v) => { s.callSamplerId = v; })));
 
   const entryCard = (e) => {

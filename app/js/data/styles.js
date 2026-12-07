@@ -88,9 +88,9 @@ export const SAMPLERS = [
   { id: 'woojuice', name: 'WooJuice', summary: 'The writing default: temperature 1, top-p 0.95, as WooJuice V12.1 runs.', params: { temperature: 1, top_p: 0.95 } },
   // The curated chat presets (WooJuice V12.1 / SPEECH), sampler side: same temperature and top-p,
   // plus the reasoning effort those files carry, so chat never has to share the writing sampler.
-  { id: 'woojuice-chat', name: 'WooJuice chat', summary: 'Chat and group chat: temperature 1, top-p 0.95, reasoning effort low (WooJuice V12.1).', params: { temperature: 1, top_p: 0.95, reasoning_effort: 'low' } },
-  { id: 'woojuice-speech', name: 'WooJuice speech', summary: 'Voice calls: temperature 1, top-p 0.95, reasoning effort medium (WooJuice V12.1 SPEECH).', params: { temperature: 1, top_p: 0.95, reasoning_effort: 'medium' } },
-  { id: 'woojuice-rpg', name: 'WooJuice RPG', summary: 'RPG mode prose: temperature 1, top-p 0.95, reasoning effort low (WooJuice V12.1 values).', params: { temperature: 1, top_p: 0.95, reasoning_effort: 'low' } },
+  { id: 'woojuice-chat', name: 'WooJuice chat', summary: 'Chat and group chat: temperature 1, top-p 0.95, reasoning effort low, max tokens 8192 (WooJuice V12.1).', params: { temperature: 1, top_p: 0.95, reasoning_effort: 'low', max_tokens: 8192 } },
+  { id: 'woojuice-speech', name: 'WooJuice speech', summary: 'Voice calls: temperature 1, top-p 0.95, reasoning effort medium, max tokens 6000 (WooJuice V12.1 SPEECH).', params: { temperature: 1, top_p: 0.95, reasoning_effort: 'medium', max_tokens: 6000 } },
+  { id: 'woojuice-rpg', name: 'WooJuice RPG', summary: 'RPG mode prose: temperature 1, top-p 0.95, reasoning effort low, max tokens 8192 (WooJuice V12.1 values).', params: { temperature: 1, top_p: 0.95, reasoning_effort: 'low', max_tokens: 8192 } },
   { id: 'woojuice-vn', name: 'WooJuice visual novel', summary: 'Visual novel scripts: temperature 0.95, top-p 0.95, the VN task\'s own heat.', params: { temperature: 0.95, top_p: 0.95 } },
   { id: 'woojuice-sim', name: 'WooJuice living world', summary: 'Living-world direction and scenes: temperature 0.9, top-p 0.95.', params: { temperature: 0.9, top_p: 0.95 } },
   { id: 'balanced', name: 'Balanced', summary: 'A touch steadier than WooJuice.', params: { temperature: 0.95, top_p: 0.95 } },

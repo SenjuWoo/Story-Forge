@@ -105,10 +105,17 @@
 .set-look-support li[data-ok="true"] svg { color: var(--ok, var(--accent-text)); }
 .set-look-support li[data-ok="false"] { color: var(--text-faint); }
 
+/* Per-mode preset defaults (0.4.8): one row per mode, labelled cells. */
+.set-defaults-modes { display: flex; flex-direction: column; gap: var(--s-3); }
+.set-defaults-mode { display: grid; grid-template-columns: 118px repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s-2); align-items: end; }
+.set-defaults-mode-label { font-size: 12.5px; font-weight: 600; color: var(--text); padding: 0 0 8px; }
+
 @media (max-width: 719.98px) {
   .settings { padding: var(--s-4) var(--s-4) var(--s-7); }
   .settings-title { font-size: 24px; }
   .set-grid, .set-edit { grid-template-columns: 1fr; }
+  .set-defaults-mode { grid-template-columns: 1fr 1fr; }
+  .set-defaults-mode-label { grid-column: 1 / -1; padding-bottom: 0; }
   .set-img-params { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .set-img-result .set-test-img { width: 100%; max-width: 256px; height: auto; aspect-ratio: 1; }
   .set-role { grid-template-columns: 1fr; gap: var(--s-2); }

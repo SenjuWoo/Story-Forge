@@ -88,6 +88,11 @@ export async function mount(el, app, params = {}) {
     if (r.moved) {
       app.saveProject();
       show({ cues: r.cues });
+    } else if (s.lines.length && s.cursor >= s.lines.length - 1 && !openChoice(s)) {
+      // At the last written line with nothing choosing: advancing writes the next segment
+      // (0.4.8), instead of only focusing the continue box. Auto mode never reaches here
+      // (scheduleAuto stops at the last line), so this cannot loop.
+      generate();
     } else stage.focusEnd();
   }
 

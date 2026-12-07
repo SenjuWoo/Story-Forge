@@ -73,7 +73,13 @@ export function installDataOps(app) {
   const defaultsFor = (partialSettings = {}) => {
     const d = app.settings.defaults || {};
     const out = { ...partialSettings };
-    for (const k of ['ratingId', 'styleId', 'artStyleId']) if (!out[k] && d[k]) out[k] = d[k];
+    for (const k of [
+      'ratingId', 'styleId', 'artStyleId',
+      'stackId', 'samplerId', 'chatStackId', 'chatSamplerId', 'chatStyleId',
+      'playStackId', 'playSamplerId', 'playStyleId', 'rpgStackId', 'rpgSamplerId', 'rpgStyleId',
+      'simStackId', 'simSamplerId', 'simStyleId', 'vnStackId', 'vnSamplerId', 'vnStyleId', 'callSamplerId',
+      'contextWrite', 'contextChat', 'contextPlay', 'contextRpg', 'contextSim', 'contextVn'
+    ]) if (!out[k] && d[k]) out[k] = d[k];
     return out;
   };
 

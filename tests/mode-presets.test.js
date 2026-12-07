@@ -3,7 +3,7 @@
 // samplers/styles to the writing setting), so older projects keep their exact behaviour.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildProse, explicitLaneSamplerId, presetLane, resolveSamplerId, resolveStyleId, resolveStack } from '../app/js/core/prompt.js';
+import { buildProse, buildUtility, explicitLaneSamplerId, presetLane, resolveSamplerId, resolveStyleId, resolveStack } from '../app/js/core/prompt.js';
 import { buildChatBody, configureLLM } from '../app/js/core/llm.js';
 import { createContext } from '../app/js/core/context.js';
 import { fakeFetch, streamResponse, jsonResponse, sse, delta } from './fixtures/http.js';
@@ -57,8 +57,8 @@ test('schema: lane settings default to null and survive migration of an older pr
 
 test('built-in WooJuice chat samplers carry the curated JSON values', () => {
   const byId = (id) => SAMPLERS.find((s) => s.id === id);
-  assert.deepEqual(byId('woojuice-chat').params, { temperature: 1, top_p: 0.95, reasoning_effort: 'low' });
-  assert.deepEqual(byId('woojuice-speech').params, { temperature: 1, top_p: 0.95, reasoning_effort: 'medium' });
+  assert.deepEqual(byId('woojuice-chat').params, { temperature: 1, top_p: 0.95, reasoning_effort: 'low', max_tokens: 8192 });
+  assert.deepEqual(byId('woojuice-speech').params, { temperature: 1, top_p: 0.95, reasoning_effort: 'medium', max_tokens: 6000 });
   assert.deepEqual(byId('woojuice').params, { temperature: 1, top_p: 0.95 }, 'the writing sampler stays effort-free');
 });
 
@@ -175,7 +175,7 @@ test('resolveStyleId (0.4.6): rpg and sim styles are independent', () => {
 
 test('built-in 0.4.6 samplers and stacks carry the WooJuice values', () => {
   const byId = (id) => SAMPLERS.find((s) => s.id === id);
-  assert.deepEqual(byId('woojuice-rpg').params, { temperature: 1, top_p: 0.95, reasoning_effort: 'low' });
+  assert.deepEqual(byId('woojuice-rpg').params, { temperature: 1, top_p: 0.95, reasoning_effort: 'low', max_tokens: 8192 });
   assert.deepEqual(byId('woojuice-vn').params, { temperature: 0.95, top_p: 0.95 });
   assert.deepEqual(byId('woojuice-sim').params, { temperature: 0.9, top_p: 0.95 });
   const rpg = STACKS.find((s) => s.id === 'rpg');
@@ -277,4 +277,42 @@ test('context (0.4.7): an empty/reasoning-only reply retries once with more head
   assert.equal(r.text, 'Recovered reply.');
   assert.equal(chats.length, 3, 'empty stream, empty retry inside chat(), then the headroom retry');
   assert.ok(chats[2].body.max_tokens > chats[0].body.max_tokens, 'the retry asks with a larger cap');
+  assert.ok(chats[2].body.max_tokens >= 8192, 'the retry floor is a reasoning-sized cap, not a doubling of a starved one');
+});
+
+test('buildUtility (0.4.8): VN script calls carry the VN stack and the VN lane style', () => {
+  const p = newProject({ title: 'T', settings: { ratingId: 'adult', styleId: 'noir', vnStyleId: 'pulp' } });
+  const built = buildUtility({ project: p, taskId: 'vn.script', vars: { characters: 'Maren', places: 'The Inn', excerpt: 'She entered.', cursor: 2, choiceText: '' } });
+  const sys = built.messages.map((m) => String(m.content || '')).join('\n');
+  assert.ok(sys.includes('writing the next segment of a visual novel'), 'the visual-novel stack main rides along');
+  assert.ok(sys.includes('Short paragraphs, strong verbs'), 'the VN lane style (pulp) speaks, not the writing style');
+  assert.ok(!sys.includes('weary, wry narrating voice'), 'the writing style (noir) stays out');
+  const reg = createPresets();
+  assert.equal(resolveStack(reg, p, null, null, 'vn.script').id, 'visual-novel', 'VN lane default stack');
+  p.settings.vnStackId = 'forge';
+  assert.equal(resolveStack(reg, p, null, null, 'vn.script').id, 'forge', 'an explicit VN stack wins');
+  assert.equal(resolveStyleId(p.settings, null, 'vn.script'), 'pulp');
+});
+
+test('context (0.4.8): a per-mode context size wins over the preset sampler size', async () => {
+  configureLLM();
+  const chats = [];
+  const f = fakeFetch((call) => {
+    if (call.url.endsWith('/models')) return jsonResponse({ data: [{ id: 'm1', context_length: 1048576 }] });
+    chats.push(call);
+    return streamResponse([sse([delta('A reply.'), { id: 'g', choices: [{ finish_reason: 'stop' }] }])]);
+  });
+  const provider = { id: 'c1', kind: 'openai', name: 'Remote', baseUrl: 'https://llm.example.com/v1', streaming: true, headers: {} };
+  const presets = createPresets();
+  presets.upsert('sampler', { id: 'wj-test', name: 'WJ test', params: { temperature: 1, top_p: 0.95, max_tokens: 40000, max_context: 1048576 } });
+  const ctx = createContext({
+    settings: newAppSettings({ providers: [provider], roles: { writer: { providerId: 'c1', model: 'm1' } } }),
+    fetchImpl: f, presets
+  });
+  const hero = newEntry('character', { name: 'Hero', summary: 'Brave.' });
+  const session = newSession({ mode: 'chat', castIds: [hero.id] });
+  const project = newProject({ settings: { samplerId: 'wj-test', chatSamplerId: 'wj-test', contextChat: 2048 } });
+  project.codex.push(hero);
+  await ctx.run('play.reply', { project, session, history: [{ role: 'user', content: 'Hi.' }] });
+  assert.equal(chats[0].body.max_tokens, 1024, 'the chat context size (2048) caps the reply at half of it');
 });

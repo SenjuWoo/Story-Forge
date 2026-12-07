@@ -3,6 +3,27 @@
 Why Story Forge is the way it is. Newest first. A decision stays until a later entry replaces it;
 where a rule is enforced, the code or test is named.
 
+## 0.4.8
+
+- **Empty replies and the visual novel stall share one cause and one fix.** Reasoning models
+  (the owner's Nemotron writer) can spend a small reply cap entirely on hidden thinking; doubling
+  a ~600 cap still starves them. `callWithEmptyRetry` now floors the retry at 8192 tokens
+  (context-capped), the JSON correction path bumps the same way, and the built-in WooJuice chat,
+  speech and RPG samplers carry real caps (8192 / 6000 / 8192, the SPEECH file's own number).
+  The VN view's advance at the last written line now generates the next segment instead of only
+  focusing the continue box.
+- **Settings organisation.** Three surfaces, one model: Settings holds per-mode defaults for new
+  stories (`settings.defaults`, stack/sampler/style/context per lane, inherited by new projects
+  via `defaultsFor`), the Bible holds the same lanes per story, and Presets edits the presets
+  themselves ("Use for new stories" sets the writing default; "Use in this story" the story's
+  writing lane; an ST import report offers chat/writing assignment in one click). Per-mode
+  context sizes (`contextWrite/Chat/Play/Rpg/Sim/Vn`) sit above the preset sampler's
+  max_context, which sits above the model under the global budget.
+- **Visual novel as a full lane.** Built-in `visual-novel` stack whose text blocks, Style slot
+  (in the VN lane's style) and custom directive ride along on `vn.*` utility calls
+  (`buildUtility`), plus `vnStackId`/`vnStyleId`/`vnSamplerId`/`contextVn` pickers. Proven by
+  `tests/mode-presets.test.js`.
+
 ## 0.4.7
 
 - **Settings parity (audited against WooJuice V12.1 and SillyTavern's own preset fields).**

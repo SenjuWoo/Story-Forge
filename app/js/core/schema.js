@@ -305,7 +305,11 @@ export function newProject(partial = {}) {
     chatStackId: null, playStackId: null, chatSamplerId: null, playSamplerId: null, callSamplerId: null,
     chatStyleId: null, playStyleId: null,
     rpgStackId: null, rpgSamplerId: null, rpgStyleId: null,
-    simStackId: null, simSamplerId: null, simStyleId: null, vnSamplerId: null
+    simStackId: null, simSamplerId: null, simStyleId: null, vnSamplerId: null,
+    vnStackId: null, vnStyleId: null,
+    // Per-mode context sizes (0.4.8): tokens, null = automatic (preset sampler's size, else the
+    // model under the global budget). The story's own setting wins over the preset's size.
+    contextWrite: null, contextChat: null, contextPlay: null, contextRpg: null, contextSim: null, contextVn: null
   }, p.settings);
   p.world = fill({ name: '', summary: '', era: '', tone: '', rules: '', themes: [], visualStyle: '' }, p.world);
   p.codex = p.codex.filter(isObj).map((e) => newEntry(e.type || 'lore', e));
@@ -419,7 +423,18 @@ export function newAppSettings(partial = {}) {
   s.speech = normSpeech(s.speech);
   s.speechProviders = normSpeechProviders(s.speechProviders);
   s.sound = normSound(s.sound); // generated music, sound effects, animated scenes (docs/AUDIO.md)
-  s.defaults = fill({ ratingId: DEFAULT_RATING_ID, styleId: DEFAULT_STYLE_ID, artStyleId: DEFAULT_ART_STYLE_ID }, s.defaults);
+  s.defaults = fill({
+    ratingId: DEFAULT_RATING_ID, styleId: DEFAULT_STYLE_ID, artStyleId: DEFAULT_ART_STYLE_ID,
+    // Per-mode preset defaults for new stories (0.4.8): null = the lane built-in / writing pick.
+    stackId: null, samplerId: null,
+    chatStackId: null, chatSamplerId: null, chatStyleId: null,
+    playStackId: null, playSamplerId: null, playStyleId: null,
+    rpgStackId: null, rpgSamplerId: null, rpgStyleId: null,
+    simStackId: null, simSamplerId: null, simStyleId: null,
+    vnStackId: null, vnSamplerId: null, vnStyleId: null,
+    callSamplerId: null,
+    contextWrite: null, contextChat: null, contextPlay: null, contextRpg: null, contextSim: null, contextVn: null
+  }, s.defaults);
   return s;
 }
 

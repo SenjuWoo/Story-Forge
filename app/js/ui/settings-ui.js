@@ -4,6 +4,7 @@
 // voice, and a box to try speech input; docs/VOICE.md) and the Sound section (settings-sound.js, docs/AUDIO.md).
 
 import { h, signal, computed, Field, Select, Segmented, Slider, Toggle, Button, Chips, TextInput, icon } from './kit.js';
+import { CONTEXT_SIZES } from './presets-data.js';
 import { getKey, setKey } from '../core/settings.js';
 import { normSpeech, normSpeechProviders, voiceFor, setCharacterVoice, synthesize, SPEECH_KEY_ID } from '../core/voice.js';
 import { VOICE_LINES, VOICE_SERVERS } from '../data/voices.js';
@@ -33,6 +34,56 @@ export function RatingCards(app, { value, onChange }) {
 export function defaultsPanel(app) {
   const d = app.settings.defaults;
   const save = () => app.saveSettings();
+  // Per-mode preset defaults (0.4.8): one row per mode, the same lanes the Bible edits per story.
+  // Null means the lane built-in (stacks) or the writing pick (samplers, styles, context).
+  const stackOpts = (fallback) => [{ value: '', label: fallback },
+    ...app.presets.list('stack').map((r) => ({ value: r.id, label: r.name }))];
+  const samplerOpts = (fallback) => [{ value: '', label: fallback },
+    ...app.presets.list('sampler').map((r) => ({ value: r.id, label: r.name }))];
+  const styleOpts = () => [{ value: '', label: 'Same as writing style' },
+    ...app.presets.list('style').map((r) => ({ value: r.id, label: r.name }))];
+  const pick = (label, value, options, key) => Field({ label }, Select({
+    value: value || '', ariaLabel: label, options,
+    onChange: (v) => { d[key] = v || null; save(); }
+  }));
+  const ctxPick = (label, key) => Field({ label }, Select({
+    value: d[key] || 0, ariaLabel: label, options: CONTEXT_SIZES,
+    onChange: (v) => { d[key] = v || null; save(); }
+  }));
+  const modeRow = (label, ...cells) => h('div.set-defaults-mode', null,
+    h('span.set-defaults-mode-label', null, label), ...cells);
+  const modes = h('div.set-defaults-modes', null,
+    modeRow('Writing',
+      pick('Writing stack', d.stackId, stackOpts('Story Forge (default)'), 'stackId'),
+      pick('Writing sampler', d.samplerId, samplerOpts('WooJuice (default)'), 'samplerId'),
+      ctxPick('Writing context size', 'contextWrite')),
+    modeRow('Chat',
+      pick('Chat stack', d.chatStackId, stackOpts('WooJuice chat (default)'), 'chatStackId'),
+      pick('Chat sampler', d.chatSamplerId, samplerOpts('Same as writing sampler'), 'chatSamplerId'),
+      pick('Chat style', d.chatStyleId, styleOpts(), 'chatStyleId'),
+      ctxPick('Chat context size', 'contextChat')),
+    modeRow('Adventure',
+      pick('Adventure stack', d.playStackId, stackOpts('Game master (default)'), 'playStackId'),
+      pick('Adventure sampler', d.playSamplerId, samplerOpts('Same as writing sampler'), 'playSamplerId'),
+      pick('Adventure style', d.playStyleId, styleOpts(), 'playStyleId'),
+      ctxPick('Adventure context size', 'contextPlay')),
+    modeRow('RPG mode',
+      pick('RPG stack', d.rpgStackId, stackOpts('RPG game master (default)'), 'rpgStackId'),
+      pick('RPG sampler', d.rpgSamplerId, samplerOpts('Same as writing sampler'), 'rpgSamplerId'),
+      pick('RPG style', d.rpgStyleId, styleOpts(), 'rpgStyleId'),
+      ctxPick('RPG context size', 'contextRpg')),
+    modeRow('Living world',
+      pick('Living world stack', d.simStackId, stackOpts('Living world (default)'), 'simStackId'),
+      pick('Living world sampler', d.simSamplerId, samplerOpts('Same as writing sampler'), 'simSamplerId'),
+      pick('Living world style', d.simStyleId, styleOpts(), 'simStyleId'),
+      ctxPick('Living world context size', 'contextSim')),
+    modeRow('Visual novel',
+      pick('Visual novel stack', d.vnStackId, stackOpts('Visual novel (default)'), 'vnStackId'),
+      pick('Visual novel sampler', d.vnSamplerId, samplerOpts('Same as writing sampler'), 'vnSamplerId'),
+      pick('Visual novel style', d.vnStyleId, styleOpts(), 'vnStyleId'),
+      ctxPick('Visual novel context size', 'contextVn')),
+    modeRow('Voice calls',
+      pick('Voice call sampler', d.callSamplerId, samplerOpts('Same as chat sampler'), 'callSamplerId')));
   return h('div.set-defaults', null,
     section('Rating', 'How far new stories may go. Every built-in directive stays editable in Presets.',
       RatingCards(app, { value: d.ratingId, onChange: (id) => { d.ratingId = id; save(); } })),
@@ -48,6 +99,7 @@ export function defaultsPanel(app) {
         options: app.presets.list('artStyle').map((a) => ({ value: a.id, label: a.name })),
         onChange: (v) => { d.artStyleId = v; save(); }
       }))),
+    section('Stacks, samplers, styles and context, by mode', 'What new stories start with in each mode. A story keeps its own picks afterwards (its Bible, "Presets by mode"); changing these never rewrites an existing story. Context size Automatic follows the preset sampler\'s size, else the model.', modes),
     h('p.set-note.faint', null, 'These apply to stories you create from now on. An open story keeps its own settings (Story bible).'));
 }
 

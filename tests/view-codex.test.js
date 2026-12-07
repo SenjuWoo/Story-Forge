@@ -217,5 +217,6 @@ test('settings keys for "use in this story" and "use for new stories"', () => {
   assert.equal(projectSettingKey('livingPreset'), 'livingPresetId');
   assert.equal(projectSettingKey('task'), null);
   assert.equal(defaultSettingKey('artStyle'), 'artStyleId');
-  assert.equal(defaultSettingKey('stack'), null);
+  assert.equal(defaultSettingKey('stack'), 'stackId', '0.4.8: stacks/samplers set the writing-lane default for new stories');
+  assert.equal(defaultSettingKey('sampler'), 'samplerId');
 });

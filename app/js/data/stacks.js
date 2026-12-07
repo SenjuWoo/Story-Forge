@@ -110,6 +110,16 @@ const WORLD_MAIN = [
   '- Stay in the scene to its end and stop there: no epilogue, no moral, no commentary.'
 ].join('\n');
 
+const VN_MAIN = [
+  'You are writing the next segment of a visual novel as structured lines.',
+  '',
+  'Line types',
+  '- bg: a place, by its exact name. enter/exit: a character by exact name arrives or leaves. narrate: what happens, seen and felt. say: one character speaks (exact name, words only). choice: 2-4 options the reader picks between, short and concrete. cg, music, sfx: sparingly, when the moment earns a picture or a sound.',
+  '- Keep every name exactly as given. One beat per line. Dialogue in voice, short enough to read at a glance.',
+  '- End the segment on a choice most segments long; choices must change what happens next, never cosmetic. Give the reader real directions to pick between.',
+  '- Continue directly from the script so far: do not repeat lines, do not summarise, do not restart the scene.'
+].join('\n');
+
 // WooJuice V12.1, main prompt ({{user}} is {{player}} here).
 const CHAT_MAIN = [
   'Write {{char}}\'s next reply from {{char}}\'s perspective only. Describe what {{char}} thinks, feels, says, and does. Never describe, decide, or assume {{player}}\'s actions, words, thoughts, feelings, or choices. If an action needs {{player}}\'s participation (money, contact, leaving together), wait for {{player}} to explicitly perform it, including how, before treating it as complete.',
@@ -269,6 +279,18 @@ export const STACKS = [
     ]
   },
   {
+    id: 'visual-novel',
+    name: 'Visual novel',
+    summary: 'Visual novel scripts: segment discipline (places, entrances, spoken lines, a real choice to end on). Sent with the script task; edit it in Presets.',
+    blocks: [
+      t('vn-main', 'Visual novel script', VN_MAIN),
+      s('rating', 'Content rating'),
+      s('style', 'Style'),
+      s('custom', 'Your own directive'),
+      s('task', 'This turn', { position: 'post_history' })
+    ]
+  },
+  {
     id: 'compact',
     name: 'Compact',
     summary: 'For small models and short context windows. Says only what earns its tokens.',
@@ -357,6 +379,7 @@ export const DEFAULT_CHAT_STACK_ID = 'chat';
 export const DEFAULT_CALL_STACK_ID = 'speech';
 export const DEFAULT_RPG_STACK_ID = 'rpg';
 export const DEFAULT_SIM_STACK_ID = 'worldsim';
+export const DEFAULT_VN_STACK_ID = 'visual-novel';
 
 // Default headings the engine puts around slot content when a slot block has no wrapper.
 // Sent in the persona slot when the reader plays as themself and gave no name.

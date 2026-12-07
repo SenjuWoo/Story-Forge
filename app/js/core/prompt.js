@@ -7,7 +7,7 @@ import { expandMacros } from './macros.js';
 import { blockText, msgText, getEntry } from './schema.js';
 import { createPresets } from './presets.js';
 import {
-  POVS, SLOT_HEADINGS, UNNAMED_PLAYER, DEFAULT_STACK_ID, DEFAULT_PLAY_STACK_ID, DEFAULT_CHAT_STACK_ID, DEFAULT_CALL_STACK_ID, DEFAULT_RPG_STACK_ID, DEFAULT_SIM_STACK_ID, JSON_SYSTEM, TEXT_SYSTEM, VISION_SYSTEM, DEFAULT_RATING_ID,
+  POVS, SLOT_HEADINGS, UNNAMED_PLAYER, DEFAULT_STACK_ID, DEFAULT_PLAY_STACK_ID, DEFAULT_CHAT_STACK_ID, DEFAULT_CALL_STACK_ID, DEFAULT_RPG_STACK_ID, DEFAULT_SIM_STACK_ID, DEFAULT_VN_STACK_ID, JSON_SYSTEM, TEXT_SYSTEM, VISION_SYSTEM, DEFAULT_RATING_ID,
   LORE_HEADINGS
 } from '../data/index.js';
 import {
@@ -225,6 +225,7 @@ export function resolveStack(reg, project, stackId, session, taskId) {
   if (lane === 'chat') return reg.get('stack', s.chatStackId || DEFAULT_CHAT_STACK_ID);
   if (lane === 'rpg') return reg.get('stack', s.rpgStackId || DEFAULT_RPG_STACK_ID);
   if (lane === 'sim') return reg.get('stack', s.simStackId || DEFAULT_SIM_STACK_ID);
+  if (lane === 'vn') return reg.get('stack', s.vnStackId || DEFAULT_VN_STACK_ID);
   if (!session && lane !== 'sim' && lane !== 'rpg') return reg.get('stack', own || DEFAULT_STACK_ID);
   return reg.get('stack', s.playStackId || (own && !WRITING_ONLY_STACKS.has(own) ? own : DEFAULT_PLAY_STACK_ID));
 }
@@ -268,6 +269,7 @@ export function resolveStyleId(settings, session, taskId) {
   if (lane === 'chat' || lane === 'call') return s.chatStyleId || s.styleId || null;
   if (lane === 'rpg') return s.rpgStyleId || s.styleId || null;
   if (lane === 'sim') return s.simStyleId || s.styleId || null;
+  if (lane === 'vn') return s.vnStyleId || s.styleId || null;
   if (lane === 'play') return s.playStyleId || s.styleId || null;
   return s.styleId || null;
 }
@@ -764,6 +766,24 @@ export function buildUtility(opts) {
   }
   const cast = project ? castInPlay(project, { ids: (session && session.castIds) || [] }) : [];
   const macros = taskMacros(task, baseMacros(project, session, cast), vars);
+  // Visual novel scripts (0.4.8): the VN lane's stack rides along as extra system text (its text
+  // blocks, its Style slot in the VN lane's style, and the story's own directive), so the script
+  // voice is a preset like every other mode instead of only the task prompt.
+  if (project && String(taskId).startsWith('vn.')) {
+    const vstack = resolveStack(reg, project, null, session, taskId);
+    for (const b of (vstack && vstack.blocks) || []) {
+      if (!b || b.enabled === false) continue;
+      if (b.kind === 'text') {
+        const t = renderMacros(b.content || '', macros).trim();
+        if (t) sys.push(t);
+      } else if (b.slot === 'style') {
+        const st = styleSlot(reg, settings, session, taskId);
+        if (st.trim()) sys.push(st);
+      } else if (b.slot === 'custom' && settings.customDirective) {
+        sys.push(renderMacros(`Author's standing instruction:\n${settings.customDirective}`, macros));
+      }
+    }
+  }
   let user = renderMacros(task.instruction || '', macros).trim();
   if (task.kind === 'json' && task.format) user += `\n\nReply with JSON in exactly this form:\n${task.format}`;
   const cuts = [];

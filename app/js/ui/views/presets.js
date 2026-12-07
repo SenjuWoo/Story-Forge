@@ -364,6 +364,18 @@ export async function mount(el, app, params = {}) {
   }
   function showStReport({ stack, sampler, report }) {
     const li = (t) => h('li', null, t);
+    const useForMode = (mode) => {
+      const project = app.project.peek();
+      if (!project) return;
+      if (mode === 'chat') project.settings.chatStackId = stack.id;
+      else project.settings.stackId = stack.id;
+      if (sampler) {
+        if (mode === 'chat') project.settings.chatSamplerId = sampler.id;
+        else project.settings.samplerId = sampler.id;
+      }
+      app.saveProject();
+      toast(`${stack.name} now drives ${mode === 'chat' ? 'chat' : 'writing'} in ${project.title || 'this story'}.`, { tone: 'ok' });
+    };
     Modal({
       title: 'SillyTavern preset imported', size: 'md', icon: 'check', class: 'ps-st-report',
       body: h('div.ps-report', null,
@@ -373,7 +385,11 @@ export async function mount(el, app, params = {}) {
         report.ignoredPrompts.length ? h('div.ps-report-sec', null, h('h4.ps-prev-h', null, 'Prompts left out'), h('ul', null, report.ignoredPrompts.map(li))) : null,
         report.ignoredSettings.length ? h('div.ps-report-sec', null, h('h4.ps-prev-h', null, 'Settings with no equivalent here'),
           h('p.ps-sub.ps-report-keys', null, report.ignoredSettings.slice(0, 40).join(', ') + (report.ignoredSettings.length > 40 ? ` and ${report.ignoredSettings.length - 40} more` : ''))) : null,
-        h('p.ps-sub', null, 'Pick the stack per mode in the story Bible (writing, chat, adventure), or here with Use in this story for writing.')),
+        app.project.peek() ? h('p.ps-sub', null,
+          Button({ label: 'Use for chat in this story', icon: 'message', size: 'sm', variant: 'quiet', onClick: () => useForMode('chat') }),
+          ' ',
+          Button({ label: 'Use for writing in this story', icon: 'feather', size: 'sm', variant: 'quiet', onClick: () => useForMode('write') })) : null,
+        h('p.ps-sub', null, 'Pick the stack per mode in the story Bible (writing, chat, adventure, RPG, living world, visual novel), or here with Use in this story for writing.')),
       actions: [{ label: 'Done', variant: 'primary' }]
     });
   }
