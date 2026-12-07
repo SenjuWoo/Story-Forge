@@ -1,6 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.4.5, released locally (tag `v0.4.5`, not pushed yet; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
+- **Version**: 0.4.5, released (tag `v0.4.5` @ `4ae343b`; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
@@ -13,9 +13,9 @@
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: tag `v0.4.5` (local; gates green, release zip built and checked locally,
-  push and publish pending the owner's word). Previous: tag and release `v0.4.4` @ `5c32dff` (CI,
-  CodeQL and release-verify green; release assets match `SHA256SUMS`). Previous: `v0.4.3`.
+- **Last known good**: tag and release `v0.4.5` @ `4ae343b` (CI, CodeQL and release-verify green;
+  0 open alerts; release assets match `SHA256SUMS`). Previous: tag and release `v0.4.4` @ `5c32dff`.
+  Previous: `v0.4.3`.
 
 ## NEXT ACTION
 - Left from 0.4.0: new README screenshots (Home, Play with a living scene).
@@ -108,6 +108,8 @@
   - Worlds grid mass delete: Select mode with check circles, one confirmation, bulk delete.
   - Server `st_root` descends one level into plain child folders, so a launcher folder
     wrapping the install (SillyTavern-Launcher/SillyTavern) scans by pasted path.
+    Pushed on the owner's word: CI, CodeQL and release-verify green on `4ae343b`; release
+    published, zip byte-identical to the tag rebuild; 0 open alerts.
 
 ## Open items
 - See PLAN.md rows that are not `complete`.
