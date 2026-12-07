@@ -10,8 +10,6 @@
 
 ## 0.4.10
 
-## 0.4.10
-
 ### Changed
 - Formatting follows the preset you chose: with a WooJuice-format chat stack, your Do lines render
   as asterisked narration and your Say lines as plain bare speech (no quotes) everywhere they
