@@ -1,6 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.4.6, released locally (tag `v0.4.6`, not pushed yet; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
+- **Version**: 0.4.6, released (tag `v0.4.6` @ `6cddec5`; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
@@ -13,9 +13,9 @@
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: tag `v0.4.6` (local; gates green, release zip built and checked locally,
-  push pending the owner's word). Previous: tag and release `v0.4.5` @ `4ae343b` (CI, CodeQL and
-  release-verify green; 0 open alerts; release assets match `SHA256SUMS`). Previous: `v0.4.4`.
+- **Last known good**: tag and release `v0.4.6` @ `6cddec5` (CI, CodeQL and release-verify green;
+  0 open alerts; release assets match `SHA256SUMS`). Previous: tag and release `v0.4.5` @ `4ae343b`.
+  Previous: `v0.4.4`.
 
 ## NEXT ACTION
 - Left from 0.4.0: new README screenshots (Home, Play with a living scene).
@@ -118,8 +118,9 @@
     truth, outcomes stick) and the `worldsim` stack (events dramatised exactly), plus
     `woojuice-rpg` / `woojuice-vn` / `woojuice-sim` samplers. An explicitly set lane sampler
     overrides a JSON task's built-in temperatures while its ceilings stand; unset lanes keep the
-    previous behaviour. Personas documented in `docs/CHAT.md` (Play > Personas > New persona;
-    Codex Player character).
+    task's tuned values. Personas documented in `docs/CHAT.md` (Play > Personas > New persona;
+    Codex Player character). Pushed on the owner's word: CI, CodeQL and release-verify green on
+    `6cddec5`; release published, zip byte-identical to the tag rebuild; 0 open alerts.
 
 ## Open items
 - See PLAN.md rows that are not `complete`.
