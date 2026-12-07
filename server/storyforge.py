@@ -1454,6 +1454,7 @@ def st_root(path_text: str) -> Path:
     path = Path(os.path.expanduser(text))
     if not path.is_absolute():
         raise StError(400, 'bad_path', 'give the full path of the folder, for example the one with Start.bat in it')
+    real = path
     try:
         real = Path(os.path.realpath(path))
         is_dir = real.is_dir()
@@ -1464,8 +1465,20 @@ def st_root(path_text: str) -> Path:
     for candidate in (real, real.parent, real.parent.parent):
         if _st_shaped(candidate):
             return candidate
+    # One level down: a launcher folder wrapping the install (SillyTavern-Launcher/SillyTavern).
+    try:
+        with os.scandir(real) as entries:
+            children = sorted((Path(e.path) for e in entries
+                                 if e.is_dir(follow_symlinks=False) and not e.name.startswith(('.', '_'))
+                                 and not _st_linked(e)),
+                                key=lambda p: p.name.lower())
+    except OSError:
+        children = []
+    for child in children[:32]:
+        if _st_shaped(child):
+            return child
     raise StError(404, 'not_sillytavern', 'that folder does not look like SillyTavern (no data/<user>/characters '
-                                          'or public/characters in it)')
+                                          'or public/characters in it or a folder inside it)')
 
 
 def st_users(root: Path) -> list[tuple[str, Path]]:

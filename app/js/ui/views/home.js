@@ -1,11 +1,13 @@
 // Home: "what do you want to do" first (Chat, Group chat, Adventure, Write, Simulate; each opens
-// a start sheet from ui/home-start.js), then the worlds in the library (cover, genres, counts,
+// a start sheet from ui/home-start.js), then the characters in the library's worlds (0.4.5: every
+// cast entry in one shelf, separate from the worlds that hold it, so SillyTavern imports surface
+// as characters), then the worlds in the library (cover, genres, counts,
 // last used; a card reopens the view it was last used in, its menu starts any mode in it),
 // search and sort, import (button or drop a file anywhere), the starter worlds and the engine.
 
 import {
   h, mount as mountNodes, clear, signal, onCleanup, Button, IconButton, TextInput, Segmented, Card, EmptyState,
-  Menu, pickFile, icon, toast
+  Menu, pickFile, icon, toast, confirmDialog
 } from '../kit.js';
 import { STARTERS } from '../../data/index.js';
 import { starterArt } from '../../data/starter-art.js';
@@ -57,6 +59,54 @@ export function countsLine(index = {}) {
   return parts.filter(Boolean).join(' · ');
 }
 
+/** Toggle one id in a selection list. Pure. */
+export function toggleSelected(list, id) {
+  const out = [...(list || [])];
+  const i = out.indexOf(id);
+  if (i >= 0) out.splice(i, 1); else out.push(id);
+  return out;
+}
+
+/**
+ * The summaries that are worlds (stories), as opposed to library projects such as the
+ * characters library (0.4.5), which Home never lists as a world. Pure.
+ * @param {object[]} list project summaries
+ * @returns {object[]}
+ */
+export function visibleWorlds(list = []) {
+  return (list || []).filter((s) => s && !(s.index && s.index.libraryKind === 'characters'));
+}
+
+/** How many character cards the Home shelf shows before pointing into the worlds. */
+export const CHARACTERS_SHOWN = 24;
+
+/**
+ * Every character in the given project documents, flattened for the Home shelf (0.4.5):
+ * characters are their own library citizen, separate from the worlds (projects) that hold
+ * them, so SillyTavern imports surface here however the import was shaped. Player personas
+ * and switched-off entries stay out. Pure.
+ * @param {object[]} docs project documents
+ * @param {number} [cap] cards shown on the shelf (the total is always reported)
+ * @returns {{ shown: object[], total: number }}
+ */
+export function libraryCharacters(docs = [], cap = CHARACTERS_SHOWN) {
+  const out = [];
+  for (const d of docs || []) {
+    if (!d || !Array.isArray(d.codex)) continue;
+    for (const e of d.codex) {
+      if (!e || e.type !== 'character' || e.enabled === false) continue;
+      if (e.fields && e.fields.isPlayer) continue;
+      out.push({
+        projectId: d.id, projectTitle: d.title || 'Untitled', id: e.id,
+        name: e.name || 'Unnamed', line: String(e.summary || '').split('\n')[0].trim(),
+        assetId: e.imageAssetId || null
+      });
+    }
+  }
+  out.sort((a, b) => a.name.localeCompare(b.name));
+  return { shown: out.slice(0, cap), total: out.length };
+}
+
 function genreInfo(app, ids = []) {
   return (ids || []).map((id) => app.presets.get('genre', id)).filter((g) => g && ids.includes(g.id));
 }
@@ -99,6 +149,9 @@ export async function mount(el, app, params = {}) {
   const disposers = [];
   const living = [];
   const projects = signal(null);
+  const characters = signal(null);
+  const selectMode = signal(false);
+  const selected = signal([]);
   const search = signal('');
   const sort = signal('recent');
   const engine = signal('');
@@ -106,6 +159,17 @@ export async function mount(el, app, params = {}) {
 
   const refresh = async () => {
     try { projects.set(await app.listProjects()); } catch (err) { projects.set([]); app.showError(err); }
+    refreshCharacters();
+  };
+  // The character shelf (0.4.5): cast entries from the newest worlds, flattened. Loading whole
+  // documents is bounded like characterSources (ui/home-start.js): 16 worlds, cards capped —
+  // but library projects (the characters library) always load first, however old they are.
+  const refreshCharacters = async () => {
+    const all = projects.get() || [];
+    const libs = all.filter((s) => s.index && s.index.libraryKind === 'characters');
+    const rest = all.filter((s) => !(s.index && s.index.libraryKind === 'characters'));
+    const docs = await Promise.all([...libs, ...rest].slice(0, 16).map((s) => app.store.get('projects', s.id).catch(() => null)));
+    characters.set(libraryCharacters(docs));
   };
   const refreshEngine = () => app.modelLabel('writer').then((t) => engine.set(t), () => engine.set(''));
 
@@ -180,6 +244,27 @@ export async function mount(el, app, params = {}) {
     return media;
   };
 
+  const deleteSelected = async () => {
+    const ids = [...selected.get()];
+    if (!ids.length) return;
+    const ok = await confirmDialog({
+      title: `Delete ${ids.length} ${ids.length === 1 ? 'world' : 'worlds'}?`,
+      body: 'The selected worlds are removed from your library. Their pictures stay in the asset library.',
+      confirmLabel: 'Delete', cancelLabel: 'Keep them', danger: true
+    });
+    if (!ok) return;
+    for (const id of ids) await app.deleteProject(id, { confirm: false });
+    selected.set([]);
+    selectMode.set(false);
+    refresh();
+    toast(ids.length === 1 ? 'World deleted.' : `${ids.length} worlds deleted.`, { tone: 'ok' });
+  };
+  const toggleSelectMode = () => {
+    const on = !selectMode.get();
+    selectMode.set(on);
+    if (!on) selected.set([]);
+  };
+
   const projectCard = (s, i) => {
     const idx = s.index || {};
     const genres = genreInfo(app, idx.genreIds);
@@ -191,16 +276,47 @@ export async function mount(el, app, params = {}) {
       media: coverFor(s, accents, i),
       accent: accents[0],
       ratio: '16 / 10',
-      onClick: () => openProject(s.id),
+      onClick: () => { if (selectMode.get()) selected.set(toggleSelected(selected.get(), s.id)); else openProject(s.id); },
       body: h('div.home-card-body', null,
         idx.premise ? h('p.home-card-premise', null, idx.premise) : null,
         countsLine(idx) ? h('p.home-card-counts', null, countsLine(idx)) : null),
       actions: [IconButton({ icon: 'more', title: 'Chat, adventure, write or simulate in this world', size: 'sm', onClick: cardMenu(s) })]
     });
     card.classList.add('home-card');
+    card.appendChild(h('span.home-card-check', {
+      hidden: () => !selectMode.get(),
+      class: () => (selected.get().includes(s.id) ? 'home-card-check is-on' : 'home-card-check'),
+      'aria-hidden': 'true'
+    }, () => (selected.get().includes(s.id) ? icon('check', { size: 14 }) : null)));
     const menuBtn = card.querySelector('.sf-card-actions [data-tip]');
     if (menuBtn) menuBtn.dataset.tipPos = 'left'; // the button sits on the card's right edge
     card.dataset.projectId = s.id;
+    return card;
+  };
+
+  const charMenu = (c) => (e) => Menu(e.currentTarget, [
+    { label: `New chat with ${c.name || 'them'}`, icon: 'message', onClick: () => app.navigate(formatRoute('play', c.projectId, { query: { chatWith: c.id } })) },
+    { label: 'Open character card', icon: 'user', onClick: () => app.navigate(`#/p/${c.projectId}/codex/${c.id}`) },
+    { label: `Open ${c.projectTitle}`, icon: 'book', onClick: () => openProject(c.projectId) }
+  ], { label: c.name });
+
+  const characterCard = (c) => {
+    const media = h('div.home-media', null, abstractCover(`${c.projectId}:${c.id}`, [], coverLetter(c.name)));
+    if (c.assetId) {
+      app.asset(c.assetId).then((url) => {
+        if (url && media.isConnected) media.appendChild(h('img.home-cover-img', { src: url, alt: '', loading: 'lazy' }));
+      }, () => {});
+    }
+    const card = Card({
+      title: c.name || 'Unnamed',
+      subtitle: [c.line, c.projectTitle].filter(Boolean).join(' · '),
+      media,
+      ratio: '4 / 5',
+      onClick: () => app.navigate(`#/p/${c.projectId}/codex/${c.id}`),
+      actions: [IconButton({ icon: 'more', title: `Chat with ${c.name || 'this character'}, or open the card`, size: 'sm', onClick: charMenu(c) })]
+    });
+    card.classList.add('home-card', 'home-char-card');
+    card.dataset.characterId = c.id;
     return card;
   };
 
@@ -223,7 +339,7 @@ export async function mount(el, app, params = {}) {
   };
 
   const visible = () => {
-    const list = projects.get() || [];
+    const list = visibleWorlds(projects.get());
     const q = search.get().trim().toLowerCase();
     const out = q ? list.filter((s) => `${s.title} ${(s.index && s.index.premise) || ''}`.toLowerCase().includes(q)) : list.slice();
     if (sort.get() === 'title') out.sort((a, b) => String(a.title).localeCompare(String(b.title)));
@@ -272,6 +388,13 @@ export async function mount(el, app, params = {}) {
     h('p.home-engine', null, icon('cpu', { size: 14 }), h('span', null, 'Writing with: '),
       h('strong', null, () => engine.get() || '...'),
       h('a', { href: '#/settings?tab=models' }, 'Change'))),
+  h('section.home-section.home-characters', { hidden: () => { const c = characters.get(); return !c || !c.total; } },
+    h('header.home-head', null,
+      h('h2.home-h', null, 'Characters', h('span.home-count', null, () => { const c = characters.get(); return c && c.total ? String(c.total) : ''; })),
+      h('p.home-sub.dim', null, 'Everyone in your worlds, in one place — imported SillyTavern characters included.')),
+    () => { const c = characters.get(); return c ? h('div.home-grid.home-char-grid', null, c.shown.map(characterCard)) : null; },
+    () => { const c = characters.get(); return c && c.total > c.shown.length
+      ? h('p.home-sub.dim', null, `Showing ${c.shown.length} of ${c.total} characters. Open a world below to see the rest.`) : null; }),
   h('section.home-section', null,
     h('header.home-head', null,
       h('h2.home-h', null, 'Your worlds', h('span.home-count', null, () => {
@@ -280,7 +403,16 @@ export async function mount(el, app, params = {}) {
       })),
       h('div.home-tools', { hidden: () => !(projects.get() || []).length },
         TextInput({ value: search, type: 'search', placeholder: 'Search worlds', ariaLabel: 'Search worlds', size: 'sm' }),
-        Segmented({ value: sort, size: 'sm', ariaLabel: 'Sort', options: [{ value: 'recent', label: 'Recent' }, { value: 'title', label: 'Title' }] }))),
+        Segmented({ value: sort, size: 'sm', ariaLabel: 'Sort', options: [{ value: 'recent', label: 'Recent' }, { value: 'title', label: 'Title' }] }),
+        h('span', { hidden: () => !selectMode.get() },
+          Button({
+            label: () => `Delete ${selected.get().length}`, icon: 'trash', size: 'sm', variant: 'danger',
+            class: 'home-select-delete', disabled: () => !selected.get().length, onClick: deleteSelected
+          })),
+        Button({
+          label: () => (selectMode.get() ? 'Done' : 'Select'), icon: 'check', size: 'sm',
+          variant: 'ghost', class: 'home-select-toggle', onClick: toggleSelectMode
+        }))),
     h('div.home-library', null, library)),
   h('section.home-section', null,
     h('header.home-head', null,

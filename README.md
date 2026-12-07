@@ -124,7 +124,7 @@ servers are out of reach).
 
 | | |
 |---|---|
-| **Home** | *What do you want to do tonight?* Chat, Group chat, Adventure, Write or Simulate, each a short sheet: pick the people (from any world or starter, or make one from a line, a picture or a card), the scenario or the scale, and go. Your worlds sit below; each reopens where you left it. |
+| **Home** | *What do you want to do tonight?* Chat, Group chat, Adventure, Write or Simulate, each a short sheet: pick the people (from any world or starter, or make one from a line, a picture or a card), the scenario or the scale, and go. Below, every character in your worlds sits on one shelf of their own — imported SillyTavern characters included — separate from the worlds themselves; each reopens where you left it. |
 | **Forge** | One box: type an idea, drop a picture, or press *Surprise me*. Pick genres, rating, style, cast size. The world assembles stage by stage; skip a stage or stop and keep what was made. |
 | **Write** | Chapters and an outline. Continue with an optional steer, write a beat, regenerate with versions you can flip through. Select text to rewrite, describe with the five senses, expand, shorten or run your own tools; nothing is replaced until you say so. Brainstorm, twists, feedback, illustrations. Export to Markdown, text, HTML or EPUB. |
 | **Reader** | Immersive mode: the illustration behind the text moves, a voice reads to you, rain or fire plays underneath. |

@@ -379,7 +379,7 @@ async function stFind(app) {
 
 /**
  * The three-step "Bring my SillyTavern" sheet: where (a found folder, a pasted path, or files),
- * what (counts, ticks, one world or one project per character), result (live progress, cancel,
+ * what (counts, ticks; characters to the shelf, the rest to one world), result (live progress, cancel,
  * what came over). Files dropped without the launcher go through the same core.
  * @param {object} app
  * @param {{ files?: File[], onDone?: (report: object) => void }} [opts]
@@ -396,7 +396,6 @@ export function openStImport(app, { files, onDone } = {}) {
   const counts = signal({});
   const user = signal('');
   const sel = signal(defaultSelection());
-  const shape = signal('world');
   const chatsReady = signal(true);
   const progress = signal({ done: 0, total: 0, file: '' });
   const report = signal(null);
@@ -454,7 +453,7 @@ export function openStImport(app, { files, onDone } = {}) {
     try { ledgerDoc = await app.store.get('settings', ST_IMPORT.ledgerId); } catch { ledgerDoc = null; }
     try {
       const r = await runStImport({
-        source: state.source, scan: state.scan, selection: sel.peek(), shape: shape.peek(), sink: appSink(app),
+        source: state.source, scan: state.scan, selection: sel.peek(), sink: appSink(app),
         ledger: normalizeLedger(ledgerDoc), defaults: app.settings.defaults, signal: ctl.signal,
         onProgress: (p) => progress.set(p)
       });
@@ -513,13 +512,8 @@ export function openStImport(app, { files, onDone } = {}) {
       skipped.length ? h('div.st-skipped', null, h('p.faint', null, 'Not needed in Story Forge:'),
         h('ul', null, skipped.map((k) => h('li.faint', null, `${k} (${c[k]}): ${ST_IMPORT.notNeeded[k]}`)))) : null,
       h('div.st-shape', null,
-        h('p.st-shape-q', null, 'How should it arrive?'),
-        Segmented({ value: shape, ariaLabel: 'Project shape', class: 'st-shape-seg', options: [
-          { value: 'world', label: 'One world with everyone' },
-          { value: 'per-character', label: 'One story per character' }] }),
-        h('p.faint', null, () => (shape.get() === 'world'
-          ? 'Everyone meets in one project: groups, chats and lorebooks together.'
-          : 'Each character gets their own project (groups get one too), like the character list in SillyTavern.'))),
+        h('p.st-shape-q', null, 'How it arrives'),
+        h('p.faint', null, 'Characters land on your Home Characters shelf — never as stories. Lorebooks, personas, groups and chats go to one world (groups and chats get a playable copy of their people there).')),
       () => (err.get() ? h('p.st-err', { role: 'alert' }, icon('warn', { size: 14 }), h('span', null, err.get())) : null));
   };
 
@@ -547,7 +541,7 @@ export function openStImport(app, { files, onDone } = {}) {
       failures.length ? h('details.st-failures', null, h('summary', null, `${failures.length} could not be read`),
         h('ul', null, failures.map((f) => h('li', null, h('span.mono', null, f.file), ': ', f.reason || 'failed')))) : null,
       r.projects.length ? h('div.st-projects', null, r.projects.map((p) => Button({
-        label: `Open ${p.title}`, icon: 'book', size: 'sm', variant: 'ghost', class: 'st-open',
+        label: `Open ${p.title}${p.libraryKind === 'characters' ? ' (your characters)' : ''}`, icon: 'book', size: 'sm', variant: 'ghost', class: 'st-open',
         onClick: () => { modal.close(); app.navigate(`#/p/${encodeURIComponent(p.id)}/codex`); }
       }))) : null);
   };

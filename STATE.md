@@ -1,6 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.4.4, released locally (tag `v0.4.4` @ `4edb3aa`, not pushed yet; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
+- **Version**: 0.4.5, released locally (tag `v0.4.5`, not pushed yet; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
@@ -8,14 +8,14 @@
   `.github/workflows/release-verify.yml` (rebuilds a release from its tag).
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
 - **Tests**: `python server/storyforge.py verify` runs the three gates as one table:
-  `node --test tests/` (730), `python -I -m unittest discover -s tests/server -p "test_*.py"` (109),
-  `python tests/e2e/smoke.py` (111 interface steps in headless Edge or Chrome, offline demo).
+  `node --test tests/` (731), `python -I -m unittest discover -s tests/server -p "test_*.py"` (109),
+  `python tests/e2e/smoke.py` (112 interface steps in headless Edge or Chrome, offline demo).
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: tag `v0.4.4` @ `4edb3aa` (local; gates green, release zip built and checked
-  locally, push and publish pending the owner's word). Previous: tag and release `v0.4.3` (previous: `v0.4.2` at `164a975`) (CI, CodeQL and release-verify green; 0 open alerts;
-  release assets match `SHA256SUMS`). Previous: `v0.3.0` at `ec41b81`.
+- **Last known good**: tag `v0.4.5` (local; gates green, release zip built and checked locally,
+  push and publish pending the owner's word). Previous: tag and release `v0.4.4` @ `5c32dff` (CI,
+  CodeQL and release-verify green; release assets match `SHA256SUMS`). Previous: `v0.4.3`.
 
 ## NEXT ACTION
 - Left from 0.4.0: new README screenshots (Home, Play with a living scene).
@@ -91,6 +91,23 @@
     SillyTavern imports keep it). The chat stack's style slot ships disabled and speaks the chat
     lane's style when turned on. `tests/mode-presets.test.js`; verify PASS @ `4edb3aa`
     (730 / 109 / 111; one flaky server-test rerun, green standalone and on the full rerun).
+    Pushed on the owner's word: CI, CodeQL and release-verify green on `5c32dff`; release
+    published with zip, `SHA256SUMS` and manifest byte-identical to the tag rebuild.
+
+- 0.4.5:
+  - Home Characters shelf: every cast entry across worlds in one section separate from
+    "Your worlds" (`libraryCharacters`, personas/disabled out, 24-card cap with full total);
+    cards open the Codex card or start a chat in the character's world.
+  - SillyTavern import rework: characters (with linked lorebooks and personas) land in one
+    hidden Characters library project (`ext.libraryKind='characters'`, excluded from the worlds
+    grid via the index mirror); lorebooks, groups, chats and backgrounds go to the one world
+    project with playable copies (`ensureCopy`). The per-character choice is gone and the old
+    option now lands in the library, so re-imports cannot dupe characters into stories. The
+    owner's 24 per-character stories were merged into the library on this PC (dupes in
+    `library/.trash`, backup kept outside the library).
+  - Worlds grid mass delete: Select mode with check circles, one confirmation, bulk delete.
+  - Server `st_root` descends one level into plain child folders, so a launcher folder
+    wrapping the install (SillyTavern-Launcher/SillyTavern) scans by pasted path.
 
 ## Open items
 - See PLAN.md rows that are not `complete`.

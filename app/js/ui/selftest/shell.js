@@ -2,6 +2,7 @@
 // offline demo provider and a memory store. Each step: { name, run(app, helpers) }.
 
 import { LLMError } from '../../core/llm.js';
+import { newProject, newEntry } from '../../core/schema.js';
 import { STARTERS, COMFY_WORKFLOW_EXAMPLES } from '../../data/index.js';
 import { PROJECT_VIEWS } from '../router.js';
 
@@ -83,6 +84,28 @@ export const steps = [
       const modes = [...document.querySelectorAll('.home-mode')].map((b) => b.dataset.mode).join(',');
       expect(modes === 'chat,group,adventure,write,simulate', `every thing to do is offered first (got ${modes})`);
       expect(getComputedStyle(document.documentElement).backgroundColor === 'rgb(0, 0, 0)', 'oled background is true black');
+    }
+  },
+  {
+    name: 'home characters shelf is separate from your worlds (0.4.5)',
+    async run(app, { waitFor, expect, go }) {
+      const p = newProject({ title: 'Shelf World' });
+      p.codex.push(newEntry('character', { name: 'Shelf Test', summary: 'On the shelf.' }));
+      p.codex.push(newEntry('character', { name: 'The Player', fields: { isPlayer: true } }));
+      const saved = await app.addProject(p);
+      try {
+        await go('#/settings');
+        await go('#/home');
+        await waitFor(() => document.querySelector('.home-char-card'), 15000);
+        const section = document.querySelector('.home-characters');
+        expect(section && !section.hidden, 'the characters section shows once a cast exists');
+        const titles = [...document.querySelectorAll('.home-char-card .sf-card-title')].map((n) => n.textContent);
+        expect(titles.includes('Shelf Test'), `the character is on the shelf (got ${titles.join(', ')})`);
+        expect(!titles.includes('The Player'), 'the player persona is not on the shelf');
+        expect(section.querySelector('.home-char-card')?.textContent.includes('Shelf World'), 'the card names its world');
+      } finally {
+        await app.deleteProject(saved.id, { confirm: false });
+      }
     }
   },
   {

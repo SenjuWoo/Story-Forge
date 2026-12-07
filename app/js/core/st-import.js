@@ -303,7 +303,7 @@ export function normalizeLedger(doc) {
   return {
     id: ST_IMPORT.ledgerId,
     items: isObj(d.items) ? { ...d.items } : {},
-    projects: { world: typeof d.projects?.world === 'string' ? d.projects.world : null, chars: isObj(d.projects?.chars) ? { ...d.projects.chars } : {}, groups: isObj(d.projects?.groups) ? { ...d.projects.groups } : {} },
+    projects: { world: typeof d.projects?.world === 'string' ? d.projects.world : null, charsLibrary: typeof d.projects?.charsLibrary === 'string' ? d.projects.charsLibrary : null, chars: isObj(d.projects?.chars) ? { ...d.projects.chars } : {}, groups: isObj(d.projects?.groups) ? { ...d.projects.groups } : {} },
     updatedAt: str(d.updatedAt)
   };
 }
@@ -337,7 +337,7 @@ function marked(project, kind, hash) {
  * @param {object} opts.source launcherSource(...) or filesSource(...)
  * @param {object} [opts.scan] a scan from source.scan() (read again when missing)
  * @param {object} [opts.selection] defaultSelection() shape
- * @param {'world'|'per-character'} [opts.shape='world'] one project with everyone, or one per character
+ * @param {string} [opts.charactersTitle='Characters'] title of the characters library project
  * @param {object} opts.sink `{ saveAsset({ dataUrl, mime, provider, prompt }) -> id, savePreset(kind, draft) -> preset,
  *   hasPreset?(kind, id) -> bool, loadProject(id) -> project|null, saveProject(project, { isNew }) -> project }`
  * @param {object} [opts.ledger] the ledger document (normalizeLedger)
@@ -346,12 +346,18 @@ function marked(project, kind, hash) {
  * @param {Function} [opts.onProgress] ({ done, total, kind, file, status })
  * @param {AbortSignal} [opts.signal] cancel between files
  * @param {Function} [opts.loadChatIo] resolves core/chat-io.js or null (default: loadChatIoModule)
- * @returns {Promise<object>} report `{ shape, projects, counts, items, chatsNotImported, cancelled, ledger }`
+ * @returns {Promise<object>} report `{ shape: 'library', projects, counts, items, chatsNotImported, cancelled, ledger }`
+ *
+ * Layout (0.4.5): characters are never turned into stories. They land in one dedicated
+ * characters library project (`ext.libraryKind = 'characters'`, hidden from the worlds list;
+ * Home's Characters shelf reads its cast) together with the lorebooks bound to them and the
+ * personas. Lorebooks, groups, chats and backgrounds go to the one world project, which gets
+ * a copy of each character its groups and chats need. The old `shape` option is ignored.
  */
 export async function runStImport(opts) {
   const { source, sink, signal, onProgress } = opts || {};
   if (!source || !sink) throw new StImportError('bad_source', 'runStImport needs a source and a sink');
-  const shape = opts.shape === 'per-character' ? 'per-character' : 'world';
+  const shape = 'library';
   const sel = { ...defaultSelection(), ...(opts.selection || {}) };
   const ledger = normalizeLedger(opts.ledger);
   const defaults = isObj(opts.defaults) ? opts.defaults : {};
@@ -429,6 +435,24 @@ export async function runStImport(opts) {
   };
   const worldTitle = str(opts.title).trim() || 'My SillyTavern';
   const worldProject = () => openProject('world', null, worldTitle, 'Everyone brought over from SillyTavern.');
+  // The characters library (0.4.5): one hidden project holding every imported character as a
+  // codex entry. Home hides it from "Your worlds" and shelves its cast as Characters; starting
+  // a chat from a card copies the character into a real world (ui/home-start.js worldForPicks).
+  const charsTitle = str(opts.charactersTitle).trim() || 'Characters';
+  const libraryProject = async () => {
+    const p = await openProject('charsLibrary', null, charsTitle, 'Everyone brought over from SillyTavern, as characters.');
+    p.ext.libraryKind = 'characters';
+    return p;
+  };
+  // A copy of a library character inside a world project (groups and chats play there), once.
+  const ensureCopy = (project, ch) => {
+    const found = (project.codex || []).find((x) => x.sillytavern && x.sillytavern.kind === 'characters' && x.sillytavern.hash === ch.hash);
+    if (found) return found;
+    const copy = deepClone(ch.entry);
+    copy.id = uid('ent_');
+    project.codex.push(copy);
+    return copy;
+  };
 
   try {
     // ----- 1. lorebooks (kept in memory until the cards that use them are placed) ---------------
@@ -498,17 +522,20 @@ export async function runStImport(opts) {
       });
     }
     personaEntries.sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
-    // Personas and the global lorebooks belong in every project this import makes or adds to.
-    const placeShared = (project) => {
-      if (sel.personas) {
-        for (const p of personaEntries) {
-          if (marked(project, 'personas', p.hash)) continue;
-          project.codex.push(p.make());
-          p.added += 1;
-        }
+    // Personas and the global lorebooks: personas ride in the world and in the characters
+    // library (chat pickers); global books belong to the world project only.
+    const placePersonas = (project) => {
+      if (!sel.personas) return;
+      for (const p of personaEntries) {
+        if (marked(project, 'personas', p.hash)) continue;
+        project.codex.push(p.make());
+        p.added += 1;
       }
+    };
+    const placeGlobalBooks = (project) => {
       for (const b of globalBooks) placeBook(project, b, null);
     };
+    const placeShared = (project) => { placePersonas(project); placeGlobalBooks(project); };
 
     // ----- 3. characters -------------------------------------------------------------------------
     const chars = new Map(); // stem -> { parsed, hash, file, imageAssetId, projectIds: Set }
@@ -533,7 +560,7 @@ export async function runStImport(opts) {
         continue;
       }
       const s = stem(item.name);
-      const project = shape === 'world' ? await worldProject() : await openProject('chars', s, parsed.character.name || s, str(parsed.character.fields?.scenario));
+      const project = await libraryProject();
       charProject.set(s, project);
       const existing = (project.codex || []).find((x) => x.sillytavern && x.sillytavern.kind === 'characters' && x.sillytavern.hash === hash);
       if (existing) {
@@ -547,7 +574,7 @@ export async function runStImport(opts) {
       c.sillytavern = { kind: 'characters', file: item.name, hash };
       if (ext(item.name) === 'png' || ext(item.name) === 'webp') {
         c.imageAssetId = await sink.saveAsset({ dataUrl: dataUrl(bytes, item.name), mime: IMAGE_MIME[ext(item.name)], prompt: '', provider: 'card' });
-        if (!project.coverAssetId && shape === 'per-character') project.coverAssetId = c.imageAssetId;
+        if (!project.coverAssetId) project.coverAssetId = c.imageAssetId;
       }
       project.codex.push(c);
       for (const l of parsed.lore) {
@@ -571,12 +598,16 @@ export async function runStImport(opts) {
         if (books.has(b)) placeBook(project, b, ch.entry);
       }
     }
-    // Shared things into every project so far; a book no character links goes to the world project
-    // (in the per-character shape it has nowhere to go: SillyTavern does not use it either).
-    const allProjects = () => [...opened.values()].map((x) => x.project);
-    if (shape === 'world' && (books.size || personaEntries.length)) await worldProject();
-    for (const project of allProjects()) placeShared(project);
-    if (shape === 'world') for (const [b, book] of books) if (!book.used) placeBook(await worldProject(), b, null);
+    // Shared things: personas also ride in the characters library; lorebooks no character links
+    // go to the world project, which is only built when something needs it.
+    const needsWorld = books.size > 0 || personaEntries.length > 0 || want.groups.length > 0
+      || want.chats.length > 0 || want['group chats'].length > 0 || want.backgrounds.length > 0;
+    if (chars.size) placePersonas(await libraryProject());
+    if (needsWorld) {
+      const world = await worldProject();
+      placeShared(world);
+      for (const [b, book] of books) if (!book.used) placeBook(world, b, null);
+    }
 
     // ----- 4. groups (their projects get the shared things too) ------------------------------------
     const groupOf = new Map(); // chat id -> { project, group }
@@ -594,7 +625,7 @@ export async function runStImport(opts) {
         continue;
       }
       const name = str(g.name).trim() || stem(item.name);
-      const project = shape === 'world' ? await worldProject() : await openProject('groups', stem(item.name), name, `${name}, brought over from SillyTavern.`);
+      const project = await worldProject();
       const memberIds = [];
       const muted = [];
       let missing = 0;
@@ -602,12 +633,7 @@ export async function runStImport(opts) {
       for (const m of g.members) {
         const ch = chars.get(stem(m));
         if (!ch) { missing += 1; continue; }
-        let entry = (project.codex || []).find((x) => x.sillytavern && x.sillytavern.kind === 'characters' && x.sillytavern.hash === ch.hash);
-        if (!entry) { // per-character shape: the group's own project gets a copy of each member
-          entry = deepClone(ch.entry);
-          entry.id = uid('ent_');
-          project.codex.push(entry);
-        }
+        const entry = ensureCopy(project, ch); // the group's playable copy in the world project
         memberIds.push(entry.id);
         if (disabled.has(stem(m))) muted.push(entry.id);
       }
@@ -635,11 +661,6 @@ export async function runStImport(opts) {
 
     // Lorebooks and personas are reported once every project has them.
     for (const book of books.values()) {
-      if (!book.used) {
-        note('worlds', book.file, 'skipped', 'no character uses it in SillyTavern; choose "one world with everyone" to bring it');
-        step('worlds', book.file, 'skipped');
-        continue;
-      }
       const status = book.added ? 'imported' : 'already';
       note('worlds', book.file, status);
       step('worlds', book.file, status);
@@ -686,14 +707,15 @@ export async function runStImport(opts) {
     };
     for (const item of want.chats) {
       const s = str(item.folder);
-      // Its character's project; otherwise the world (or the only project, for a loose chat file).
-      const only = charProject.size === 1 ? [...charProject.values()][0] : null;
-      const project = charProject.get(s) || (shape === 'world' ? await worldProject() : (!s ? only : null));
-      if (!project) {
+      // Chats play in the world project, with a copy of their character in its cast.
+      const project = await worldProject();
+      const ch = s ? chars.get(s) : null;
+      if (s && !ch) {
         note('chats', item.name, 'skipped', 'its character was not brought over');
         step('chats', item.name, 'skipped');
         continue;
       }
+      if (ch) ensureCopy(project, ch);
       await importChat('chats', item, project, null);
     }
     for (const item of want['group chats']) {
@@ -716,7 +738,7 @@ export async function runStImport(opts) {
       const bytes = await read('backgrounds', item);
       if (!bytes) continue;
       const hash = contentHash(bytes);
-      const targets = shape === 'world' ? [await worldProject()] : allProjects();
+      const targets = [await worldProject()];
       let assetId = null;
       let added = 0;
       for (const project of targets) {
@@ -798,7 +820,7 @@ export async function runStImport(opts) {
   for (const { project, isNew } of opened.values()) {
     const saved = await sink.saveProject(project, { isNew });
     const p = saved || project;
-    report.projects.push({ id: p.id, title: p.title, isNew });
+    report.projects.push({ id: p.id, title: p.title, isNew, libraryKind: (p.ext && p.ext.libraryKind) || null });
   }
   ledger.updatedAt = nowIso();
   return report;

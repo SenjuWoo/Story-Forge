@@ -50,7 +50,11 @@ class StFolderTests(unittest.TestCase):
         real = Path(os.path.realpath(self.root))
         for given in (self.root, self.root / 'data', self.user, str(self.root) + os.sep, f'"{self.root}"'):
             self.assertEqual(sf.st_root(str(given)), real, given)
-        self.assertEqual(self.error(sf.st_root, str(self.base)), (404, 'not_sillytavern'))
+        # One level down too: a launcher folder wrapping the install.
+        self.assertEqual(sf.st_root(str(self.base)), real)
+        empty = self.base / 'empty'
+        empty.mkdir()
+        self.assertEqual(self.error(sf.st_root, str(empty)), (404, 'not_sillytavern'))
         self.assertEqual(self.error(sf.st_root, str(self.base / 'nope')), (404, 'not_found'))
         self.assertEqual(self.error(sf.st_root, 'relative/folder'), (400, 'bad_path'))
         self.assertEqual(self.error(sf.st_root, ''), (400, 'bad_path'))
@@ -236,8 +240,10 @@ class StEndpointTests(unittest.TestCase):
         self.assertNotIn(b'api_key', body)
 
     def test_errors_are_json_and_never_carry_the_folder_path(self):
+        empty = self.root.parent / 'empty-folder'
+        empty.mkdir(exist_ok=True)
         cases = [(self.url('file', 'default-user/secrets.json'), 403), (self.url('file', '../../outside.json'), 400),
-                 ('/api/st/scan?path=' + quote(str(self.root.parent)), 404), ('/api/st/scan?path=relative', 400),
+                 ('/api/st/scan?path=' + quote(str(empty)), 404), ('/api/st/scan?path=relative', 400),
                  (self.url('file', 'default-user/characters/run.exe'), 415)]
         for path, expected in cases:
             with self.subTest(path=path):

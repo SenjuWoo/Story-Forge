@@ -45,6 +45,7 @@ export function addListingIndex(p) {
   p.index.genreIds = Array.isArray(p.settings && p.settings.genreIds) ? p.settings.genreIds.slice(0, 4) : [];
   p.index.coverAssetId = p.coverAssetId || null;
   p.index.premise = String(p.premise || p.logline || '').slice(0, 220);
+  p.index.libraryKind = (p.ext && p.ext.libraryKind) || null;
   if (p.starterId) p.index.starterId = p.starterId;
   return p;
 }

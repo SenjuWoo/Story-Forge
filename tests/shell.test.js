@@ -12,7 +12,7 @@ import { filterModels, priceLabel, autoLabel } from '../app/js/ui/shell-models.j
 import { compactNumber, elapsedLabel } from '../app/js/ui/shell-topbar.js';
 import { createApp, speechChunks, addListingIndex } from '../app/js/ui/app.js';
 import { collectAssetIds, slugify, projectFromCard } from '../app/js/ui/shell-data.js';
-import { relativeTime, countsLine } from '../app/js/ui/views/home.js';
+import { relativeTime, countsLine, libraryCharacters, visibleWorlds, toggleSelected, CHARACTERS_SHOWN } from '../app/js/ui/views/home.js';
 import { LLMError } from '../app/js/core/llm.js';
 import { MemoryStore } from '../app/js/core/store.js';
 import { firstRunSettings } from '../app/js/core/settings.js';
@@ -184,6 +184,40 @@ test('listing helpers: relative time, counts, asset ids, slugs, speech chunks', 
   addListingIndex(p);
   assert.equal(p.index.coverAssetId, 'ast_cover');
   assert.deepEqual(p.index.genreIds, []);
+});
+
+test('libraryCharacters: cast entries flattened across worlds, personas and lore left out (0.4.5)', () => {
+  const world = newProject({ title: 'My SillyTavern' });
+  world.codex.push(
+    newEntry('character', { name: 'Zora', summary: 'A smuggler.\nMore detail.', imageAssetId: 'ast_z' }),
+    newEntry('character', { name: 'You', fields: { isPlayer: true } }),
+    newEntry('character', { name: 'Ghost', enabled: false }),
+    newEntry('lore', { name: 'Some lore' }),
+    newEntry('location', { name: 'Some place' })
+  );
+  const other = newProject({ title: 'Ash' });
+  other.codex.push(newEntry('character', { name: 'Maren', summary: 'Runs the pub.' }));
+  const { shown, total } = libraryCharacters([world, null, other, {}]);
+  assert.equal(total, 2, 'only enabled non-player characters');
+  assert.deepEqual(shown.map((c) => c.name), ['Maren', 'Zora'], 'sorted by name across worlds');
+  assert.equal(shown[1].projectTitle, 'My SillyTavern');
+  assert.equal(shown[1].line, 'A smuggler.', 'first summary line only');
+  assert.equal(shown[1].assetId, 'ast_z');
+  const many = libraryCharacters([{ id: 'w', title: 'W', codex: Array.from({ length: 30 }, (_, i) => newEntry('character', { name: `C${i}` })) }]);
+  assert.equal(many.total, 30);
+  assert.equal(many.shown.length, CHARACTERS_SHOWN, 'the shelf caps the cards but not the count');
+  assert.deepEqual(libraryCharacters([]), { shown: [], total: 0 });
+  assert.deepEqual(libraryCharacters(), { shown: [], total: 0 });
+  // Worlds list: the characters library is not a world; selection toggling is pure.
+  assert.deepEqual(visibleWorlds([
+    { id: 'w1', index: { libraryKind: null } },
+    { id: 'lib', index: { libraryKind: 'characters' } },
+    { id: 'w2' },
+    null
+  ]).map((s) => s.id), ['w1', 'w2']);
+  assert.deepEqual(toggleSelected([], 'a'), ['a']);
+  assert.deepEqual(toggleSelected(['a', 'b'], 'a'), ['b']);
+  assert.deepEqual(toggleSelected(undefined, 'a'), ['a']);
 });
 
 test('import: a character card becomes a project with that character', () => {

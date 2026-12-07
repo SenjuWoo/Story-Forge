@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.5
+
+### Changed
+- Home has a Characters shelf of its own, separate from "Your worlds": every character in your
+  worlds sits there in one place (picture, name, first line, the world they live in), with a menu
+  to start a chat with them or open their card. Player personas stay out.
+- SillyTavern imports no longer turn characters into stories. Characters (with their linked
+  lorebooks and your personas) land in one hidden Characters library that feeds the shelf;
+  lorebooks, groups, chats and backgrounds go to the one world project, which gets a playable
+  copy of each character its groups and chats need. The old "one story per character" choice is
+  gone: importing again cannot duplicate your characters into story projects.
+- The worlds list can delete in bulk: Select ticks worlds with a check circle, Delete N removes
+  them after one confirmation.
+- The SillyTavern "Look" path check now also accepts a launcher folder wrapping the install
+  (for example SillyTavern-Launcher with SillyTavern inside it), so the folder picker is not the
+  only way in.
+
 ## 0.4.4
 
 ### Changed

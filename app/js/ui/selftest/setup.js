@@ -140,15 +140,20 @@ export const steps = [
         await waitFor('.st-step[data-step="done"]', 15000);
         expect(/1 brought over|[2-9] brought over/.test(document.querySelector('.st-summary').textContent), 'things came over');
         const after = (await app.listProjects()).filter((p) => !before.has(p.id));
-        expect(after.length === 1, 'one new project (one world with everyone)');
+        expect(after.length === 2, 'two new projects (the characters library and one world)');
         made.push(...after.map((p) => p.id));
-        const p = await app.store.get('projects', after[0].id);
-        const mira = p.codex.find((e) => e.name === 'Selftest Mira');
-        expect(mira, 'the character is in the codex');
-        expect(p.codex.some((e) => e.name === 'Selftest Wren' && e.fields.isPlayer), 'the persona is a player character');
-        expect(p.codex.some((e) => e.type === 'lore' && e.lore && e.lore.ownerId === mira.id), 'the linked lorebook belongs to the character');
-        expect(!JSON.stringify(p).includes('never-read'), 'nothing from secrets or keys came along');
-        expect(p.play.sessions.length === 1, 'the chat came over');
+        const libRef = after.find((x) => x.index && x.index.libraryKind === 'characters');
+        expect(libRef, 'one of them is the characters library');
+        const lib = await app.store.get('projects', libRef.id);
+        const mira = lib.codex.find((e) => e.name === 'Selftest Mira');
+        expect(mira, 'the character is in the library codex');
+        expect(lib.codex.some((e) => e.name === 'Selftest Wren' && e.fields.isPlayer), 'the persona is a player character');
+        expect(lib.codex.some((e) => e.type === 'lore' && e.lore && e.lore.ownerId === mira.id), 'the linked lorebook belongs to the character');
+        expect(!JSON.stringify(lib).includes('never-read'), 'nothing from secrets or keys came along');
+        const worldRef = after.find((x) => x.id !== libRef.id);
+        const p = await app.store.get('projects', worldRef.id);
+        expect(p.codex.some((e) => e.name === 'Selftest Mira'), 'the world holds the playable copy');
+        expect(p.play.sessions.length === 1, 'the chat came over to the world');
         await closeLayers();
 
         openStImport(app, { files: dropped() });
@@ -158,9 +163,10 @@ export const steps = [
         expect(/^0 brought over|\b0 brought over/.test(document.querySelector('.st-summary').textContent), 'nothing new the second time');
         expect(/already here/.test(document.querySelector('.st-summary').textContent), 'reported as already here');
         const again = (await app.listProjects()).filter((x) => !before.has(x.id));
-        expect(again.length === 1, 'still one project');
-        const p2 = await app.store.get('projects', again[0].id);
-        expect(p2.codex.length === p.codex.length && p2.play.sessions.length === 1, 'nothing added twice');
+        expect(again.length === 2, 'still the same two projects');
+        const lib2 = await app.store.get('projects', libRef.id);
+        const p2 = await app.store.get('projects', worldRef.id);
+        expect(lib2.codex.length === lib.codex.length && p2.play.sessions.length === 1, 'nothing added twice');
         await closeLayers();
       } finally {
         await closeLayers();

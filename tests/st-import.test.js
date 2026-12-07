@@ -107,28 +107,40 @@ const statuses = (report) => {
   return out;
 };
 
-test('one world with everyone: cards, lorebooks, personas, groups, chats and presets', async () => {
+test('characters library + one world: cards, lorebooks, personas, groups, chats and presets', async () => {
   const { source, reads } = fakeSource(fixtureFiles());
   const app = fakeSink();
-  const report = await runStImport({ source, sink: app.sink, shape: 'world', loadChatIo: chatIo });
+  const report = await runStImport({ source, sink: app.sink, loadChatIo: chatIo });
   assert.equal(report.cancelled, false);
-  assert.equal(report.projects.length, 1);
-  const p = app.projects.get(report.projects[0].id);
-  const mira = byName(p, 'Mira Vale')[0];
-  assert.ok(mira && byName(p, 'Old Tom').length === 1 && byName(p, 'Juniper').length === 1, 'three characters');
-  assert.ok(byName(p, 'Juniper')[0].imageAssetId, 'a PNG card keeps its picture');
-  // Personas: player characters with the persona tag; the default one first.
+  assert.equal(report.shape, 'library');
+  assert.equal(report.projects.length, 2, 'one characters library and one world, never a story per character');
+  const lib = report.projects.find((x) => x.libraryKind === 'characters');
+  const worldRef = report.projects.find((x) => x.libraryKind !== 'characters');
+  assert.ok(lib && worldRef, 'report flags the library project');
+  const libP = app.projects.get(lib.id);
+  const p = app.projects.get(worldRef.id);
+  assert.equal(libP.title, 'Characters');
+  const mira = byName(libP, 'Mira Vale')[0];
+  assert.ok(mira && byName(libP, 'Old Tom').length === 1 && byName(libP, 'Juniper').length === 1, 'three characters in the library');
+  assert.ok(byName(libP, 'Juniper')[0].imageAssetId, 'a PNG card keeps its picture');
+  assert.equal(byName(p, 'Mira Vale').length, 1, 'the world holds only the playable copy its chats need');
+  assert.notEqual(byName(p, 'Mira Vale')[0].id, mira.id, 'the world copy is a copy');
+  // Personas: player characters with the persona tag; the default one first (both projects).
+  for (const proj of [libP, p]) {
+    const personas = proj.codex.filter((e) => e.tags.includes('persona'));
+    assert.deepEqual(personas.map((e) => e.name), ['Wren', 'Captain Ash']);
+    assert.ok(personas.every((e) => e.fields.isPlayer));
+  }
   const personas = p.codex.filter((e) => e.tags.includes('persona'));
-  assert.deepEqual(personas.map((e) => e.name), ['Wren', 'Captain Ash']);
-  assert.ok(personas.every((e) => e.fields.isPlayer));
   assert.ok(personas[0].imageAssetId, 'the persona avatar comes along');
   assert.match(personas[0].fields.appearance, /courier/);
-  // The linked world belongs to Mira; the global one to the whole project.
-  const harbor = p.codex.filter((e) => e.sillytavern && e.sillytavern.file === 'Harbor Town.json');
+  // The linked world belongs to Mira in the library; the global one to the world project.
+  const harbor = libP.codex.filter((e) => e.sillytavern && e.sillytavern.file === 'Harbor Town.json');
   assert.ok(harbor.length >= 1 && harbor.every((e) => e.lore.scope === 'character' && e.lore.ownerId === mira.id));
+  assert.ok(!p.codex.some((e) => e.sillytavern && e.sillytavern.file === 'Harbor Town.json'), 'the linked book stays with the character');
   const global = p.codex.filter((e) => e.sillytavern && e.sillytavern.file === 'Global Lore.json');
   assert.ok(global.length >= 1 && global.every((e) => !e.lore || e.lore.scope !== 'character'));
-  // Group with both members and its chat with the group settings.
+  // Group with both members and its chat with the group settings (in the world).
   const groups = p.ext.sillytavern.groups;
   assert.equal(groups.length, 1);
   assert.equal(groups[0].memberIds.length, 2);
@@ -138,7 +150,7 @@ test('one world with everyone: cards, lorebooks, personas, groups, chats and pre
   assert.equal(groupChat.group.selfReply, false);
   assert.ok(groupChat.castIds.length >= 2);
   const solo = p.play.sessions.find((s) => !s.group);
-  assert.ok(solo.castIds.includes(mira.id), 'the chat knows its character');
+  assert.ok(solo.castIds.includes(byName(p, 'Mira Vale')[0].id), 'the chat knows its character (the world copy)');
   assert.equal(solo.playerId, personas[0].id, 'the chat\'s user is the imported persona');
   // Presets: a prompt stack + sampler from the chat preset, a sampler from the text settings.
   const kinds = [...app.presets.keys()].map((k) => k.split(':')[0]).sort();
@@ -156,17 +168,20 @@ test('re-import of the same folder is "already here" and adds nothing', async ()
   const files = fixtureFiles();
   const app = fakeSink();
   const first = await runStImport({ source: fakeSource(files).source, sink: app.sink, loadChatIo: chatIo });
-  const before = deepClone([...app.projects.values()][0]);
+  const before = new Map([...app.projects.values()].map((p) => [p.id, deepClone(p)]));
   const presetCount = app.presets.size;
   const assets = app.assets;
   const second = await runStImport({ source: fakeSource(files).source, sink: app.sink, ledger: first.ledger, loadChatIo: chatIo });
-  assert.equal(second.projects.length, 1);
-  assert.equal(second.projects[0].id, before.id);
-  assert.equal(second.projects[0].isNew, false);
-  const after = app.projects.get(before.id);
-  assert.equal(after.codex.length, before.codex.length);
-  assert.equal(after.play.sessions.length, before.play.sessions.length);
-  assert.equal(after.ext.sillytavern.groups.length, 1);
+  assert.equal(second.projects.length, before.size);
+  for (const ref of second.projects) {
+    const prior = before.get(ref.id);
+    assert.ok(prior && !ref.isNew, `${ref.title} found again`);
+    const after = app.projects.get(ref.id);
+    assert.equal(after.codex.length, prior.codex.length, `${ref.title} codex unchanged`);
+    assert.equal(after.play.sessions.length, prior.play.sessions.length, `${ref.title} sessions unchanged`);
+  }
+  const world = [...app.projects.values()].find((p) => (p.ext.sillytavern.groups || []).length);
+  assert.equal(world.ext.sillytavern.groups.length, 1);
   assert.equal(app.presets.size, presetCount);
   assert.equal(app.assets, assets, 'no picture saved twice');
   const s = statuses(second);
@@ -187,27 +202,26 @@ test('a changed card comes in again next to the earlier copy', async () => {
   assert.match(tom.reason, /earlier copy/);
 });
 
-test('one project per character, plus one per group', async () => {
+test('the old per-character shape lands in the characters library, never in stories', async () => {
   const { source } = fakeSource(fixtureFiles());
   const app = fakeSink();
   const report = await runStImport({ source, sink: app.sink, shape: 'per-character', loadChatIo: chatIo });
-  assert.equal(report.projects.length, 4);
+  assert.equal(report.projects.length, 2, 'library + world only');
   const projects = [...app.projects.values()];
-  const mira = projects.find((p) => p.title === 'Mira Vale');
-  const tom = projects.find((p) => p.title === 'Old Tom');
-  const crew = projects.find((p) => p.title === 'Harbour crew');
-  assert.ok(mira && tom && crew);
-  assert.ok(mira.codex.some((e) => e.sillytavern && e.sillytavern.file === 'Harbor Town.json'));
-  assert.ok(!tom.codex.some((e) => e.sillytavern && e.sillytavern.file === 'Harbor Town.json'), 'a linked book stays with its character');
-  for (const p of projects) {
-    assert.ok(p.codex.some((e) => e.sillytavern && e.sillytavern.file === 'Global Lore.json'), `${p.title} has the global book`);
-    assert.ok(p.codex.some((e) => e.name === 'Wren' && e.fields.isPlayer), `${p.title} has the persona`);
-  }
-  assert.equal(mira.play.sessions.length, 1);
-  assert.equal(crew.play.sessions.length, 1);
-  assert.equal(crew.ext.sillytavern.groups[0].memberIds.length, 2);
+  const lib = projects.find((p) => p.ext.libraryKind === 'characters');
+  const world = projects.find((p) => p.ext.libraryKind !== 'characters');
+  assert.ok(lib && world);
+  assert.ok(!projects.some((p) => p.title === 'Mira Vale' || p.title === 'Old Tom'), 'no story named after a character');
+  assert.ok(byName(lib, 'Mira Vale')[0] && byName(lib, 'Old Tom').length === 1 && byName(lib, 'Juniper').length === 1);
+  assert.ok(lib.codex.some((e) => e.sillytavern && e.sillytavern.file === 'Harbor Town.json'), 'the linked book stays with its character');
+  assert.ok(!world.codex.some((e) => e.sillytavern && e.sillytavern.file === 'Harbor Town.json'));
+  assert.ok(world.codex.some((e) => e.sillytavern && e.sillytavern.file === 'Global Lore.json'), 'the world has the global book');
+  assert.ok(lib.codex.some((e) => e.name === 'Wren' && e.fields.isPlayer), 'the library has the persona');
+  assert.equal(world.play.sessions.length, 2, 'solo and group chats play in the world');
+  assert.equal(world.ext.sillytavern.groups[0].memberIds.length, 2);
   // Second run: every project found again, nothing new.
   const again = await runStImport({ source: fakeSource(fixtureFiles()).source, sink: app.sink, shape: 'per-character', ledger: report.ledger, loadChatIo: chatIo });
+  assert.equal(again.projects.length, 2);
   assert.equal(again.projects.filter((p) => p.isNew).length, 0);
   assert.equal(statuses(again).imported, undefined);
 });
@@ -226,7 +240,7 @@ test('backgrounds become places with a gallery picture only when ticked', async 
   const { source } = fakeSource(fixtureFiles());
   const app = fakeSink();
   const report = await runStImport({ source, sink: app.sink, selection: { ...defaultSelection(), backgrounds: true }, loadChatIo: chatIo });
-  const p = app.projects.get(report.projects[0].id);
+  const p = app.projects.get(report.projects.find((x) => x.libraryKind !== 'characters').id);
   const place = p.codex.find((e) => e.type === 'location');
   assert.equal(place.name, 'harbour at night');
   assert.ok(place.imageAssetId);
@@ -274,7 +288,9 @@ test('dropped files go through the same core (folder drop and loose files)', asy
   assert.ok(!Object.values(scan.kinds).flat().some((f) => f.name === 'secrets.json'));
   const app = fakeSink();
   const report = await runStImport({ source: filesSource(scan), scan, sink: app.sink, loadChatIo: chatIo });
-  const p = app.projects.get(report.projects[0].id);
+  const p = app.projects.get(report.projects.find((x) => x.libraryKind !== 'characters').id);
+  const lib = app.projects.get(report.projects.find((x) => x.libraryKind === 'characters').id);
+  assert.ok(lib.codex.some((e) => e.name === 'Mira Vale'), 'characters from the dropped folder land in the library');
   assert.ok(p.codex.some((e) => e.name === 'Wren'), 'personas from a dropped settings.json');
   assert.equal(p.play.sessions.length, 2);
 
@@ -329,7 +345,7 @@ test('launcher source: scan and file reads through the read-only endpoints', asy
 test('helpers: hash, ledger, counts, scan normalising', () => {
   assert.equal(contentHash(new Uint8Array([1, 2, 3])), contentHash(new Uint8Array([1, 2, 3])));
   assert.notEqual(contentHash(new Uint8Array([1, 2, 3])), contentHash(new Uint8Array([1, 2, 4])));
-  assert.deepEqual(normalizeLedger(null).projects, { world: null, chars: {}, groups: {} });
+  assert.deepEqual(normalizeLedger(null).projects, { world: null, charsLibrary: null, chars: {}, groups: {} });
   assert.equal(normalizeLedger(null).id, 'sillytavern-imports');
   const empty = normalizeScan({}, 'x');
   assert.equal(empty.user, '');

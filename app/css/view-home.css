@@ -27,6 +27,8 @@
 .home-tools .sf-input { width: 220px; }
 
 .home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s-4); }
+.home-char-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.home-char-card .home-cover-letter { font-size: clamp(48px, 6vw, 80px); }
 .home-starters { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--s-4); }
 .home-loading, .home-none { padding: var(--s-5) 0; font-size: 13px; }
 .home-empty { padding: var(--s-6) 0; }
@@ -45,6 +47,17 @@
   opacity: .78; transition: opacity var(--t-fast) var(--ease);
 }
 .home-card:hover .sf-card-actions .sf-iconbtn, .home-card:focus-within .sf-card-actions .sf-iconbtn { opacity: 1; color: var(--text); }
+/* Mass-select mode (0.4.5): a check circle on each world card, top-left opposite the menu. */
+.home-card-check {
+  position: absolute; top: 8px; left: 8px; z-index: 2;
+  display: flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 50%;
+  border: 1.5px solid var(--text-faint);
+  background: color-mix(in srgb, var(--bg) 62%, transparent); color: transparent;
+}
+.home-card-check[hidden] { display: none; }
+.home-card-check.is-on { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.home-card:has(> .home-card-check.is-on) { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* Covers ---------------------------------------------------------------------------------- */
 .home-media { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--bg); }
@@ -85,7 +98,7 @@
   .home-actions .sf-btn { flex: 1 1 auto; justify-content: center; }
   .home-tools { width: 100%; }
   .home-tools .sf-input { flex: 1; width: auto; min-width: 0; }
-  .home-grid, .home-starters { grid-template-columns: 1fr; }
+  .home-grid, .home-char-grid, .home-starters { grid-template-columns: 1fr; }
 }
 
 /* A cover picture replaces the letter (the letter is the stand-in for a story with no cover). */
