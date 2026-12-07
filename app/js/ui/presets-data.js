@@ -272,7 +272,7 @@ export function presetImport(json, { kind = '', has = () => false } = {}) {
 
 // SillyTavern markers that become slots or the history position (cards-lore.js maps them).
 const ST_HANDLED = ['chatHistory', 'worldInfoBefore', 'worldInfoAfter', 'charDescription', 'charPersonality', 'scenario', 'personaDescription'];
-const ST_SAMPLER_KEYS = ['temperature', 'top_p', 'top_k', 'min_p', 'repetition_penalty', 'frequency_penalty', 'presence_penalty', 'openai_max_tokens', 'max_tokens'];
+const ST_SAMPLER_KEYS = ['temperature', 'top_p', 'top_k', 'min_p', 'repetition_penalty', 'frequency_penalty', 'presence_penalty', 'openai_max_tokens', 'max_tokens', 'reasoning_effort'];
 
 /**
  * What a SillyTavern preset import kept and what it left out, for the report shown after import.

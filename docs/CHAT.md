@@ -141,6 +141,13 @@ off by default. Each message's menu has Fix the format and Rewrite; `/check` and
 other WooJuice tools. Adventures run on the game master stack (WooJuice adapted to a narrator and a
 game table), writing on the Story preset. Every block is editable in Presets.
 
+Each mode has its own preset set (Bible > "Chat, play and voice", 0.4.4): the chat stack, chat
+sampler and chat style are independent of the writing stack, sampler and prose style, adventures
+have their own three, and a voice call can carry its own sampler. Anything left unset follows the
+writing pick, and the stacks fall back to their built-ins (WooJuice chat, game master, WooJuice
+speech). The chat style speaks only when its slot is switched on in the chat stack (Presets), so a
+default chat carries no prose-style block at all.
+
 ## Coming from SillyTavern
 
 | SillyTavern | Story Forge |

@@ -8,7 +8,7 @@ import { normRecall } from './lore-settings.js';
 import { generateJson } from './json.js';
 import { resolveRole, getKey, firstRunSettings } from './settings.js';
 import { createPresets } from './presets.js';
-import { buildProse, buildUtility, sessionHistory, storyHistory } from './prompt.js';
+import { buildProse, buildUtility, resolveSamplerId, sessionHistory, storyHistory } from './prompt.js';
 import { newProject } from './schema.js';
 import { wordCount, estimateTokens } from './util.js';
 import { LENGTHS, UTILITY_PARAMS } from '../data/index.js';
@@ -380,8 +380,10 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
         }
         if (vars.words === undefined || vars.words === '') vars.words = words;
       }
+      // Per-mode samplers (0.4.4): writing, chat, adventure and voice calls each carry their own;
+      // opts.session decides the lane, unset lanes fall back to the writing sampler.
       const sampler = kind === 'prose'
-        ? ((ctx.presets.get('sampler', project && project.settings && project.settings.samplerId) || {}).params || {})
+        ? ((ctx.presets.get('sampler', resolveSamplerId(project && project.settings, opts.session)) || {}).params || {})
         : UTILITY_PARAMS;
       const params = { ...sampler, ...(task.params || {}), ...(opts.params || {}) };
       let maxTokens = opts.params && opts.params.max_tokens;

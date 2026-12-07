@@ -7,7 +7,7 @@
 
 import { newSession, newMsg, msgText, getEntry, touch } from './schema.js';
 import { nowIso, renderMacros } from './util.js';
-import { sessionHistory, castInPlay, greetingsFor, resolveStack } from './prompt.js';
+import { sessionHistory, castInPlay, greetingsFor, resolveSamplerId, resolveStack } from './prompt.js';
 import { playerName, formatInput, characterTerms, findTerms, renderEntry } from './prompt-render.js';
 import { updateSessionSummary, transcript } from './memory.js';
 import { joinContinuation } from './context-text.js';
@@ -124,8 +124,9 @@ async function runReply(ctx, project, session, {
   const turns = history || sessionHistory(project, session, uptoMsgId ? { uptoMsgId } : {});
   const params = {};
   if (group && speaker) {
+    // The lane sampler for this session (group stop strings ride on its params), as in context.js.
     const sampler = ctx.presets && typeof ctx.presets.get === 'function'
-      ? (ctx.presets.get('sampler', project.settings && project.settings.samplerId) || {}) : {};
+      ? (ctx.presets.get('sampler', resolveSamplerId(project.settings, view)) || {}) : {};
     const base = sampler.params && Array.isArray(sampler.params.stop) ? sampler.params.stop : [];
     params.stop = stopStrings(project, session, speaker.id, { base });
   }

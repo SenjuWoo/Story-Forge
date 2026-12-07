@@ -341,6 +341,8 @@ export function importSTPreset(json) {
     const v = j[from] !== undefined ? j[from] : j[to];
     if (typeof v === 'number' && Number.isFinite(v)) sampler[to] = v;
   }
+  // String-valued sampler fields a SillyTavern preset carries (WooJuice: low / medium).
+  if (typeof j.reasoning_effort === 'string' && j.reasoning_effort) sampler.reasoning_effort = j.reasoning_effort;
   return {
     stack: {
       id: uid('stack_'),

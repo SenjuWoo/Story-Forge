@@ -93,8 +93,15 @@ export function buildChatBody(request, stream) {
     body[k] = v;
   }
   if (request.responseFormat) body.response_format = request.responseFormat;
+  // reasoning_effort (a sampler parameter): OpenRouter takes it as reasoning.effort, other
+  // OpenAI-compatible servers as the flat field. An explicit request.reasoning still wins there.
+  const effort = params.reasoning_effort;
+  if (typeof effort === 'string' && effort && !(request.provider && request.provider.kind === 'openrouter')) {
+    body.reasoning_effort = effort;
+  }
   if (request.provider && request.provider.kind === 'openrouter') {
     if (request.reasoning) body.reasoning = request.reasoning;
+    else if (typeof effort === 'string' && effort) body.reasoning = { effort };
     body.usage = { include: true };
   }
   if (request.extra && typeof request.extra === 'object') Object.assign(body, request.extra);

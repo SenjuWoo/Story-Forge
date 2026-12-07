@@ -1,6 +1,6 @@
 {
   "name": "story-forge",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "private": true,
   "description": "Free, local-first story engine: prose, roleplay, visual novels, manga and living worlds.",
   "type": "module",

@@ -25,7 +25,9 @@ test('newProject has every array and object of the data model', () => {
   assert.deepEqual(p.settings, {
     genreIds: [], ratingId: 'unbound', styleId: 'cinematic', stackId: 'forge', samplerId: 'woojuice', pov: 'third-limited',
     tense: 'past', language: 'English', responseLength: 'medium', customDirective: '', themeId: null,
-    artStyleId: 'anime', livingPresetId: null
+    artStyleId: 'anime', livingPresetId: null,
+    chatStackId: null, playStackId: null, chatSamplerId: null, playSamplerId: null, callSamplerId: null,
+    chatStyleId: null, playStyleId: null
   });
   assert.deepEqual(p.world, { name: '', summary: '', era: '', tone: '', rules: '', themes: [], visualStyle: '' });
   assert.deepEqual(p.codex, []);

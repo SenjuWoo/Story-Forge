@@ -3,6 +3,22 @@
 Why Story Forge is the way it is. Newest first. A decision stays until a later entry replaces it;
 where a rule is enforced, the code or test is named.
 
+## 0.4.4
+
+- **Per-mode preset lanes.** Writing, chat/group chat, adventures and voice calls each carry their
+  own stack, sampler and style (`settings.chat*`, `settings.play*`, `settings.callSamplerId`;
+  `resolveStack`/`resolveSamplerId`/`resolveStyleId` in `core/prompt.js`). The lanes existed for
+  stacks since 0.4.0 but `chatStackId`/`playStackId` had no picker (dead settings), and the sampler
+  and style were single project-wide picks, so splitting chat from story meant editing presets per
+  story with no way to keep both. Null means the lane built-in (stacks) or "same as writing"
+  (samplers, styles), which keeps every pre-0.4.4 project byte-identical in behaviour. Pickers are
+  in the Bible; Presets "Use in this story" keeps setting the writing lane only. The curated
+  WooJuice V12.1 / SPEECH sampler values (temperature 1, top-p 0.95, reasoning effort low /
+  medium) are built-ins `woojuice-chat` / `woojuice-speech`; `reasoning_effort` rides as
+  `reasoning.effort` on OpenRouter and flat elsewhere (`buildChatBody`). The chat stack's style
+  slot ships disabled: WooJuice chat has no prose-style block, and the writing style must never
+  leak into a chat by default. Proven by `tests/mode-presets.test.js`.
+
 ## Engineering standard (after 0.1.0)
 
 **One version owner.** `app/js/version.js` owns the version. `VERSION`, `package.json` and the

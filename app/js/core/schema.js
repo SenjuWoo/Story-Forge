@@ -298,7 +298,11 @@ export function newProject(partial = {}) {
   p.settings = fill({
     genreIds: [], ratingId: DEFAULT_RATING_ID, styleId: DEFAULT_STYLE_ID, stackId: DEFAULT_STACK_ID,
     samplerId: DEFAULT_SAMPLER_ID, pov: 'third-limited', tense: 'past', language: 'English', responseLength: 'medium',
-    customDirective: '', themeId: null, artStyleId: DEFAULT_ART_STYLE_ID, livingPresetId: null
+    customDirective: '', themeId: null, artStyleId: DEFAULT_ART_STYLE_ID, livingPresetId: null,
+    // Per-mode lanes (0.4.4): null = the lane's built-in default (stacks) or the writing setting
+    // (samplers, styles). Set in Bible > Chat, play and voice; resolved in core/prompt.js.
+    chatStackId: null, playStackId: null, chatSamplerId: null, playSamplerId: null, callSamplerId: null,
+    chatStyleId: null, playStyleId: null
   }, p.settings);
   p.world = fill({ name: '', summary: '', era: '', tone: '', rules: '', themes: [], visualStyle: '' }, p.world);
   p.codex = p.codex.filter(isObj).map((e) => newEntry(e.type || 'lore', e));

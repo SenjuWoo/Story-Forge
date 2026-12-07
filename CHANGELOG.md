@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.4
+
+### Changed
+- Presets are per mode now, not one set for the whole story: writing, chat and group chat,
+  adventures and voice calls each carry their own prompt stack, sampler and prose style, picked
+  in the Bible ("Chat, play and voice"). Unset lanes follow the writing picks, so existing
+  stories behave exactly as before until you split them. The WooJuice chat samplers are built in
+  (temperature 1, top-p 0.95, reasoning effort low for chat and medium for voice calls), a
+  sampler can carry a reasoning effort, and SillyTavern preset imports keep theirs.
+
 ## 0.4.3
 
 ### Changed

@@ -1566,3 +1566,21 @@ still. Reference: `docs/LIVING.md` ("Regions", "Scene beats").
   `setDark(amount)`; `LivingFrame.beat({ shots, state })`, `set({ ..., beat })`.
 - **Setting**: `sound.animate` living (default) | video | off. Living makes no GPU job; video also
   queues the picture-to-video clip of 6.25.
+
+### 6.28 Amendments in 0.4.4: per-mode presets (binding)
+
+- **Lanes** (`core/prompt.js`): writing (no session), chat (`settings.chat*`), adventure
+  (`settings.play*`) and voice calls (`settings.callSamplerId`, else the chat lane) each resolve
+  their own stack (`resolveStack`), sampler (`resolveSamplerId`) and style (`resolveStyleId`).
+  Unset (null) stacks take the lane built-in (`chat`, `roleplay`, `speech`); unset samplers and
+  styles follow the writing setting, so a project saved before 0.4.4 behaves identically.
+  Pickers live in the Bible ("Chat, play and voice"); Presets "Use in this story" still sets the
+  writing lane.
+- **Samplers**: built-ins `woojuice-chat` and `woojuice-speech` carry the curated WooJuice
+  V12.1 / SPEECH values (temperature 1, top-p 0.95, reasoning effort low / medium). A sampler may
+  carry `reasoning_effort` (Off/minimal/low/medium/high in the editor); `buildChatBody` sends it
+  as `reasoning.effort` to OpenRouter and as the flat field elsewhere, and SillyTavern imports
+  keep it.
+- **Chat style**: the WooJuice chat stack carries a style slot that ships disabled; enabled, it
+  speaks the chat lane's style, never the writing style. The writing style never reaches a chat
+  otherwise.

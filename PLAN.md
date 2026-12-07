@@ -72,6 +72,7 @@ maintainer session.
 |----|------|--------|------------|--------|----------|
 | T40 | Home modes on one screen (Chat, Group chat, Adventure, Write, Simulate), picture fidelity, WooJuice presets everywhere, RPG mode with hot-seat co-op, company scale and the leader role, generated sound (ACE-Step music, AssetForge effects), living scenes and optional clips | complete | T36 | cmd:python -I server/storyforge.py verify | CI and release-verify green @ f54f80e (723 / 109 / 111); assets match SHA256SUMS; real runs in STATE.md Done |
 | T41 | Tooltip flip/edge-align (0.4.1), empty-world forge + parallax damping at depth edges + auto scene pictures (0.4.2), Simulate button names the forge step (0.4.3) | complete | T40 | cmd:node --test tests/ | CI green @ f54f80e; tags v0.4.1, v0.4.2, v0.4.3 |
+| T42 | Per-mode presets (0.4.4): writing, chat, adventure and voice-call lanes each carry their own stack, sampler and style (`chat/playCall*` settings, `resolveSamplerId`/`resolveStyleId`); WooJuice chat/speech samplers from the curated JSONs (temperature 1, top-p 0.95, reasoning effort low/medium); Bible pickers per lane; null = lane default / same as writing | pending | T41 | cmd:python server/storyforge.py verify | - |
 
 ## Assumptions
 

@@ -373,7 +373,7 @@ export async function mount(el, app, params = {}) {
         report.ignoredPrompts.length ? h('div.ps-report-sec', null, h('h4.ps-prev-h', null, 'Prompts left out'), h('ul', null, report.ignoredPrompts.map(li))) : null,
         report.ignoredSettings.length ? h('div.ps-report-sec', null, h('h4.ps-prev-h', null, 'Settings with no equivalent here'),
           h('p.ps-sub.ps-report-keys', null, report.ignoredSettings.slice(0, 40).join(', ') + (report.ignoredSettings.length > 40 ? ` and ${report.ignoredSettings.length - 40} more` : ''))) : null,
-        h('p.ps-sub', null, 'Pick the stack in a story (Use in this story) or as the stack of a session.')),
+        h('p.ps-sub', null, 'Pick the stack per mode in the story Bible (writing, chat, adventure), or here with Use in this story for writing.')),
       actions: [{ label: 'Done', variant: 'primary' }]
     });
   }

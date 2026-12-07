@@ -197,6 +197,8 @@ export async function mount(el, app, params = {}) {
     h('div.bible-settings', null,
       sel('Rating', s.ratingId, app.presets.list('rating').map((r) => ({ value: r.id, label: r.name })), (v) => { s.ratingId = v; }),
       sel('Prose style', s.styleId, app.presets.list('style').map((r) => ({ value: r.id, label: r.name })), (v) => { s.styleId = v; }),
+      sel('Writing stack', s.stackId, app.presets.list('stack').map((r) => ({ value: r.id, label: r.name })), (v) => { s.stackId = v; }),
+      sel('Writing sampler', s.samplerId, app.presets.list('sampler').map((r) => ({ value: r.id, label: r.name })), (v) => { s.samplerId = v; }),
       sel('Point of view', s.pov, POVS.map((p) => ({ value: p.id, label: p.name })), (v) => { s.pov = v; }),
       sel('Tense', s.tense, TENSES.map((p) => ({ value: p.id, label: p.name })), (v) => { s.tense = v; }),
       sel('Passage length', s.responseLength, LENGTHS.map((p) => ({ value: p.id, label: `${p.name} (~${p.words} words)` })), (v) => { s.responseLength = v; }),
@@ -206,6 +208,26 @@ export async function mount(el, app, params = {}) {
         TextInput({ value: s.language || 'English', size: 'sm', ariaLabel: 'Language', onChange: (v) => { s.language = v.trim() || 'English'; app.saveProject(); } }))),
     h('div.bible-setting.bible-setting--wide', null, h('span.bible-label', null, 'Genres'), genreChips()),
     field('directive', 'Your own directive', s, 'customDirective', { multiline: true, placeholder: 'Anything every passage should follow. Sent as its own block.' }));
+
+  // Per-mode lanes (0.4.4): chat, adventure and voice calls carry their own stack, sampler and
+  // style, independent of the writing picks above. Null follows the lane built-in (stacks) or the
+  // writing setting (samplers and styles); the chat style slot itself is off in the WooJuice chat
+  // stack until turned on in Presets.
+  const stackOpts = (fallbackLabel) => [{ value: null, label: fallbackLabel },
+    ...app.presets.list('stack').map((r) => ({ value: r.id, label: r.name }))];
+  const samplerOpts = (fallbackLabel) => [{ value: null, label: fallbackLabel },
+    ...app.presets.list('sampler').map((r) => ({ value: r.id, label: r.name }))];
+  const styleOpts = () => [{ value: null, label: 'Same as writing style' },
+    ...app.presets.list('style').map((r) => ({ value: r.id, label: r.name }))];
+  const lanes = Section({ id: 'lanes', title: 'Chat, play and voice', lede: 'Each mode runs on its own preset set: chat and group chat, adventures, and voice calls never have to share the writing stack, sampler or style above.' },
+    h('div.bible-settings', null,
+      sel('Chat stack', s.chatStackId || null, stackOpts('WooJuice chat (default)'), (v) => { s.chatStackId = v; }),
+      sel('Chat sampler', s.chatSamplerId || null, samplerOpts('Same as writing sampler'), (v) => { s.chatSamplerId = v; }),
+      sel('Chat style', s.chatStyleId || null, styleOpts(), (v) => { s.chatStyleId = v; }),
+      sel('Adventure stack', s.playStackId || null, stackOpts('Game master (default)'), (v) => { s.playStackId = v; }),
+      sel('Adventure sampler', s.playSamplerId || null, samplerOpts('Same as writing sampler'), (v) => { s.playSamplerId = v; }),
+      sel('Adventure style', s.playStyleId || null, styleOpts(), (v) => { s.playStyleId = v; }),
+      sel('Voice call sampler', s.callSamplerId || null, samplerOpts('Same as chat sampler'), (v) => { s.callSamplerId = v; })));
 
   const entryCard = (e) => {
     const sub = e.type === 'character'
@@ -245,7 +267,7 @@ export async function mount(el, app, params = {}) {
     });
   });
 
-  const root = h('div.bible', null, header, opening, world, settings, cast, places, lore, outline);
+  const root = h('div.bible', null, header, opening, world, settings, lanes, cast, places, lore, outline);
   mountNodes(el, root);
 
   const cmd = (id, title, run, icon) => disposers.push(app.commands.register({ id, title, hint: 'Bible', icon, run }));

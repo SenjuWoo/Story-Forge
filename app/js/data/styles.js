@@ -85,7 +85,11 @@ export const LENGTHS = [
 
 export const SAMPLERS = [
   { id: 'precise', name: 'Precise', summary: 'Steady and consistent.', params: { temperature: 0.7, top_p: 0.9 } },
-  { id: 'woojuice', name: 'WooJuice', summary: 'The default: temperature 1, top-p 0.95, as WooJuice V12.1 runs.', params: { temperature: 1, top_p: 0.95 } },
+  { id: 'woojuice', name: 'WooJuice', summary: 'The writing default: temperature 1, top-p 0.95, as WooJuice V12.1 runs.', params: { temperature: 1, top_p: 0.95 } },
+  // The curated chat presets (WooJuice V12.1 / SPEECH), sampler side: same temperature and top-p,
+  // plus the reasoning effort those files carry, so chat never has to share the writing sampler.
+  { id: 'woojuice-chat', name: 'WooJuice chat', summary: 'Chat and group chat: temperature 1, top-p 0.95, reasoning effort low (WooJuice V12.1).', params: { temperature: 1, top_p: 0.95, reasoning_effort: 'low' } },
+  { id: 'woojuice-speech', name: 'WooJuice speech', summary: 'Voice calls: temperature 1, top-p 0.95, reasoning effort medium (WooJuice V12.1 SPEECH).', params: { temperature: 1, top_p: 0.95, reasoning_effort: 'medium' } },
   { id: 'balanced', name: 'Balanced', summary: 'A touch steadier than WooJuice.', params: { temperature: 0.95, top_p: 0.95 } },
   { id: 'creative', name: 'Creative', summary: 'Riskier word choice, more surprise.', params: { temperature: 1.15, top_p: 0.97, min_p: 0.03 } },
   { id: 'wild', name: 'Wild', summary: 'Unhinged. Expect a mess sometimes.', params: { temperature: 1.4, top_p: 0.98, min_p: 0.05, repetition_penalty: 1.05 } }

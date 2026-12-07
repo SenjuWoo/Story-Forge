@@ -140,11 +140,29 @@ function genreForm(app, draft, builtin, onDirty) {
 
 function samplerForm(app, draft, builtin, onDirty) {
   if (!draft.params || typeof draft.params !== 'object') draft.params = {};
+  // Reasoning effort is a named level, not a slider value: Off, then the levels providers accept
+  // (WooJuice V12.1 runs low, SPEECH medium). Sent as reasoning.effort on OpenRouter, flat elsewhere.
+  const effort = Field({ label: 'Reasoning effort', hint: 'How much hidden thinking a reasoning model spends before answering. Off sends nothing.' },
+    Select({
+      value: draft.params.reasoning_effort || null,
+      ariaLabel: 'Reasoning effort',
+      options: [
+        { value: null, label: 'Off' },
+        { value: 'minimal', label: 'Minimal' },
+        { value: 'low', label: 'Low' },
+        { value: 'medium', label: 'Medium' },
+        { value: 'high', label: 'High' }
+      ],
+      onChange: (v) => {
+        if (v) draft.params.reasoning_effort = v; else delete draft.params.reasoning_effort;
+        onDirty();
+      }
+    }));
   return [
     block('About', null,
       textField(draft, 'name', { label: 'Name', wide: false }, onDirty),
       textField(draft, 'summary', { label: 'Summary', wide: false, multiline: true, rows: 1, maxRows: 4 }, onDirty)),
-    block('Parameters', 'Switched-off values are not sent, so the provider\'s own default applies.', ParamsEditor(draft, { keepEmpty: true }, onDirty))
+    block('Parameters', 'Switched-off values are not sent, so the provider\'s own default applies.', ParamsEditor(draft, { keepEmpty: true }, onDirty), effort)
   ];
 }
 

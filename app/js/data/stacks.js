@@ -251,6 +251,9 @@ export const STACKS = [
     blocks: [
       t('chat-main', 'Main (WooJuice V12.1)', CHAT_MAIN),
       s('rating', 'Content rating (NSFW)'),
+      // Off by default: WooJuice chat carries no prose-style block. Turn it on in Presets and the
+      // slot speaks the chat lane's own style (Bible > Chat style), never the writing style.
+      s('style', 'Style (chat voice)', { enabled: false }),
       s('custom', 'Your own directive'),
       s('world', 'World', { content: 'Details of the fictional world the RP is set in:\n{{content}}' }),
       s('persona', 'Who the reader plays'),

@@ -204,6 +204,34 @@ export function resolveStack(reg, project, stackId, session) {
   return reg.get('stack', s.playStackId || (own && !WRITING_ONLY_STACKS.has(own) ? own : DEFAULT_PLAY_STACK_ID));
 }
 
+/**
+ * The sampler for a call (0.4.4 per-mode presets): writing has no session and uses `samplerId`;
+ * a chat uses `chatSamplerId`, an adventure `playSamplerId`, a voice call `callSamplerId` (then
+ * the chat sampler), each falling back to the writing sampler when unset (null). A caller-supplied
+ * params object still merges over the result in core/context.js.
+ */
+export function resolveSamplerId(settings, session) {
+  const s = settings || {};
+  if (session && session.mode === 'chat') {
+    if (session.call && s.callSamplerId) return s.callSamplerId;
+    return s.chatSamplerId || s.samplerId || null;
+  }
+  if (session) return s.playSamplerId || s.samplerId || null;
+  return s.samplerId || null;
+}
+
+/**
+ * The prose style for a call: a chat its own `chatStyleId`, an adventure its `playStyleId`, both
+ * falling back to the writing `styleId`. The chat stack ships without an enabled style slot, so a
+ * chat style only speaks when the user turns that slot on in the stack editor.
+ */
+export function resolveStyleId(settings, session) {
+  const s = settings || {};
+  if (session && session.mode === 'chat') return s.chatStyleId || s.styleId || null;
+  if (session) return s.playStyleId || s.styleId || null;
+  return s.styleId || null;
+}
+
 function baseMacros(project, session, cast) {
   const s = (project && project.settings) || {};
   const player = playerName(project, session);
@@ -233,8 +261,8 @@ function wrapHeading(heading, content, render) {
   return heading && heading.includes('{{content}}') ? render(heading).split('{{content}}').join(content) : content;
 }
 
-function styleSlot(reg, settings) {
-  const style = reg.get('style', settings.styleId);
+function styleSlot(reg, settings, session) {
+  const style = reg.get('style', resolveStyleId(settings, session));
   const pov = POVS.find((p) => p.id === settings.pov) || POVS.find((p) => p.id === 'third-limited');
   const line = `Point of view: ${pov ? pov.line : str(settings.pov)}. Tense: ${settings.tense || 'past'}. Language: ${settings.language || 'English'}.`;
   return [str(style && style.directive), line].filter(Boolean).join('\n');
@@ -454,7 +482,7 @@ export function buildProse(opts) {
   const slotContent = (slot) => {
     switch (slot) {
       case 'rating': return R(str(reg.get('rating', settings.ratingId).directive));
-      case 'style': return R(styleSlot(reg, settings));
+      case 'style': return R(styleSlot(reg, settings, session));
       case 'genre': return R((settings.genreIds || []).filter((id) => reg.has('genre', id))
         .map((id) => str(reg.get('genre', id).directive)).filter(Boolean).join('\n'));
       case 'custom': return [...loreAt('note_top'), R(str(settings.customDirective)), ...loreAt('note_bottom')].filter(Boolean).join('\n\n');
