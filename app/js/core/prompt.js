@@ -7,7 +7,7 @@ import { expandMacros } from './macros.js';
 import { blockText, msgText, getEntry } from './schema.js';
 import { createPresets } from './presets.js';
 import {
-  POVS, SLOT_HEADINGS, UNNAMED_PLAYER, DEFAULT_STACK_ID, DEFAULT_PLAY_STACK_ID, DEFAULT_CHAT_STACK_ID, DEFAULT_CALL_STACK_ID, JSON_SYSTEM, TEXT_SYSTEM, VISION_SYSTEM, DEFAULT_RATING_ID,
+  POVS, SLOT_HEADINGS, UNNAMED_PLAYER, DEFAULT_STACK_ID, DEFAULT_PLAY_STACK_ID, DEFAULT_CHAT_STACK_ID, DEFAULT_CALL_STACK_ID, DEFAULT_RPG_STACK_ID, DEFAULT_SIM_STACK_ID, JSON_SYSTEM, TEXT_SYSTEM, VISION_SYSTEM, DEFAULT_RATING_ID,
   LORE_HEADINGS
 } from '../data/index.js';
 import {
@@ -189,46 +189,86 @@ function chatValues(session, generationType) {
 const WRITING_ONLY_STACKS = new Set([DEFAULT_STACK_ID, 'novelist']);
 
 /**
- * The stack for a call (SPEC 6.3): the caller's, else for writing the project's; in play the
- * session's own, else a chat on a voice call -> WooJuice speech, a chat -> the project's chat stack
- * or WooJuice chat, an adventure -> the project's play stack, a stack the project picked that is not
- * writing-only, or the game master.
+ * The preset lane for a call (0.4.6): sessions decide chat/adventure first; task families carry
+ * their own lanes next (visual novel scripts, the living world, RPG mode), so each mode resolves
+ * its own stack, sampler and style. Writing (no session, ordinary prose task) is the fallback.
  */
-export function resolveStack(reg, project, stackId, session) {
+export function presetLane(taskId, session) {
+  if (session && session.mode === 'chat') return session.call ? 'call' : 'chat';
+  const t = String(taskId || '');
+  if (t.startsWith('vn.')) return 'vn';
+  if (t.startsWith('sim.')) return 'sim';
+  if (t.startsWith('rpg.')) return 'rpg';
+  if (session) return 'play';
+  return 'write';
+}
+
+/** The project settings key holding each lane's sampler (0.4.6). */
+export const LANE_SAMPLER_KEYS = {
+  vn: 'vnSamplerId', sim: 'simSamplerId', rpg: 'rpgSamplerId',
+  play: 'playSamplerId', chat: 'chatSamplerId', call: 'callSamplerId', write: 'samplerId'
+};
+
+/**
+ * The stack for a call (SPEC 6.3, 6.28, 6.29): the caller's, else the session's own; then by lane:
+ * a voice call -> WooJuice speech, a chat -> the chat lane (WooJuice chat), an RPG turn -> the RPG
+ * lane, a living-world scene -> the world lane, an adventure -> the play lane, writing -> the
+ * project's own stack. Unset lane stacks (null) take their built-in default.
+ */
+export function resolveStack(reg, project, stackId, session, taskId) {
   if (stackId) return reg.get('stack', stackId);
   const s = (project && project.settings) || {};
   const own = s.stackId;
-  if (!session) return reg.get('stack', own || DEFAULT_STACK_ID);
-  if (session.stackId) return reg.get('stack', session.stackId);
-  if (session.mode === 'chat') return reg.get('stack', session.call ? DEFAULT_CALL_STACK_ID : (s.chatStackId || DEFAULT_CHAT_STACK_ID));
+  if (session && session.stackId) return reg.get('stack', session.stackId);
+  const lane = presetLane(taskId, session);
+  if (lane === 'call') return reg.get('stack', DEFAULT_CALL_STACK_ID);
+  if (lane === 'chat') return reg.get('stack', s.chatStackId || DEFAULT_CHAT_STACK_ID);
+  if (lane === 'rpg') return reg.get('stack', s.rpgStackId || DEFAULT_RPG_STACK_ID);
+  if (lane === 'sim') return reg.get('stack', s.simStackId || DEFAULT_SIM_STACK_ID);
+  if (!session && lane !== 'sim' && lane !== 'rpg') return reg.get('stack', own || DEFAULT_STACK_ID);
   return reg.get('stack', s.playStackId || (own && !WRITING_ONLY_STACKS.has(own) ? own : DEFAULT_PLAY_STACK_ID));
 }
 
 /**
- * The sampler for a call (0.4.4 per-mode presets): writing has no session and uses `samplerId`;
- * a chat uses `chatSamplerId`, an adventure `playSamplerId`, a voice call `callSamplerId` (then
- * the chat sampler), each falling back to the writing sampler when unset (null). A caller-supplied
- * params object still merges over the result in core/context.js.
+ * The sampler for a call, by lane (0.4.6, extending 0.4.4): writing `samplerId`, chat
+ * `chatSamplerId`, adventure `playSamplerId`, voice call `callSamplerId` (then the chat
+ * sampler), RPG `rpgSamplerId`, living world `simSamplerId`, visual novel `vnSamplerId`, each
+ * falling back to the writing sampler when unset (null).
  */
-export function resolveSamplerId(settings, session) {
+export function resolveSamplerId(settings, session, taskId) {
   const s = settings || {};
-  if (session && session.mode === 'chat') {
-    if (session.call && s.callSamplerId) return s.callSamplerId;
-    return s.chatSamplerId || s.samplerId || null;
-  }
-  if (session) return s.playSamplerId || s.samplerId || null;
-  return s.samplerId || null;
+  const lane = presetLane(taskId, session);
+  if (lane === 'call') return s.callSamplerId || s.chatSamplerId || s.samplerId || null;
+  if (lane === 'write') return s.samplerId || null;
+  return s[LANE_SAMPLER_KEYS[lane]] || s.samplerId || null;
 }
 
 /**
- * The prose style for a call: a chat its own `chatStyleId`, an adventure its `playStyleId`, both
- * falling back to the writing `styleId`. The chat stack ships without an enabled style slot, so a
- * chat style only speaks when the user turns that slot on in the stack editor.
+ * The lane's own sampler id when the user set one explicitly (null otherwise). An explicit lane
+ * sampler overrides a task's built-in temperatures (core/context.js); an unset lane keeps the
+ * task's tuned values.
  */
-export function resolveStyleId(settings, session) {
+export function explicitLaneSamplerId(settings, session, taskId) {
   const s = settings || {};
-  if (session && session.mode === 'chat') return s.chatStyleId || s.styleId || null;
-  if (session) return s.playStyleId || s.styleId || null;
+  const lane = presetLane(taskId, session);
+  if (lane === 'call') return s.callSamplerId || s.chatSamplerId || null;
+  if (lane === 'write') return null;
+  return s[LANE_SAMPLER_KEYS[lane]] || null;
+}
+
+/**
+ * The prose style for a call, by lane: chat its `chatStyleId`, adventure its `playStyleId`, RPG
+ * its `rpgStyleId`, the living world its `simStyleId`, each falling back to the writing `styleId`.
+ * The chat stack ships without an enabled style slot, so a chat style only speaks when the user
+ * turns that slot on in the stack editor.
+ */
+export function resolveStyleId(settings, session, taskId) {
+  const s = settings || {};
+  const lane = presetLane(taskId, session);
+  if (lane === 'chat' || lane === 'call') return s.chatStyleId || s.styleId || null;
+  if (lane === 'rpg') return s.rpgStyleId || s.styleId || null;
+  if (lane === 'sim') return s.simStyleId || s.styleId || null;
+  if (lane === 'play') return s.playStyleId || s.styleId || null;
   return s.styleId || null;
 }
 
@@ -261,8 +301,8 @@ function wrapHeading(heading, content, render) {
   return heading && heading.includes('{{content}}') ? render(heading).split('{{content}}').join(content) : content;
 }
 
-function styleSlot(reg, settings, session) {
-  const style = reg.get('style', resolveStyleId(settings, session));
+function styleSlot(reg, settings, session, taskId) {
+  const style = reg.get('style', resolveStyleId(settings, session, taskId));
   const pov = POVS.find((p) => p.id === settings.pov) || POVS.find((p) => p.id === 'third-limited');
   const line = `Point of view: ${pov ? pov.line : str(settings.pov)}. Tense: ${settings.tense || 'past'}. Language: ${settings.language || 'English'}.`;
   return [str(style && style.directive), line].filter(Boolean).join('\n');
@@ -307,7 +347,7 @@ export function buildProse(opts) {
   const reg = opts.presets || createPresets();
   const task = reg.task(taskId);
   const settings = project.settings || {};
-  const stack = resolveStack(reg, project, stackId, session);
+  const stack = resolveStack(reg, project, stackId, session, taskId);
   const blocks = (stack.blocks || []).filter((b) => b && b.enabled !== false);
   const hasSlot = (slot) => blocks.some((b) => b.kind === 'slot' && b.slot === slot);
   const available = Math.max(0, Math.floor(contextTokens - maxOutputTokens - 64));
@@ -482,7 +522,7 @@ export function buildProse(opts) {
   const slotContent = (slot) => {
     switch (slot) {
       case 'rating': return R(str(reg.get('rating', settings.ratingId).directive));
-      case 'style': return R(styleSlot(reg, settings, session));
+      case 'style': return R(styleSlot(reg, settings, session, taskId));
       case 'genre': return R((settings.genreIds || []).filter((id) => reg.has('genre', id))
         .map((id) => str(reg.get('genre', id).directive)).filter(Boolean).join('\n'));
       case 'custom': return [...loreAt('note_top'), R(str(settings.customDirective)), ...loreAt('note_bottom')].filter(Boolean).join('\n\n');

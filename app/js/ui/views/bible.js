@@ -219,7 +219,7 @@ export async function mount(el, app, params = {}) {
     ...app.presets.list('sampler').map((r) => ({ value: r.id, label: r.name }))];
   const styleOpts = () => [{ value: null, label: 'Same as writing style' },
     ...app.presets.list('style').map((r) => ({ value: r.id, label: r.name }))];
-  const lanes = Section({ id: 'lanes', title: 'Chat, play and voice', lede: 'Each mode runs on its own preset set: chat and group chat, adventures, and voice calls never have to share the writing stack, sampler or style above.' },
+  const lanes = Section({ id: 'lanes', title: 'Presets by mode', lede: 'Each mode runs on its own preset set: chat and group chat, adventures, RPG mode, the living world, visual novels and voice calls never have to share the writing stack, sampler or style above.' },
     h('div.bible-settings', null,
       sel('Chat stack', s.chatStackId || null, stackOpts('WooJuice chat (default)'), (v) => { s.chatStackId = v; }),
       sel('Chat sampler', s.chatSamplerId || null, samplerOpts('Same as writing sampler'), (v) => { s.chatSamplerId = v; }),
@@ -227,6 +227,13 @@ export async function mount(el, app, params = {}) {
       sel('Adventure stack', s.playStackId || null, stackOpts('Game master (default)'), (v) => { s.playStackId = v; }),
       sel('Adventure sampler', s.playSamplerId || null, samplerOpts('Same as writing sampler'), (v) => { s.playSamplerId = v; }),
       sel('Adventure style', s.playStyleId || null, styleOpts(), (v) => { s.playStyleId = v; }),
+      sel('RPG stack', s.rpgStackId || null, stackOpts('RPG game master (default)'), (v) => { s.rpgStackId = v; }),
+      sel('RPG sampler', s.rpgSamplerId || null, samplerOpts('Same as writing sampler'), (v) => { s.rpgSamplerId = v; }),
+      sel('RPG style', s.rpgStyleId || null, styleOpts(), (v) => { s.rpgStyleId = v; }),
+      sel('Living world stack', s.simStackId || null, stackOpts('Living world (default)'), (v) => { s.simStackId = v; }),
+      sel('Living world sampler', s.simSamplerId || null, samplerOpts('Same as writing sampler'), (v) => { s.simSamplerId = v; }),
+      sel('Living world style', s.simStyleId || null, styleOpts(), (v) => { s.simStyleId = v; }),
+      sel('Visual novel sampler', s.vnSamplerId || null, samplerOpts('Same as writing sampler'), (v) => { s.vnSamplerId = v; }),
       sel('Voice call sampler', s.callSamplerId || null, samplerOpts('Same as chat sampler'), (v) => { s.callSamplerId = v; })));
 
   const entryCard = (e) => {

@@ -126,7 +126,7 @@ async function runReply(ctx, project, session, {
   if (group && speaker) {
     // The lane sampler for this session (group stop strings ride on its params), as in context.js.
     const sampler = ctx.presets && typeof ctx.presets.get === 'function'
-      ? (ctx.presets.get('sampler', resolveSamplerId(project.settings, view)) || {}) : {};
+      ? (ctx.presets.get('sampler', resolveSamplerId(project.settings, view, taskId)) || {}) : {};
     const base = sampler.params && Array.isArray(sampler.params.stop) ? sampler.params.stop : [];
     params.stop = stopStrings(project, session, speaker.id, { base });
   }

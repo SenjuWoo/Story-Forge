@@ -3,6 +3,19 @@
 Why Story Forge is the way it is. Newest first. A decision stays until a later entry replaces it;
 where a rule is enforced, the code or test is named.
 
+## 0.4.6
+
+- **Task lanes beside session lanes.** `presetLane(taskId, session)` in `core/prompt.js`: chat
+  sessions are chat/call, other sessions play, but `rpg.*`, `sim.*` and `vn.*` tasks carry their
+  own lanes, so RPG mode, the living world and visual novels resolve their own stack, sampler and
+  style instead of riding the adventure or writing presets. Built-in stacks `rpg` and `worldsim`
+  adapt the WooJuice V12.1 discipline (sheets and dice are truth and outcomes stick for RPG;
+  events kept exact and dramatised for the living world) with the usual rating slot. The VN lane
+  is a sampler lane (scripts are JSON tasks; the wording is the editable task prompt), and an
+  explicitly set lane sampler overrides a JSON task's built-in temperatures while its ceilings
+  stand (`core/context.js`). Unset lanes keep previous behaviour exactly. Proven by
+  `tests/mode-presets.test.js`.
+
 ## 0.4.4
 
 - **Per-mode preset lanes.** Writing, chat/group chat, adventures and voice calls each carry their

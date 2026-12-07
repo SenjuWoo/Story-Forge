@@ -141,12 +141,28 @@ off by default. Each message's menu has Fix the format and Rewrite; `/check` and
 other WooJuice tools. Adventures run on the game master stack (WooJuice adapted to a narrator and a
 game table), writing on the Story preset. Every block is editable in Presets.
 
-Each mode has its own preset set (Bible > "Chat, play and voice", 0.4.4): the chat stack, chat
+Each mode has its own preset set (Bible > "Presets by mode", 0.4.4; RPG, living-world and
+visual-novel lanes added in 0.4.6): the chat stack, chat
 sampler and chat style are independent of the writing stack, sampler and prose style, adventures
-have their own three, and a voice call can carry its own sampler. Anything left unset follows the
-writing pick, and the stacks fall back to their built-ins (WooJuice chat, game master, WooJuice
-speech). The chat style speaks only when its slot is switched on in the chat stack (Presets), so a
+have their own three, RPG mode has its own three (its game master stack by default), the living
+world has its stack, sampler and style for its scenes and direction, visual novels have their own
+sampler for their script calls, and a voice call can carry its own sampler. Anything left unset follows the
+writing pick, and the stacks fall back to their built-ins (WooJuice chat, game master, RPG game
+master, living world, WooJuice speech). The chat style speaks only when its slot is switched on in the chat stack (Presets), so a
 default chat carries no prose-style block at all.
+
+## Personas (who you are)
+
+A persona is who you are in a chat: a name, a few lines about you, an optional picture, and
+optionally a Codex entry with the full sheet. Make more in Play: the Personas button (the user
+icon in the toolbar, or the Personas command) opens the list — **New persona** adds one, and
+"Save who I am here" saves the identity typed into a chat's own setup. Each persona can be
+locked to a character ("Always with …") so new chats with them start as that persona, and a
+persona can point at a Codex character for the long version of who you are. Personas live in
+the world (story) they were made in. Separately, any Codex character can be marked **Player
+character** on its sheet — that is how SillyTavern personas arrive, as full characters you
+play. In a new chat's setup you can also just type a name and a line for that one chat without
+saving anything.
 
 ## Coming from SillyTavern
 

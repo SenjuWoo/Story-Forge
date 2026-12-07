@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.6
+
+### Changed
+- RPG mode, the living world and visual novels have preset lanes of their own now, like writing,
+  chat, adventure and voice calls already did: each picks its stack, sampler and style in the
+  Bible ("Presets by mode"). New built-ins based on WooJuice V12.1: the RPG game master stack
+  (party sheets and dice are the truth, outcomes stick), the Living world stack (simulation
+  events dramatised exactly as given), and WooJuice samplers for RPG, visual novels and the
+  living world. Unset lanes behave as before.
+- Personas, documented where they live: Play > Personas > New persona (name, lines, picture,
+  optional Codex entry, lock to a character), and Codex characters can be marked Player
+  character. See docs/CHAT.md.
+
 ## 0.4.5
 
 ### Changed

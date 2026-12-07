@@ -1574,7 +1574,7 @@ still. Reference: `docs/LIVING.md` ("Regions", "Scene beats").
   their own stack (`resolveStack`), sampler (`resolveSamplerId`) and style (`resolveStyleId`).
   Unset (null) stacks take the lane built-in (`chat`, `roleplay`, `speech`); unset samplers and
   styles follow the writing setting, so a project saved before 0.4.4 behaves identically.
-  Pickers live in the Bible ("Chat, play and voice"); Presets "Use in this story" still sets the
+  Pickers live in the Bible ("Presets by mode"); Presets "Use in this story" still sets the
   writing lane.
 - **Samplers**: built-ins `woojuice-chat` and `woojuice-speech` carry the curated WooJuice
   V12.1 / SPEECH values (temperature 1, top-p 0.95, reasoning effort low / medium). A sampler may
@@ -1584,3 +1584,23 @@ still. Reference: `docs/LIVING.md` ("Regions", "Scene beats").
 - **Chat style**: the WooJuice chat stack carries a style slot that ships disabled; enabled, it
   speaks the chat lane's style, never the writing style. The writing style never reaches a chat
   otherwise.
+
+### 6.29 Amendments in 0.4.6: task lanes for RPG, the living world and visual novels (binding)
+
+- **Lanes** (`presetLane` in `core/prompt.js`): a chat session is the chat/call lane and any other
+  session the play lane, unless the task family says otherwise: `rpg.*` is the RPG lane,
+  `sim.*` the living-world lane and `vn.*` the visual-novel lane. `resolveStack`,
+  `resolveSamplerId` and `resolveStyleId` take the taskId and resolve by lane; a session's own
+  `stackId` still wins over the lane. Unset lane stacks take their built-ins: `rpg` (RPG game
+  master) and `worldsim` (living world), both built from WooJuice V12.1 discipline with the
+  rating slot carrying the explicit craft. Settings: `rpgStackId`, `rpgSamplerId`, `rpgStyleId`,
+  `simStackId`, `simSamplerId`, `simStyleId`, `vnSamplerId` (null = lane built-in / writing
+  setting). Pickers in the Bible, "Presets by mode".
+- **Samplers**: built-ins `woojuice-rpg` (1 / 0.95 / reasoning low), `woojuice-vn` (0.95 / 0.95)
+  and `woojuice-sim` (0.9 / 0.95). JSON tasks keep the utility base and their tuned temperatures
+  unless their lane sampler was set explicitly; then the lane's sampler values win over the
+  task's temperatures while task ceilings (`max_tokens`, stop) still stand
+  (`explicitLaneSamplerId` in `core/context.js`). Visual novel scripts are JSON, so the VN lane
+  is a sampler lane; its wording stays the editable `vn.script` task prompt.
+- **Personas** are per-world saved identities (`project.play.personas`, Play > Personas) plus
+  Codex characters marked Player character; see `docs/CHAT.md`.

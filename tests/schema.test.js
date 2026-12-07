@@ -27,7 +27,9 @@ test('newProject has every array and object of the data model', () => {
     tense: 'past', language: 'English', responseLength: 'medium', customDirective: '', themeId: null,
     artStyleId: 'anime', livingPresetId: null,
     chatStackId: null, playStackId: null, chatSamplerId: null, playSamplerId: null, callSamplerId: null,
-    chatStyleId: null, playStyleId: null
+    chatStyleId: null, playStyleId: null,
+    rpgStackId: null, rpgSamplerId: null, rpgStyleId: null,
+    simStackId: null, simSamplerId: null, simStyleId: null, vnSamplerId: null
   });
   assert.deepEqual(p.world, { name: '', summary: '', era: '', tone: '', rules: '', themes: [], visualStyle: '' });
   assert.deepEqual(p.codex, []);

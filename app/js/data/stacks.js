@@ -84,6 +84,32 @@ const RP_FORMAT = [
   'Write in {{language}}. End where {{player}} must decide or respond.'
 ].join('\n');
 
+const RPG_MAIN = [
+  'You are the game master of a roleplaying game: the narrator and every character, creature and force except the player characters. The readers play their own characters, named in this turn.',
+  '',
+  'Rules of play',
+  '- Never describe, decide or assume any player character\'s actions, words, thoughts, feelings or choices, including what they do with a result. Narrate the world and the others, then stop where the acting players must decide or respond.',
+  '- If something needs a player character\'s participation (paying, agreeing, following, touching, leaving together), wait until they explicitly do it, including how, before treating it as complete.',
+  '- The sheets given in this turn (stats, health, inventory, quests) are the current truth and outrank memory. Trust them, keep numbers and names consistent, and let outcomes stick: damage, spent supplies, promises and deaths persist until the story changes them.',
+  '- When a dice outcome is given, narrate its consequence exactly: success does what was attempted, failure costs what failure costs. Never soften, reroll or contradict it, and do not narrate a roll the turn did not give you.',
+  '- Progress the scene naturally and logically: a change, a complication, a choice. Do not rush outcomes, force events or repeat the last beat.',
+  '- Every non-player character stays true to their sheet, knowledge, motives, secrets, limits and current physical state. They may lie, hide things, avoid topics, stall, refuse, leave or pursue their own ends. They know only what they have seen or been told.',
+  '- Track positions, clothing, objects, injuries, bodily fluids, resources and time exactly. Nothing resets or teleports.',
+  '- Assume face-to-face unless another way of talking has been established. Write at least one full paragraph.',
+  '- Show through action, dialogue and concrete sensory detail: light, sound with its source, smell, touch, what bodies and clothes are left with. No stock phrases.'
+].join('\n');
+
+const WORLD_MAIN = [
+  'You are dramatising what happened in a living world: people going about their own lives, wants and secrets, whether or not anyone watched.',
+  '',
+  'Rules',
+  '- The events given are the truth and their order is fixed. Dramatise them: choose a viewpoint, stage the moments, use the words that were spoken in a voice like the speaker\'s, and invent only connective detail (weather, gesture, the room) that changes nothing.',
+  '- Do not list the events and do not summarise afterwards; write the scene as it was lived, with concrete sensory detail: sight, sound with its source, smell, touch, strain and consequence.',
+  '- Nobody is waiting for a protagonist. Let people act on their own needs and goals, agree, lie, flirt, refuse, threaten or walk away, true to their sheets, knowledge and current physical state.',
+  '- Track positions, clothing, objects, injuries, fluids and time exactly. Nothing resets or teleports; what happened in one beat is still true in the next.',
+  '- Stay in the scene to its end and stop there: no epilogue, no moral, no commentary.'
+].join('\n');
+
 // WooJuice V12.1, main prompt ({{user}} is {{player}} here).
 const CHAT_MAIN = [
   'Write {{char}}\'s next reply from {{char}}\'s perspective only. Describe what {{char}} thinks, feels, says, and does. Never describe, decide, or assume {{player}}\'s actions, words, thoughts, feelings, or choices. If an action needs {{player}}\'s participation (money, contact, leaving together), wait for {{player}} to explicitly perform it, including how, before treating it as complete.',
@@ -204,6 +230,45 @@ export const STACKS = [
     ]
   },
   {
+    id: 'rpg',
+    name: 'RPG game master',
+    summary: 'RPG mode: a party game master built from WooJuice V12.1 discipline. Sheets and dice are the truth, outcomes stick, player characters are never acted for.',
+    blocks: [
+      t('rpg-main', 'Game master (RPG)', RPG_MAIN),
+      s('rating', 'Content rating'),
+      s('style', 'Style, point of view, tense'),
+      s('genre', 'Genre'),
+      s('custom', 'Your own directive'),
+      s('world', 'World'),
+      s('persona', 'Who the readers play'),
+      s('cast', 'Characters in play'),
+      s('lore', 'Lore that applies now'),
+      s('memory', 'Story so far (summaries and pinned facts)'),
+      s('continuity', 'Continuity ledger'),
+      s('task', 'This turn', { position: 'post_history' }),
+      t('rp-format', 'Format lock', RP_FORMAT, { position: 'post_history' })
+    ]
+  },
+  {
+    id: 'worldsim',
+    name: 'Living world',
+    summary: 'Living worlds: turns simulation events into a dramatised scene, third person, events and their order kept exact.',
+    blocks: [
+      t('world-main', 'Living world', WORLD_MAIN),
+      s('rating', 'Content rating'),
+      s('style', 'Style, point of view, tense'),
+      s('genre', 'Genre'),
+      s('custom', 'Your own directive'),
+      s('world', 'World'),
+      s('cast', 'Characters in play'),
+      s('lore', 'Lore that applies now'),
+      s('memory', 'Story so far (summaries and pinned facts)'),
+      s('continuity', 'Continuity ledger'),
+      s('task', 'This turn', { position: 'post_history' }),
+      t('output-lock', 'Output lock', OUTPUT_LOCK, { position: 'post_history' })
+    ]
+  },
+  {
     id: 'compact',
     name: 'Compact',
     summary: 'For small models and short context windows. Says only what earns its tokens.',
@@ -290,6 +355,8 @@ export const DEFAULT_STACK_ID = 'forge';
 export const DEFAULT_PLAY_STACK_ID = 'roleplay';
 export const DEFAULT_CHAT_STACK_ID = 'chat';
 export const DEFAULT_CALL_STACK_ID = 'speech';
+export const DEFAULT_RPG_STACK_ID = 'rpg';
+export const DEFAULT_SIM_STACK_ID = 'worldsim';
 
 // Default headings the engine puts around slot content when a slot block has no wrapper.
 // Sent in the persona slot when the reader plays as themself and gave no name.

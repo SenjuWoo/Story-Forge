@@ -8,7 +8,7 @@ import { normRecall } from './lore-settings.js';
 import { generateJson } from './json.js';
 import { resolveRole, getKey, firstRunSettings } from './settings.js';
 import { createPresets } from './presets.js';
-import { buildProse, buildUtility, resolveSamplerId, sessionHistory, storyHistory } from './prompt.js';
+import { buildProse, buildUtility, explicitLaneSamplerId, presetLane, resolveSamplerId, sessionHistory, storyHistory } from './prompt.js';
 import { newProject } from './schema.js';
 import { wordCount, estimateTokens } from './util.js';
 import { LENGTHS, UTILITY_PARAMS } from '../data/index.js';
@@ -380,12 +380,27 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
         }
         if (vars.words === undefined || vars.words === '') vars.words = words;
       }
-      // Per-mode samplers (0.4.4): writing, chat, adventure and voice calls each carry their own;
-      // opts.session decides the lane, unset lanes fall back to the writing sampler.
+      // Per-mode samplers (0.4.4 lanes, 0.4.6 task lanes): writing, chat, adventure, RPG, the
+      // living world and visual novels each carry their own; opts.session/taskId decides the lane.
+      // JSON tasks keep the utility base unless their lane was set explicitly (vn/sim/rpg), in
+      // which case the lane sampler's values override the task's built-in temperatures (its
+      // max_tokens ceiling still stands).
+      const laneSettings = project && project.settings;
+      const laneExplicitId = explicitLaneSamplerId(laneSettings, opts.session, taskId);
+      const laneIsJsonLane = ['vn', 'sim', 'rpg'].includes(presetLane(taskId, opts.session));
+      const laneSampler = laneExplicitId
+        ? ((ctx.presets.get('sampler', laneExplicitId) || {}).params || {})
+        : null;
       const sampler = kind === 'prose'
-        ? ((ctx.presets.get('sampler', resolveSamplerId(project && project.settings, opts.session)) || {}).params || {})
-        : UTILITY_PARAMS;
+        ? ((ctx.presets.get('sampler', resolveSamplerId(laneSettings, opts.session, taskId)) || {}).params || {})
+        : (laneSampler && laneIsJsonLane ? laneSampler : UTILITY_PARAMS);
       const params = { ...sampler, ...(task.params || {}), ...(opts.params || {}) };
+      if (kind !== 'prose' && laneSampler && laneIsJsonLane) {
+        for (const k of ['temperature', 'top_p', 'top_k', 'min_p', 'repetition_penalty', 'frequency_penalty', 'presence_penalty', 'reasoning_effort']) {
+          if (sampler[k] !== undefined) params[k] = sampler[k];
+        }
+        if (opts.params) for (const k of Object.keys(opts.params)) params[k] = opts.params[k];
+      }
       let maxTokens = opts.params && opts.params.max_tokens;
       if (!maxTokens) maxTokens = words ? Math.round(words * 1.5 + 64) : (Number(task.params && task.params.max_tokens) || 600);
       if (info && Number(info.maxOutput) > 0) maxTokens = Math.min(maxTokens, Number(info.maxOutput));
