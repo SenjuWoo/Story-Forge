@@ -131,6 +131,21 @@
     Pushed on the owner's word: CI, CodeQL and release-verify green on `96c54e8`; release
     published, zip byte-identical to the tag rebuild; 0 open alerts.
 
+- 0.4.8:
+  - Empty-reply retry floored at 8192 tokens (prose, text and JSON correction paths) so reasoning
+    models (owner's Nemotron writer) stop starving at passage-length caps; built-in WooJuice
+    chat/speech/RPG samplers carry max_tokens 8192/6000/8192. VN advance at the last written line
+    now generates the next segment (was: focus the continue box and stall).
+  - Visual novel is a full preset lane: built-in `visual-novel` stack sent with `vn.*` calls
+    (text blocks, Style slot in the VN lane style, custom directive), `vnStackId`/`vnStyleId`/
+    `vnSamplerId`/`contextVn` in Bible > Presets by mode.
+  - Settings organised by mode and synced: Settings defaults carry every lane's stack/sampler/
+    style/context for new stories (inherited at creation); Bible carries the same lanes per
+    story; per-mode context sizes (`contextWrite/Chat/Play/Rpg/Sim/Vn`) win over preset
+    max_context under the global budget. Presets "Use for new stories" covers stacks/samplers;
+    ST import report offers one-click chat/writing assignment. Locally, the imported WooJuice
+    sampler was assigned to the chat lane (Characters story + new-story default).
+
 ## Open items
 - See PLAN.md rows that are not `complete`.
 - Headless Edge under `--virtual-time-budget` freezes CSS animations and animation frames: the
