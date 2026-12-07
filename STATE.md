@@ -1,6 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.4.3, released (source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
+- **Version**: 0.4.4, released locally (tag `v0.4.4` @ `4edb3aa`, not pushed yet; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
@@ -8,12 +8,13 @@
   `.github/workflows/release-verify.yml` (rebuilds a release from its tag).
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
 - **Tests**: `python server/storyforge.py verify` runs the three gates as one table:
-  `node --test tests/` (723), `python -I -m unittest discover -s tests/server -p "test_*.py"` (109),
+  `node --test tests/` (730), `python -I -m unittest discover -s tests/server -p "test_*.py"` (109),
   `python tests/e2e/smoke.py` (111 interface steps in headless Edge or Chrome, offline demo).
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: tag and release `v0.4.3` (previous: `v0.4.2` at `164a975`) (CI, CodeQL and release-verify green; 0 open alerts;
+- **Last known good**: tag `v0.4.4` @ `4edb3aa` (local; gates green, release zip built and checked
+  locally, push and publish pending the owner's word). Previous: tag and release `v0.4.3` (previous: `v0.4.2` at `164a975`) (CI, CodeQL and release-verify green; 0 open alerts;
   release assets match `SHA256SUMS`). Previous: `v0.3.0` at `ec41b81`.
 
 ## NEXT ACTION
@@ -78,6 +79,18 @@
     2 s effect (83.8 s cold); living scenes checked in the browser on a drawn night lake and the
     starter scene art (harbour, saltmarsh, lighthouse, canal: sky and water right; throne hall,
     crypt, cottage: no false sky).
+
+- 0.4.4:
+  - Per-mode preset lanes: writing, chat/group chat, adventure and voice calls each carry their own
+    stack, sampler and style (`settings.chat*` / `play*` / `callSamplerId`, in Bible > "Chat, play
+    and voice"). The stack lanes existed since 0.4.0 but had no picker; the sampler and style were
+    single project-wide picks. Null = lane built-in (stacks) or same as writing (samplers/styles),
+    so pre-0.4.4 projects behave identically. Built-in `woojuice-chat` / `woojuice-speech` samplers
+    carry the curated JSON values (temperature 1, top-p 0.95, reasoning effort low / medium);
+    samplers gain a reasoning-effort setting (OpenRouter `reasoning.effort`, flat elsewhere;
+    SillyTavern imports keep it). The chat stack's style slot ships disabled and speaks the chat
+    lane's style when turned on. `tests/mode-presets.test.js`; verify PASS @ `4edb3aa`
+    (730 / 109 / 111; one flaky server-test rerun, green standalone and on the full rerun).
 
 ## Open items
 - See PLAN.md rows that are not `complete`.
