@@ -96,6 +96,24 @@ test('Story Forge chats export their own fields and read back losslessly', () =>
   assert.equal(back.persona.name, 'Wren');
 });
 
+test('the model\'s thoughts travel with each swipe (SillyTavern extra.reasoning) and are capped', () => {
+  const p = harbour();
+  const s = newSession({ mode: 'chat', castIds: ['ent_maren'] });
+  s.messages.push(newMsg('character', 'B', { charId: 'ent_maren', versions: [{ text: 'A', reasoning: 'think A' }, { text: 'B', reasoning: 'think B' }], active: 1 }));
+  const text = toSillyTavernJsonl(p, s);
+  const line = JSON.parse(text.trim().split('\n')[1]);
+  assert.equal(line.extra.reasoning, 'think B');
+  assert.deepEqual(line.swipe_info.map((x) => x.extra.reasoning), ['think A', 'think B']);
+  const back = fromSillyTavernJsonl(p, text).session;
+  assert.deepEqual(back.messages[0].versions.map((v) => v.reasoning), ['think A', 'think B']);
+  // A SillyTavern chat with only extra.reasoning on the shown swipe; a huge one is cut.
+  const st = [JSON.stringify({ user_name: 'You', character_name: 'Maren Holt' }),
+    JSON.stringify({ name: 'Maren Holt', is_user: false, mes: 'Hi', swipes: ['Yo', 'Hi'], swipe_id: 1, extra: { reasoning: 'x'.repeat(30000) } })].join('\n');
+  const got = fromSillyTavernJsonl(p, st).session.messages[0].versions;
+  assert.equal(got[0].reasoning, undefined);
+  assert.equal(got[1].reasoning.length, 20000);
+});
+
 test('bad files are refused; text and Markdown read like a script', () => {
   const p = harbour();
   assert.throws(() => fromSillyTavernJsonl(p, ''), (e) => e instanceof ChatFileError && e.code === 'empty');

@@ -121,3 +121,4 @@
   .set-role { grid-template-columns: 1fr; gap: var(--s-2); }
   .settings-tabs { overflow-x: auto; }
 }
+.set-label { font-size: 13.5px; color: var(--text-dim); margin-right: var(--s-2); }

@@ -2,7 +2,7 @@
 // (core/regex.js, SillyTavern's regex extension) live here; a world adds its own in its chat
 // settings and a character card can carry its own.
 
-import { h } from './kit.js';
+import { h, Toggle, Segmented } from './kit.js';
 import { RegexScripts } from './regex-editor.js';
 
 function section(title, sub, ...children) {
@@ -16,7 +16,20 @@ function section(title, sub, ...children) {
  * @param {object} app
  */
 export function chatPanel(app) {
+  const ui = () => app.settings.ui || (app.settings.ui = {});
+  const setUi = (k, v) => { ui()[k] = v; return app.saveSettings(); };
   return h('div.set-chat', null,
+    section('Messages', 'How each message is drawn in every chat.',
+      h('div.set-row', null,
+        Toggle({ checked: ui().messageTimes !== false, label: 'Show when each message was written', class: 'set-chat-times', onChange: (b) => setUi('messageTimes', b) })),
+      h('div.set-row', null,
+        h('span.set-label', null, "The model's thoughts (reasoning models)"),
+        Segmented({
+          size: 'sm', ariaLabel: "The model's thoughts", class: 'set-chat-thoughts',
+          value: ['open', 'hidden'].includes(ui().thoughts) ? ui().thoughts : 'folded',
+          options: [{ value: 'folded', label: 'Folded' }, { value: 'open', label: 'Open' }, { value: 'hidden', label: 'Hidden' }],
+          onChange: (v) => setUi('thoughts', v)
+        }))),
     section('Regex scripts', 'Find-and-replace rules that run on every chat: on what you send, on replies, on reasoning and on lore. '
       + 'Each one can change the kept text, only what is shown, or only what the model sees. Scripts from SillyTavern import as they are.',
     RegexScripts(app, {

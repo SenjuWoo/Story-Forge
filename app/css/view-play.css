@@ -114,6 +114,16 @@
   background: linear-gradient(270deg, var(--accent-soft), transparent 85%);
 }
 .play-msg--player .play-msg-head { justify-content: flex-end; }
+/* 0.5.0: when a version was written, and the model's thoughts folded above the text. */
+.play-msg-time { margin-left: auto; font-size: 11px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.play-msg--player .play-msg-time { margin-left: 0; order: -1; margin-right: auto; }
+.play-thoughts { margin: 4px 0 8px; border-left: 2px solid var(--line); padding-left: var(--s-3); font-family: var(--font-ui); }
+.play-thoughts-head { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--text-dim); list-style: none; display: inline-flex; gap: var(--s-2); align-items: baseline; }
+.play-thoughts-head::-webkit-details-marker { display: none; }
+.play-thoughts-head::before { content: 'B8'; display: inline-block; transition: transform .15s; }
+.play-thoughts[open] > .play-thoughts-head::before { transform: rotate(90deg); }
+.play-thoughts-size { font-weight: 400; font-size: 11px; }
+.play-thoughts-text { margin-top: 6px; font-size: 13.5px; color: var(--text-dim); max-height: 22em; overflow: auto; }
 .play-msg--player .play-msg-name { color: var(--text-dim); }
 .play-msg--player .play-msg-text.read { font-size: calc(var(--read-size) - 1px); color: var(--text-dim); }
 .play-msg--do .play-msg-text.read { font-style: italic; }
@@ -186,7 +196,9 @@
 .play-input-box { flex: 1; min-width: 0; border: 0; background: transparent; box-shadow: none; resize: none; }
 .play-input-box:focus { box-shadow: none; outline: none; }
 .play-input-actions { display: flex; align-items: center; gap: 2px; flex: none; }
-.play-hints { margin-top: 6px; text-align: center; font-size: 11px; color: var(--text-faint); }
+.play-hints { margin-top: 6px; display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 14px; font-size: 11px; color: var(--text-faint); }
+.play-meter { font-variant-numeric: tabular-nums; }
+.play-meter:empty { display: none; }
 
 /* New session dialog ------------------------------------------------------------------------------ */
 .play-new { display: flex; flex-direction: column; gap: var(--s-4); }

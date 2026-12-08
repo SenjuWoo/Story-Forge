@@ -4,7 +4,7 @@
 // search, and the bounded "why this reply" report store. SPEC 6.20. DOM-free.
 
 import { newSession, newMsg, msgText, getEntry } from './schema.js';
-import { uid, nowIso, deepClone } from './util.js';
+import { uid, nowIso, deepClone, estimateTokens } from './util.js';
 
 const str = (v) => (v === null || v === undefined ? '' : String(v).trim());
 const idx = (session, msgId) => ((session && session.messages) || []).findIndex((m) => m.id === msgId);
@@ -415,4 +415,43 @@ export function keepReport(msgId, report) {
  */
 export function reportFor(msgId) {
   return reports.get(msgId) || null;
+}
+
+/**
+ * The composer's token meter (0.5.0): an estimate for the text being typed, and what the latest
+ * reply of this chat was written from (its prompt tokens and the budget it had), when that reply's
+ * report is still kept. Reports live in memory only, so after a reload `prompt` is 0 until the next
+ * reply.
+ * @param {object|null} session
+ * @param {string} [text] the input box
+ * @returns {{ input: number, prompt: number, budget: number }}
+ */
+export function contextMeter(session, text = '') {
+  const out = { input: estimateTokens(text), prompt: 0, budget: 0 };
+  const msgs = session && Array.isArray(session.messages) ? session.messages : [];
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const r = reports.get(msgs[i].id);
+    if (!r || !r.tokens) continue;
+    out.prompt = Number(r.tokens.total) || 0;
+    out.budget = Number(r.budget) || 0;
+    break;
+  }
+  return out;
+}
+
+/**
+ * When a message version was written, short for the message head: "14:32" today, "Dec 3, 14:32"
+ * this year, "Dec 3 2025, 14:32" before; '' for a missing or unreadable time.
+ * @param {string} iso
+ * @param {Date} [now]
+ * @returns {string}
+ */
+export function messageTime(iso, now = new Date()) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  const two = (n) => String(n).padStart(2, '0');
+  const clock = `${two(d.getHours())}:${two(d.getMinutes())}`;
+  if (d.toDateString() === now.toDateString()) return clock;
+  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
+  return d.getFullYear() === now.getFullYear() ? `${month} ${d.getDate()}, ${clock}` : `${month} ${d.getDate()} ${d.getFullYear()}, ${clock}`;
 }

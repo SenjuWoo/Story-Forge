@@ -60,6 +60,11 @@ Changing a message in the middle (a new version, an edit, a swipe) marks the lat
 
 **Write for me** (the wand by the input) drafts your next line in your voice. Nothing is sent.
 
+Each message shows when it was written (hover for the date and the model). A reasoning model's
+thoughts are kept with each version and shown folded above the reply; Settings > Chat sets them to
+folded, open or hidden and turns the times off. Under the input, the token meter estimates what you
+are typing and shows the size of the prompt the latest reply was written from against its budget.
+
 ## Notes
 
 - **Note for this chat** (author's note): a standing reminder for the writer. Where it goes (near
@@ -210,6 +215,9 @@ saving anything.
 | Hide message (ghost) | Hide from the model |
 | Branch, checkpoint | Branch from here, Checkpoint here |
 | Prompt itemization | Why this reply |
+| Reasoning blocks (auto-parse, collapsed) | Thoughts, folded / open / hidden; kept per swipe, carried in chat files |
+| Message timestamps, model name | The time in each message head, the model on hover |
+| Token counter | The meter under the input |
 | Author's note, character author's note | Note for this chat, the character's own note |
 | Personas, persona lock | Personas (lock to a character) |
 | Quick replies, Quick Reply sets | Quick replies (per chat kind); ST sets import, scripts left out |

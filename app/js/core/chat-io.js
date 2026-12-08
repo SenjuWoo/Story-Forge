@@ -8,7 +8,7 @@
 // extra }. A hidden message has is_system true; narration has extra.type 'narrator'. Story Forge's
 // own fields ride along in extra.storyforge and chat_metadata.storyforge, which SillyTavern keeps.
 
-import { newSession, newMsg, msgText, getEntry, findEntryByName } from './schema.js';
+import { newSession, newMsg, msgText, getEntry, findEntryByName, REASONING_KEEP } from './schema.js';
 import { nowIso } from './util.js';
 import { playerName } from './prompt-render.js';
 import { noteOf } from './play-note.js';
@@ -71,6 +71,7 @@ export function toSillyTavernJsonl(project, session) {
     if (m.role === 'narrator' || m.role === 'system') extra.type = 'narrator';
     const v = m.versions[m.active] || {};
     if (v.model) extra.model = v.model;
+    if (v.reasoning) extra.reasoning = v.reasoning; // SillyTavern keeps the model's thinking here too
     const line = {
       name: nameOf(project, session, m),
       is_user: m.role === 'player',
@@ -82,7 +83,9 @@ export function toSillyTavernJsonl(project, session) {
     if (m.role !== 'player' || swipes.length > 1) {
       line.swipes = swipes;
       line.swipe_id = m.active;
-      line.swipe_info = (m.versions || []).map((x) => ({ send_date: x.ts || dateOf(m), extra: x.model ? { model: x.model } : {} }));
+      line.swipe_info = (m.versions || []).map((x) => ({
+        send_date: x.ts || dateOf(m), extra: { ...(x.model ? { model: x.model } : {}), ...(x.reasoning ? { reasoning: x.reasoning } : {}) }
+      }));
     }
     lines.push(JSON.stringify(line));
   }
@@ -120,9 +123,11 @@ export function fromSillyTavernJsonl(project, text, { title } = {}) {
     const infos = Array.isArray(r.swipe_info) ? r.swipe_info : [];
     const ts = (i) => str((infos[i] && infos[i].send_date) || r.send_date) || nowIso();
     const model = (i) => str((infos[i] && infos[i].extra && infos[i].extra.model) || (i === Number(r.swipe_id) && r.extra && r.extra.model) || '');
-    const versions = swipes.map((t, i) => ({ text: t, ts: ts(i), model: model(i) }));
     let active = Number.isInteger(Number(r.swipe_id)) ? Number(r.swipe_id) : swipes.indexOf(str(r.mes));
-    if (!(active >= 0 && active < versions.length)) active = 0;
+    if (!(active >= 0 && active < swipes.length)) active = 0;
+    // The model's thinking: per swipe in swipe_info, the shown one also in extra.reasoning.
+    const thought = (i) => str((infos[i] && isObj(infos[i].extra) && infos[i].extra.reasoning) || (i === active && isObj(r.extra) && r.extra.reasoning) || '').slice(0, REASONING_KEEP);
+    const versions = swipes.map((t, i) => (thought(i) ? { text: t, ts: ts(i), model: model(i), reasoning: thought(i) } : { text: t, ts: ts(i), model: model(i) }));
     if (!Array.isArray(r.swipes) && versions[0]) versions[0].text = str(r.mes);
     let msg;
     if (r.is_user) {

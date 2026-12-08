@@ -10,8 +10,9 @@ import {
 import { msgText, getEntry } from '../core/schema.js';
 import {
   regenerateReply, continueMessage, editMessage, swipeMessage, deleteMessage, deleteFrom, setHidden, clearStale,
-  branchSession, addCheckpoint, reportFor, fixMessage, rewriteMessage, regexStore, regexDisplay, regexPlacementOf
+  branchSession, addCheckpoint, reportFor, fixMessage, rewriteMessage, regexStore, regexDisplay, regexPlacementOf, messageTime
 } from '../core/play.js';
+import { REGEX_PLACEMENT } from '../core/regex.js';
 import { sceneImageRequest, generateImage } from '../core/images.js';
 import { LivingFrame, makeImage, addToGallery } from './media.js';
 import { sceneMotion, animateScene } from './scene-motion.js';
@@ -62,8 +63,16 @@ export function createMessageList(app, ctl) {
   const idle = () => !ctl.busy.get();
   const save = () => { app.saveProject(); render(); ctl.changed(); };
 
+  // How messages are drawn (Settings > Chat): times in the head, the model's thoughts folded,
+  // open or hidden. A change there redraws every message.
+  const view = () => {
+    const ui = (app.settings && app.settings.ui) || {};
+    return { times: ui.messageTimes !== false, thoughts: ['open', 'hidden'].includes(ui.thoughts) ? ui.thoughts : 'folded' };
+  };
+  const activeVersion = (m) => (m.versions && m.versions[m.active]) || {};
   const keyOf = (m, isLastReply, cps) => [
-    m.active, m.versions.length, msgText(m), m.assetId || '', isLastReply ? 1 : 0, editingId === m.id ? 1 : 0, streamingId === m.id ? 1 : 0,
+    m.active, m.versions.length, msgText(m), (activeVersion(m).reasoning || '').length, activeVersion(m).ts || '', view().times ? 1 : 0, view().thoughts,
+    m.assetId || '', isLastReply ? 1 : 0, editingId === m.id ? 1 : 0, streamingId === m.id ? 1 : 0,
     m.hidden ? 1 : 0, m.stale ? 1 : 0, m.expression || '', m.name || '', m.charId || '', cps, rpgKey(m)
   ].join('|');
 
@@ -125,11 +134,30 @@ export function createMessageList(app, ctl) {
       m.hidden ? h('span.play-msg-mark', { title: 'Hidden from the model: it stays here but is not sent. (SillyTavern: ghosted / hidden message)' }, 'hidden') : null,
       ...cps.map((n) => h('span.play-msg-mark.play-msg-mark--cp', { title: 'Checkpoint: a named point you can jump back to' }, n))
     ].filter(Boolean);
-    if (!who && !mode && !marks.length) return null;
+    const v = activeVersion(m);
+    const when = view().times ? messageTime(v.ts) : '';
+    const time = when ? h('time.play-msg-time', {
+      datetime: v.ts, title: [new Date(v.ts).toLocaleString(), v.model ? `written by ${v.model}` : ''].filter(Boolean).join(' · ')
+    }, when) : null;
+    if (!who && !mode && !marks.length && !time) return null;
     return h('div.play-msg-head', null,
       who ? h('span.play-msg-name', null, who) : null,
       mode ? h('span.play-msg-mode', null, mode.label) : null,
-      ...marks);
+      ...marks, time);
+  }
+
+  // The model's thinking for this version (kept since 0.5.0), folded above the text unless
+  // Settings > Chat says open or hidden. Display-only regex scripts for reasoning apply here.
+  function thoughts(m) {
+    const raw = activeVersion(m).reasoning;
+    if (!raw || streamingId === m.id || editingId === m.id) return null;
+    const mode = view().thoughts;
+    if (mode === 'hidden') return null;
+    const text = regexDisplay(app.ctx, ctl.project(), ctl.session(), m, raw, rxCache, REGEX_PLACEMENT.REASONING);
+    const words = text.trim().split(/\s+/).length;
+    return h('details', { class: 'play-thoughts', open: mode === 'open' || null },
+      h('summary.play-thoughts-head', null, 'Thoughts', h('span.play-thoughts-size.dim', null, `${words} words`)),
+      h('div.play-thoughts-text.read.no-lead', null, prose(text)));
   }
 
   function staleNote(m) {
@@ -242,7 +270,7 @@ export function createMessageList(app, ctl) {
       dataset: { msgId: m.id }
     },
     face ? face.el : null,
-    h('div.play-msg-main', null, head(m, name, cps), staleNote(m), body(m), rpgMessageExtras(m), art(m), streamingId === m.id ? null : tools(m, isLastReply)));
+    h('div.play-msg-main', null, head(m, name, cps), staleNote(m), thoughts(m), body(m), rpgMessageExtras(m), art(m), streamingId === m.id ? null : tools(m, isLastReply)));
   }
 
   function swipeTo(m, to) {
@@ -411,5 +439,6 @@ export function createMessageList(app, ctl) {
     if (pendingEl) { clear(pendingEl); pendingEl.remove(); pendingEl = null; }
   }
 
-  return { el: scroller, render, reset, pending, clearPending, toEnd, illustrate, regenerate, destroy: reset };
+  const offSettings = app.on ? app.on('settings:changed', () => render()) : () => {};
+  return { el: scroller, render, reset, pending, clearPending, toEnd, illustrate, regenerate, destroy: () => { offSettings(); reset(); } };
 }

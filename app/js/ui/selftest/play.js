@@ -201,6 +201,42 @@ export const steps = [
     }
   },
   {
+    name: 'a reply\'s thoughts fold above it, the time shows in its head, Settings > Chat hides them; the composer counts tokens',
+    async run(app, { go, type, waitFor, expect }) {
+      await ensureProject(app, go);
+      const s = active(app);
+      const m = s.messages.find((x) => x.role !== 'player');
+      const v = m.versions[m.active];
+      const ui = app.settings.ui || (app.settings.ui = {});
+      const was = { thoughts: ui.thoughts, messageTimes: ui.messageTimes };
+      try {
+        v.reasoning = 'The lane is foggy; keep the lamp in the scene.';
+        ui.thoughts = 'folded';
+        ui.messageTimes = true;
+        await app.saveSettings();
+        const box = await waitFor(`[data-msg-id="${m.id}"] details.play-thoughts`);
+        expect(!box.open, 'folded by default');
+        expect(box.textContent.includes('keep the lamp'), 'the thoughts are drawn');
+        expect(!(document.querySelector(`[data-msg-id="${m.id}"] .play-msg-text`)?.textContent || '').includes('keep the lamp'), 'not in the message text');
+        await waitFor(`[data-msg-id="${m.id}"] time.play-msg-time`);
+        ui.thoughts = 'hidden';
+        ui.messageTimes = false;
+        await app.saveSettings();
+        await waitFor(() => !document.querySelector(`[data-msg-id="${m.id}"] details.play-thoughts`) && !document.querySelector(`[data-msg-id="${m.id}"] time.play-msg-time`));
+        await type('.play-input-box', 'I raise the lamp and look down the lane.');
+        await waitFor(() => /~\d+ tokens/.test(document.querySelector('.play-meter')?.textContent || ''));
+        await type('.play-input-box', '');
+      } finally {
+        delete v.reasoning;
+        ui.thoughts = was.thoughts;
+        ui.messageTimes = was.messageTimes;
+        if (was.thoughts === undefined) delete ui.thoughts;
+        if (was.messageTimes === undefined) delete ui.messageTimes;
+        await app.saveSettings();
+      }
+    }
+  },
+  {
     name: 'hide keeps a message on screen but out of the prompt',
     async run(app, { go, click, waitFor, expect }) {
       await ensureProject(app, go);

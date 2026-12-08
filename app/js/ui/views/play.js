@@ -14,7 +14,7 @@ import { entriesOfType, getEntry, msgText } from '../../core/schema.js';
 import {
   startSession, playTurn, continueScene, suggestActions, playerName, speakNow, autoReply, writeForMe, runCommand,
   groupOf, isGroupChat, liveOf, setLive, illustrateDue, chooseExpression, keepTemporary, removeSession, NARRATOR_ID,
-  fixMessage, rewriteMessage, checkContinuity, askOoc
+  fixMessage, rewriteMessage, checkContinuity, askOoc, contextMeter
 } from '../../core/play.js';
 import { sceneImageRequest } from '../../core/images.js';
 import { LivingFrame, ambience, outfitMenu, makeImage } from '../media.js';
@@ -105,7 +105,8 @@ export async function mount(el, app, params = {}) {
     input.placeholder = placeholderFor(mode.get(), pc ? pc.name : (s ? playerName(project, s) : 'You'));
   };
   disposers.push(effect(() => { mode.get(); listRev.get(); syncPlaceholder(); }));
-  input.addEventListener('input', () => { slash.update(); stopAuto(); });
+  const typedRev = signal(0); // the composer's token meter follows the box
+  input.addEventListener('input', () => { slash.update(); stopAuto(); typedRev.set(typedRev.peek() + 1); });
   input.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
     if (slash.keydown(e)) return;
@@ -824,7 +825,20 @@ export async function mount(el, app, params = {}) {
           () => (busy.get()
             ? Button({ label: 'Stop', icon: 'stop', variant: 'ghost', class: 'play-stop', onClick: () => { app.stopTask(); hush(); } })
             : Button({ label: 'Send', icon: 'send', variant: 'primary', class: 'play-send', title: 'Send (Enter)', onClick: () => send() }))))),
-    h('div.play-hints', null, 'Enter sends · Shift+Enter new line · Tab switches Do / Say / Story · / for commands'));
+    h('div.play-hints', null,
+      h('span', null, 'Enter sends · Shift+Enter new line · Tab switches Do / Say / Story · / for commands'),
+      // Token meter (0.5.0): an estimate for the box, and what the latest reply was written from.
+      h('span.play-meter', { title: 'Tokens: an estimate for what you are typing; then the size of the prompt the latest reply was written from, against the budget it had (Settings > Models > context budget, or a context size set in the preset).' }, () => {
+        typedRev.get();
+        listRev.get();
+        busy.get();
+        const s = session();
+        if (!s) return null;
+        const m = contextMeter(s, input.value);
+        const k = (n) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+        const parts = [m.input ? `~${k(m.input)} tokens` : null, m.prompt ? `last prompt ${k(m.prompt)}${m.budget ? ` / ${k(m.budget)}` : ''}` : null].filter(Boolean);
+        return parts.length ? parts.join(' · ') : null;
+      })));
   disposers.push(effect(() => { composer.classList.toggle('is-rounds', roundsOn.get()); }));
 
   // ---- layout ------------------------------------------------------------------------------

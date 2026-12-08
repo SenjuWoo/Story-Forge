@@ -5,7 +5,7 @@
 // play-note.js (notes and personas), play-live.js (expression, place, pictures) and
 // play-commands.js (slash commands, quick replies); this module re-exports them.
 
-import { newSession, newMsg, msgText, getEntry, touch } from './schema.js';
+import { newSession, newMsg, msgText, getEntry, touch, REASONING_KEEP } from './schema.js';
 import { nowIso, renderMacros, deepClone } from './util.js';
 import { sessionHistory, castInPlay, greetingsFor, resolveSamplerId, resolveStack, regexMacros } from './prompt.js';
 import { applyScripts, collectScripts, REGEX_PLACEMENT } from './regex.js';
@@ -84,9 +84,10 @@ export function regexPlacementOf(msg) {
  * @param {object} msg
  * @param {string} text the text to draw
  * @param {Map} [cache]
+ * @param {number|null} [placement] another placement than the message's own (REASONING for its thoughts)
  * @returns {string}
  */
-export function regexDisplay(ctx, project, session, msg, text, cache = new Map()) {
+export function regexDisplay(ctx, project, session, msg, text, cache = new Map(), placement = null) {
   if (typeof text !== 'string' || !text || !msg) return text;
   const character = msg.charId ? getEntry(project, msg.charId) : null;
   const key = character ? character.id : '';
@@ -105,13 +106,12 @@ export function regexDisplay(ctx, project, session, msg, text, cache = new Map()
   const msgs = (session && Array.isArray(session.messages) ? session.messages : []).filter((m) => m.role !== 'system');
   const i = msgs.indexOf(msg);
   const depth = i >= 0 ? msgs.length - i - 1 : undefined;
-  return applyScripts(scripts, text, regexPlacementOf(msg), {
+  return applyScripts(scripts, text, placement || regexPlacementOf(msg), {
     isMarkdown: true, depth, macros: regexMacros(project, session, character), charName: character ? character.name : undefined
   });
 }
 
-/** Characters of a reply's reasoning kept with the message. */
-export const REASONING_KEEP = 20000;
+export { REASONING_KEEP };
 
 /**
  * Regex scripts' store lane (0.5.0, core/regex.js): scripts that are neither display-only nor

@@ -15,6 +15,7 @@ import {
   fixMessage, rewriteMessage, checkContinuity, askOoc
 } from '../app/js/core/play.js';
 import { quickRepliesFromSillyTavern, mergeQuickReplies } from '../app/js/core/play-commands.js';
+import { contextMeter, messageTime, keepReport } from '../app/js/core/play-actions.js';
 import { newProject, newEntry, newSession, newMsg, msgText, migrateProject } from '../app/js/core/schema.js';
 import { sessionHistory, buildProse } from '../app/js/core/prompt.js';
 import { transcript } from '../app/js/core/memory.js';
@@ -692,3 +693,20 @@ test('0.5.0 commands: unhide, del, addswipe, delswipe, comment, renamechat, toke
   runCommand(p, s, '/del 2');
   assert.equal(s.messages.length, 2);
 });
+
+test('composer meter and message times', () => {
+  const s = newSession({ mode: 'chat' });
+  s.messages.push(newMsg('player', 'Hello.'), newMsg('character', 'Hi.', { charId: 'ent_tom' }));
+  assert.deepEqual(contextMeter(s, ''), { input: 0, prompt: 0, budget: 0 });
+  assert.equal(contextMeter(s, 'x'.repeat(36)).input, 10);
+  keepReport(s.messages[1].id, { tokens: { total: 3420 }, budget: 8000 });
+  assert.deepEqual(contextMeter(s, ''), { input: 0, prompt: 3420, budget: 8000 });
+  assert.deepEqual(contextMeter(null, 'abc'), { input: 1, prompt: 0, budget: 0 });
+  const now = new Date(2026, 11, 8, 18, 0);
+  assert.equal(messageTime(new Date(2026, 11, 8, 9, 5).toISOString(), now), '09:05');
+  assert.equal(messageTime(new Date(2026, 2, 3, 14, 32).toISOString(), now), 'Mar 3, 14:32');
+  assert.equal(messageTime(new Date(2025, 11, 3, 14, 32).toISOString(), now), 'Dec 3 2025, 14:32');
+  assert.equal(messageTime('', now), '');
+  assert.equal(messageTime('not a time', now), '');
+});
+

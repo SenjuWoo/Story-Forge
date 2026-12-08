@@ -15,6 +15,9 @@ import { normSound } from './sound-settings.js';
 /** Current project/settings schema version. */
 export const SCHEMA_VERSION = 1;
 
+/** Characters of a reply's reasoning kept with a message version (0.5.0). */
+export const REASONING_KEEP = 20000;
+
 /** Thrown by migrateProject/migrateSettings for non-objects or a schema newer than this build. */
 export class SchemaError extends Error {
   constructor(code, message) {
