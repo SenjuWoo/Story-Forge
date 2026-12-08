@@ -18,6 +18,9 @@
   Previous: `v0.4.10`.
 
 ## NEXT ACTION
+- 0.5.0 in progress (owner's full-audit request, 2026-12-08): work PLAN.md rows T52-T65 in order.
+  Baseline @ 2b69565: verify pass 745 / 109 / 112 in 98 s. Library backup:
+  `artifacts/backups/library-pre-0.5.0.zip`. Nothing is pushed or released without the owner's word.
 - Left from 0.4.0: new README screenshots (Home, Play with a living scene).
 - Not run for real: picture reading with a vision model (none installed), a live model writing
   RPG turns, sound cues and scene beats, Living + clips (no video model), Stable Audio Open (no

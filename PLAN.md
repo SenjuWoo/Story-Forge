@@ -83,6 +83,63 @@ maintainer session.
 | T50 | Say-quoting fix (0.4.11): all core `sessionHistory` call sites pass the real preset registry so user-imported chat stacks resolve for formatting; built-in chat fallback for unknown custom ids in default registries; custom-stack playTurn regression test | complete | T49 | cmd:python server/storyforge.py verify | cmd:python server/storyforge.py verify @ 3b869cf exit=0 (745 / 109 / 112) |
 | T51 | Bubble display sync (0.4.12): player Say bubbles render via `sayBubbleText` with the resolved stack profile (WooJuice bare, else quoted) instead of always wrapping quotes | complete | T50 | cmd:python server/storyforge.py verify | cmd:python server/storyforge.py verify @ 78cd390 exit=0 (745 / 109 / 112) |
 
+## 0.5.0: full audit, chat separated from story, SillyTavern parity, second opinion from the local forges
+
+Owner's request (2026-12-08): audit everything an earlier model built and fix it; better, friendlier
+interface; chat clearly separate from story; all of SillyTavern's chat features; better consistency
+and immersion; the owner's local Backroom (text) and Hermes-Vision (picture) forges as a second
+opinion on roleplay authenticity. Explicit adult fiction stays fully in scope. Baseline measured this
+session @ 2b69565: verify pass, 745 / 109 / 112, 98 s wall (server suite 97 s of it).
+
+Ranked: broken or untrue first, then fragile or slow, then features. Findings with evidence under
+Decisions below.
+
+| ID | Task | Status | Depends on | Verify | Evidence |
+|----|------|--------|------------|--------|----------|
+| T52 | A dialog or drawer opened in one view stays open when the view changes (STATE open item): close every layer when the view or project changes | pending | - | cmd:python tests/e2e/smoke.py | - |
+| T53 | Detection: the llama.cpp row (8080) calls any llama-server a text writer, so the owner's Hermes vision server (Qwen3-VL) is offered as a writer; Backroom (8081) is never probed. Read /props modalities and the /v1/models alias; add Backroom and Hermes rows | pending | - | cmd:python -I -m unittest discover -s tests/server -p "test_*.py" | - |
+| T54 | SillyTavern sampler data loss: chat-completion and text-completion preset imports drop typical_p, tfs, top_a, epsilon/eta cutoff, mirostat, DRY, XTC, dynamic temperature, smoothing, rep_pen_range, banned tokens, nsigma; carry them, edit them, send them where the provider takes them | pending | - | cmd:node --test tests/ | - |
+| T55 | Silent background failures: the chat summary fold and auto pictures swallow errors (`.catch(() => {})`), so memory can stop folding with no sign; log them and show a quiet notice | pending | - | cmd:node --test tests/ | - |
+| T56 | `/hide` without `/unhide`; add the missing everyday SillyTavern commands (unhide, addswipe, delswipe, impersonate, sendas, comment, renamechat, tokens) | pending | - | cmd:node --test tests/ | - |
+| T57 | Server suite 97 s inside verify against 57 s summed per test; the sound-timeout test has flaked twice on CI. Find and fix the cause, record before/after | pending | - | cmd:python -I -m unittest discover -s tests/server -p "test_*.py" | - |
+| T58 | SillyTavern regex scripts (the regex extension): core engine, placements, display-only / prompt-only, depth limits, trim, macros; global, per-world and per-character; imported from SillyTavern settings and cards; editor | pending | - | cmd:node --test tests/ | - |
+| T59 | SillyTavern Quick Reply sets imported (were listed as "not needed") | pending | T56 | cmd:node --test tests/ | - |
+| T60 | Reasoning kept per message and shown folded ("Thoughts"), message times, token meter in the composer | pending | - | cmd:python tests/e2e/smoke.py | - |
+| T61 | Second opinion: a critic role (Backroom text, Hermes vision) with deterministic checks (refusal, speaking for the player, format lock) plus narrow model checks with quoted spans; message badge, "Fix with notes" regenerates through the writer as a new swipe; guard modes off / flag / auto-fix; never blocks or fails a reply; look check through the vision critic; launcher starts the forge through its own CLI | pending | T53 | cmd:python server/storyforge.py verify | - |
+| T62 | Chat separated from story: a Chats home (recent chats across every world, characters with search, favourites and tags, one tap to chat), the project bar split into Story and Chat, Home split the same way | pending | T52 | cmd:python tests/e2e/smoke.py | - |
+| T63 | Interface pass: custom CSS, friendlier first screens, checked in the browser | pending | T62 | cmd:python tests/e2e/smoke.py | - |
+| T64 | Real runs: second opinion on known-bad and known-good replies through Backroom; vision critic on a real picture; results in docs/EVIDENCE.md | pending | T61 | file:docs/EVIDENCE.md | - |
+| T65 | Docs (CHAT parity table, DECISIONS, SPEC), QUALITY.md re-assessed (stale at 0.4.3), version 0.5.0, gates, tag, local reproducible build | pending | T52-T64 | cmd:python server/storyforge.py verify | - |
+
+### Decisions and findings (0.5.0 audit)
+
+- T52: `shell.js` `show()` swaps the view but never closes `kit-overlays.js` layers; STATE has listed
+  this as an open item since 0.3.0.
+- T53: `server/storyforge.py` SERVER_TABLE row `llamacpp` (port 8080, identify `/props`) matches any
+  llama-server. On this PC 8080 is the Hermes vision server (alias `hermes-vision-uncensored`) and
+  8081 is Backroom (alias `backroom-advisor`), which no row probes (`backroom_status`, this session).
+- T54: `core/cards-lore.js:337-351` and `core/st-import.js:795-806` copy 8-12 sampler keys and drop
+  the rest; `core/llm.js:68` PARAM_KEYS sends 12 keys. SillyTavern's text-gen settings carry ~25 more
+  (`public/scripts/textgen-settings.js`). Extended keys are sent only to providers that take them.
+- T55: `ui/views/play.js:174,175,192,208,265` end the summary and auto-picture promises in
+  `.catch(() => {})`.
+- T56: `data/play.js:104-129` command list has `hide` and no `unhide`.
+- T57: per-test sum 57.5 s (`test_release` 9.6 s, `test_cli` doctor 6.7 s, sound timeout 4.5 s) against
+  97 s for the same suite inside `verify`.
+- T58/T59: `data/st-import.js` `notNeeded.QuickReplies`; no regex engine exists (`grep regex` finds only
+  lore keys).
+- T61: Backroom's own advice on a critic was a 3-field score/issues/rewrite; not reliable enough on a
+  14B model, so deterministic checks run first and the model answers narrow yes/no questions with a
+  quoted span. A critic rewrite never replaces the writer's prose: its notes go back to the writer as
+  a new swipe and the original stays. Backroom text (12 GB) and vision swap on a 16 GB card, so the
+  critic runs through the GPU queue, times out quietly and never fails a reply.
+- T62: the split is navigation and shell only; `project.play.sessions` stays where it is (no data move).
+- SillyTavern features kept out on purpose (DECISIONS 0.4.7 and 0.5.0): instruct and text-completion
+  templates (Story Forge builds the chat format), model tool calling, STscript as a language (the
+  everyday commands are covered), CFG / negative prompt (no chat-completion server takes it).
+- Library backed up before any changed build ran against it: `artifacts/backups/library-pre-0.5.0.zip`
+  (61 MB, git-ignored).
+
 ## Assumptions
 
 - Users on the anonymous route accept slow, short generations; the engine chains short calls.
