@@ -107,7 +107,7 @@ What becomes what:
 | A card's regex scripts | kept on the card; they run once you allow them in Chat settings |
 | Text-completion settings | a sampler preset |
 | Background | a place with its picture in the gallery (only when ticked) |
-| Quick Reply set | the world's chat quick replies; plain lines and single commands come in, STscript scripts and hidden entries are left out and named (the same label and text never twice) |
+| Quick Reply set | the chat quick replies (the world's and the Characters shelf's); plain lines and single commands come in, STscript scripts and hidden entries are left out and named (the same label and text never twice) |
 | Instruct, context, system prompt templates | not needed: Story Forge builds the chat format and prompt itself; each is listed with the reason |
 
 - Importing again is safe: a file with the same name and content is reported as "already here"

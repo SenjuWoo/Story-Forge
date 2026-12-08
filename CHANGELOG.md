@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- SillyTavern regex scripts: find-and-replace rules on what you send, on replies, on reasoning and
+  on lore, with SillyTavern's placements, "only what is shown" / "only what the model sees",
+  depth limits, trim strings, macros in the find text and run-on-edit. Global ones in Settings >
+  Chat, a world's own in its chat settings, a chat preset's and a character card's once you allow
+  them. An editor with a live test; import and export in SillyTavern's file format. The folder
+  import brings the global scripts from `settings.json`, a preset's and a card's.
+- SillyTavern Quick Reply sets come in with the folder import: plain lines and single commands
+  join the chat quick replies; multi-step STscript entries and hidden ones are left out and named.
+- A reasoning model's thoughts are kept with each version of a reply and shown folded above it
+  (Settings > Chat: folded, open or hidden); they travel in SillyTavern chat files.
+- Each message shows when it was written (the model on hover), and the input has a token meter:
+  an estimate for what you are typing and the size of the prompt the latest reply was written from.
+- More slash commands: `/unhide`, `/addswipe`, `/delswipe`, `/impersonate`, `/sendas`, `/comment`,
+  `/renamechat`, `/tokens`.
+- Local forge detection: the Backroom advisor (port 8081) and the Hermes picture reader are found
+  and named for what they do; a vision model is no longer offered as the writer.
+- SillyTavern samplers that were dropped on import now come along and can be edited: typical P,
+  TFS, top A, epsilon and eta cutoff, mirostat, DRY, XTC, dynamic temperature, smoothing,
+  repetition penalty range, banned tokens and top-nsigma.
+
+### Fixed
+- A dialog or drawer left open no longer stays on screen after you move to another view.
+- The chat summary and automatic pictures no longer fail silently: a failure is logged and a quiet
+  notice says so.
+- `doctor` no longer waits on a slow sound-tool check; it answers within its own time limit.
+
 ## 0.4.12
 
 ### Fixed

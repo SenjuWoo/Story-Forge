@@ -830,12 +830,19 @@ export async function runStImport(opts) {
           step('QuickReplies', item.name, 'skipped');
           continue;
         }
-        const project = await worldProject();
-        const merged = mergeQuickReplies(quickRepliesFor(project, { mode: 'chat' }), set.items);
-        setQuickReplies(project, 'chat', merged.list);
+        // SillyTavern's sets apply to every chat: the world's chats and the ones started from the
+        // Characters shelf (they play inside the library project).
+        const targets = [await worldProject()];
+        if (chars.size) targets.push(await libraryProject());
+        let added = 0;
+        for (const project of targets) {
+          const merged = mergeQuickReplies(quickRepliesFor(project, { mode: 'chat' }), set.items);
+          setQuickReplies(project, 'chat', merged.list);
+          added = Math.max(added, merged.added);
+        }
         const left = set.skipped.length ? `; left out: ${set.skipped.map((x) => `${x.label} (${x.reason})`).join(', ')}` : '';
-        const status = merged.added ? 'imported' : 'already';
-        note('QuickReplies', item.name, status, `${merged.added} added to the world's chat quick replies${left}`);
+        const status = added ? 'imported' : 'already';
+        note('QuickReplies', item.name, status, `${added} added to the chat quick replies${left}`);
         step('QuickReplies', item.name, status);
       } catch (err) {
         note('QuickReplies', item.name, 'failed', err && err.message ? err.message : 'not a Quick Reply set');

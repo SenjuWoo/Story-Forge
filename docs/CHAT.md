@@ -86,7 +86,7 @@ kind of session (chat, adventure) has its own set, and `{{char}}`, `{{user}}` an
 work. A text starting with `/` runs a command.
 
 A SillyTavern Quick Reply set comes in with the folder import (see `docs/SETUP.md`): plain lines
-and single commands join the world's chat set; multi-step STscript entries are listed as left out.
+and single commands join the chat set (the world's and the Characters shelf's); multi-step STscript entries are listed as left out.
 
 Type `/` for the list. An unknown command says so and sends nothing.
 

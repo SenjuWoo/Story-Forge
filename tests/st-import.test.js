@@ -161,6 +161,7 @@ test('characters library + one world: cards, lorebooks, personas, groups, chats 
   // Quick Reply sets land in the world's chat quick replies; scripts and hidden ones are named.
   const qr = p.play.quickReplies.chat.map((q) => q.label);
   assert.ok(qr.includes('Lean in') && qr.includes('Go on'));
+  assert.ok(libP.play.quickReplies.chat.some((q) => q.label === 'Lean in'), 'chats started from the Characters shelf get them too');
   for (const gone of ['Secret helper', 'Piped', 'Background']) assert.ok(!qr.includes(gone), gone);
   const qrNote = report.items.find((i) => i.kind === 'QuickReplies');
   assert.equal(qrNote.status, 'imported');
