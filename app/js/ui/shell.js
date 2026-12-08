@@ -3,7 +3,7 @@
 // views/<name>.js; a missing or throwing module shows views/placeholder.js and never breaks the
 // rail. Importing this module does nothing; main.js calls mountShell().
 
-import { h, mount, clear, effect, shortcut, IconButton, toast } from './kit.js';
+import { h, mount, clear, effect, shortcut, IconButton, toast, closeAllLayers } from './kit.js';
 import { parseRoute, formatRoute, PROJECT_VIEWS } from './router.js';
 import { buildTopBar } from './shell-topbar.js';
 import { openPalette, registerBuiltinCommands } from './shell-palette.js';
@@ -171,6 +171,9 @@ export function mountShell(root, app) {
     // Home reopens a world where it was last used (a chat opens in Play, a sim in World).
     if (route.projectId) { try { globalThis.localStorage.setItem(`sf.lastView.${route.projectId}`, route.name); } catch { /* storage off */ } }
     app.emit('route', route);
+    // A dialog, drawer or menu belongs to the view mount that opened it: the view is about to be
+    // unmounted (even for the same view with a new address), so never leave one over the next.
+    closeAllLayers();
     await unmountCurrent();
     if (my !== token) return;
     outlet.dataset.view = route.name;

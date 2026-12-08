@@ -4,13 +4,13 @@
 // branch to open). Unknown commands say so and send nothing. SPEC 6.20. DOM-free.
 
 import { newMsg, msgText, getEntry, findEntryByName } from './schema.js';
-import { nowIso, deepClone } from './util.js';
+import { nowIso, deepClone, estimateTokens } from './util.js';
 import { expandMacros } from './macros.js';
 import { playerName } from './prompt-render.js';
 import { lookOf } from './images-look.js';
 import { SLASH_COMMANDS, QUICK_REPLIES, LOOK_NONE_OUTFIT } from '../data/index.js';
 import { groupMembers, muteMember as muteIn, NARRATOR_ID, lastSpeakerId } from './play-group.js';
-import { swipeMessage, setHidden, lastIds, branchSession, addCheckpoint } from './play-actions.js';
+import { swipeMessage, setHidden, lastIds, branchSession, addCheckpoint, deleteMessage } from './play-actions.js';
 import { setNote, applyPersona, playAs, findPersonaOrCharacter } from './play-note.js';
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -139,6 +139,7 @@ export function runCommand(project, session, text, { rng, now } = {}) {
       touch();
       return ok(on ? 'Voice call on: replies are spoken words only. Turn on Read aloud to hear them.' : 'Voice call off.');
     }
+    case 'sendas':
     case 'as': {
       const pool = [...groupMembers(project, session).filter((m) => m.entry).map((m) => m.entry), ...characters(project)];
       const hit = splitName(pool, args);
@@ -159,6 +160,58 @@ export function runCommand(project, session, text, { rng, now } = {}) {
       const n = Math.max(1, Math.floor(Number(args) || 1));
       const changed = setHidden(session, lastIds(session, n), true);
       return changed ? ok(`${changed === 1 ? 'The last message is' : `The last ${changed} messages are`} hidden from the model.`) : { ok: true, changed: false, message: 'Already hidden.' };
+    }
+    case 'unhide': {
+      const all = /^all$/i.test(args);
+      if (args && !all && !(Number(args) >= 1)) return fail('Use /unhide, /unhide 3 or /unhide all.');
+      const hidden = (session.messages || []).filter((m) => m.hidden && !m.comment);
+      if (!hidden.length) return { ok: true, changed: false, message: 'Nothing is hidden.' };
+      const pick = all ? hidden : hidden.slice(-Math.max(1, Math.floor(Number(args) || 1)));
+      const changed = setHidden(session, pick.map((m) => m.id), false);
+      return ok(`${changed === 1 ? 'One message is' : `${changed} messages are`} shown to the model again.`);
+    }
+    case 'del': {
+      if (args && !(Number(args) >= 1)) return fail('Use /del or /del 3 (the last three messages).');
+      const ids = lastIds(session, Math.max(1, Math.floor(Number(args) || 1)));
+      if (!ids.length) return fail('There is nothing to delete.');
+      let n = 0;
+      for (const id of ids) if (deleteMessage(session, id)) n++;
+      return ok(n === 1 ? 'The last message is deleted.' : `The last ${n} messages are deleted.`);
+    }
+    case 'addswipe': {
+      const r = lastReply(session);
+      if (!r) return fail('There is no reply to add a version to yet.');
+      if (!args) return fail('Write /addswipe and the text of your version.');
+      r.versions.push({ text: args, ts: nowIso(), model: '', manual: true });
+      r.active = r.versions.length - 1;
+      touch();
+      return ok(`Your version is ${r.active + 1} of ${r.versions.length}.`);
+    }
+    case 'delswipe': {
+      const r = lastReply(session);
+      if (!r) return fail('There is no reply yet.');
+      if (r.versions.length < 2) return fail('That reply has only one version; delete the message instead (/del).');
+      r.versions.splice(r.active, 1);
+      r.active = Math.min(r.active, r.versions.length - 1);
+      touch();
+      return ok(`Version deleted. Showing ${r.active + 1} of ${r.versions.length}.`);
+    }
+    case 'impersonate': return { ok: true, changed: false, message: '', action: { type: 'impersonate' } };
+    case 'comment': {
+      if (!args) return fail('Write /comment and the note.');
+      return ok('Comment added (the model never sees it).', { added: push(newMsg('system', args, { hidden: true, comment: true, versions: [{ text: args, ts: nowIso(), model: '', manual: true }] })) });
+    }
+    case 'renamechat': {
+      if (!args) return fail('Write /renamechat and the new title.');
+      session.title = args.slice(0, 120);
+      touch();
+      return ok(`Renamed to “${session.title}”.`);
+    }
+    case 'tokens': {
+      const shown = (session.messages || []).filter((m) => !m.hidden);
+      const words = shown.map((m) => msgText(m)).join('\n');
+      const n = estimateTokens(words) + estimateTokens(String(session.summary || ''));
+      return { ok: true, changed: false, message: `About ${n.toLocaleString('en-US')} tokens in ${shown.length} messages${session.summary ? ' plus the summary' : ''} (estimated; each model counts a little differently).` };
     }
     case 'branch': {
       const last = session.messages[session.messages.length - 1];

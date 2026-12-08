@@ -5,6 +5,7 @@ import { LLMError } from '../../core/llm.js';
 import { newProject, newEntry } from '../../core/schema.js';
 import { STARTERS, COMFY_WORKFLOW_EXAMPLES } from '../../data/index.js';
 import { PROJECT_VIEWS } from '../router.js';
+import { openLayerCount } from '../kit.js';
 
 const viewState = () => document.querySelector('#view')?.dataset.viewState;
 const viewName = () => document.querySelector('#view')?.dataset.view;
@@ -127,6 +128,20 @@ export const steps = [
       expect(viewName() === 'home', 'unknown route -> home');
       await go('#/p/prj_doesnotexist/write');
       expect(viewName() === 'home' && !app.project.get(), 'missing project -> home');
+    }
+  },
+  {
+    // 0.5.0 (T52): a dialog or drawer left open over one view used to stay over the next one.
+    name: 'a route change closes open dialogs and drawers',
+    async run(app, { go, waitFor, expect }) {
+      app.openContextInspector();
+      await waitFor('.shell-inspector');
+      await go('#/settings');
+      await waitFor(rendered('settings'));
+      await waitFor(() => !document.querySelector('.shell-inspector'));
+      expect(openLayerCount() === 0, 'no layer is left over the new view');
+      await go('#/home');
+      await waitFor(rendered('home'));
     }
   },
   {

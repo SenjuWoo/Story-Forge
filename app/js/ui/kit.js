@@ -16,7 +16,7 @@ export {
 export { Card, EmptyState, Meter, Spinner, Badge, Kbd, isMac } from './kit-display.js';
 
 export {
-  Modal, Drawer, Menu, confirmDialog, promptDialog, toast, prefersReducedMotion, openLayerCount,
+  Modal, Drawer, Menu, confirmDialog, promptDialog, toast, prefersReducedMotion, openLayerCount, closeAllLayers,
 } from './kit-overlays.js';
 
 export { prose, StreamText } from './kit-stream.js';

@@ -8,6 +8,7 @@ import { isAbortError, sleep, estimateTokens } from './util.js';
 import { LLMError, classifyHttpError, messageFromObject } from './llm-errors.js';
 import { stripThinking, createThinkSplitter } from './llm-think.js';
 import { buildHeaders, proxyUrl, joinUrl, isLocalProvider } from './llm-providers.js';
+import { applyExtendedSamplers } from './samplers.js';
 
 export { LLMError, classifyHttpError, parseRetryAfter, providerMessageFrom } from './llm-errors.js';
 export { stripThinking, createThinkSplitter } from './llm-think.js';
@@ -93,6 +94,9 @@ export function buildChatBody(request, stream) {
     if (k === 'stop' && Array.isArray(v) && !v.length) continue;
     body[k] = v;
   }
+  // 0.5.0: SillyTavern's extended samplers (DRY, XTC, mirostat, typical, dynamic temperature...),
+  // only the ones the preset sets and only to providers that take them (core/samplers.js).
+  applyExtendedSamplers(body, params, request.provider ? request.provider.kind : 'openai');
   if (request.responseFormat) body.response_format = request.responseFormat;
   // reasoning_effort (a sampler parameter): OpenRouter takes it as reasoning.effort, other
   // OpenAI-compatible servers as the flat field. An explicit request.reasoning still wins there.

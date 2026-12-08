@@ -40,8 +40,15 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const aborted = (err) => !!err && (err.code === 'aborted' || err.name === 'AbortError');
 
 function version(r, text) {
-  return { text: text !== undefined ? text : r.text, ts: nowIso(), model: r.model || '' };
+  const v = { text: text !== undefined ? text : r.text, ts: nowIso(), model: r.model || '' };
+  // 0.5.0: the model's thinking for this version (shown folded under the message), capped so a
+  // long-thinking model cannot bloat the project file.
+  if (r.reasoning && typeof r.reasoning === 'string') v.reasoning = r.reasoning.slice(0, REASONING_KEEP);
+  return v;
 }
+
+/** Characters of a reply's reasoning kept with the message. */
+export const REASONING_KEEP = 20000;
 
 /**
  * Who should answer the player in a one-to-one chat or an adventure: characters named in the input

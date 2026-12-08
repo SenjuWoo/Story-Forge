@@ -6,7 +6,7 @@
 import { h, Field, TextInput, TextArea, Toggle, Slider, Select, Chips, icon } from './kit.js';
 import { LivingFrame } from './media.js';
 import {
-  SAMPLER_PARAMS, LIVING_PARAMS, GRADES, AMBIENCE_IDS, GLOBAL_MACROS, taskVariables, adultsLine, hasAdultsLine
+  SAMPLER_PARAMS, ADVANCED_SAMPLER_PARAMS, LIVING_PARAMS, GRADES, AMBIENCE_IDS, GLOBAL_MACROS, taskVariables, adultsLine, hasAdultsLine
 } from './presets-data.js';
 
 const str = (v) => (v === null || v === undefined ? '' : String(v));
@@ -50,8 +50,8 @@ export function note(text, iconName = 'info', tone = '') {
  * @param {() => void} onDirty
  * @returns {HTMLElement}
  */
-export function ParamsEditor(holder, { keys, keepEmpty = false } = {}, onDirty) {
-  const list = keys ? SAMPLER_PARAMS.filter((p) => keys.includes(p.key)) : SAMPLER_PARAMS;
+export function ParamsEditor(holder, { keys, keepEmpty = false, params: table = SAMPLER_PARAMS } = {}, onDirty) {
+  const list = keys ? table.filter((p) => keys.includes(p.key)) : table;
   const params = () => holder.params || {};
   const set = (key, v) => {
     const next = { ...params() };
@@ -177,11 +177,37 @@ function samplerForm(app, draft, builtin, onDirty) {
   const biasNote = draft.params.logit_bias && typeof draft.params.logit_bias === 'object'
     ? note('Logit bias came over with this preset and is sent as-is (token ids are model-specific; edit it in the preset JSON).')
     : null;
+  // Lists (0.5.0, SillyTavern parity): one entry per line. Empty sends nothing.
+  const listField = (key, label, hint) => {
+    const text = () => (Array.isArray(draft.params[key]) ? draft.params[key].map((x) => String(x).replace(/\n/g, '\\n')).join('\n') : '');
+    const area = TextArea({
+      value: text(), rows: 2, maxRows: 10, autosize: true, mono: true, ariaLabel: label,
+      onInput: (v) => {
+        const list = v.split('\n').map((x) => x.replace(/\\n/g, '\n')).filter((x) => x !== '');
+        if (list.length) draft.params[key] = list; else delete draft.params[key];
+        onDirty();
+      }
+    });
+    area.dataset.field = key;
+    return Field({ label, hint, class: ['ps-field', 'ps-field--wide'] }, area);
+  };
+  const dynatemp = Toggle({
+    checked: draft.params.dynatemp === true, label: 'Dynamic temperature',
+    onChange: (b) => { if (b) draft.params.dynatemp = true; else delete draft.params.dynatemp; onDirty(); }
+  });
   return [
     block('About', null,
       textField(draft, 'name', { label: 'Name', wide: false }, onDirty),
       textField(draft, 'summary', { label: 'Summary', wide: false, multiline: true, rows: 1, maxRows: 4 }, onDirty)),
-    block('Parameters', 'Switched-off values are not sent, so the provider\'s own default applies.', ParamsEditor(draft, { keepEmpty: true }, onDirty), effort, verbosity, biasNote)
+    block('Parameters', 'Switched-off values are not sent, so the provider\'s own default applies.', ParamsEditor(draft, { keepEmpty: true }, onDirty), effort, verbosity, biasNote),
+    block('Stop and ban', 'Stop strings end a reply where they appear. Banned strings are never written (local servers that support it).',
+      listField('stop', 'Stop strings', 'One per line. Write \\n for a line break.'),
+      listField('banned_strings', 'Banned strings', 'One per line. Words or phrases the model may never write (KoboldCpp, text-generation-webui).')),
+    block('Advanced samplers (local servers)', 'SillyTavern\'s full sampler set. llama.cpp, KoboldCpp, text-generation-webui and TabbyAPI read these; OpenRouter takes Top A; other services ignore them. Off sends nothing.',
+      ParamsEditor(draft, { keepEmpty: true, params: ADVANCED_SAMPLER_PARAMS }, onDirty),
+      h('div.ps-row', null, dynatemp),
+      listField('dry_sequence_breakers', 'DRY sequence breakers', 'One per line: characters that end a phrase for DRY (SillyTavern default: \\n : " *).'),
+      listField('sampler_priority', 'Sampler order', 'One sampler name per line, in the order the server applies them (text-generation-webui). Empty keeps the server order.'))
   ];
 }
 

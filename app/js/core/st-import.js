@@ -10,6 +10,7 @@
 
 import { parseCard, cardFromPng } from './cards.js';
 import { importWorldInfo, importSTPreset } from './cards-lore.js';
+import { extendedFromSillyTavern } from './samplers.js';
 import { bytesToBase64, utf8Decode } from './cards-png.js';
 import { newEntry, newProject, findEntryByName } from './schema.js';
 import { deepClone, nowIso, uid } from './util.js';
@@ -801,6 +802,7 @@ export async function runStImport(opts) {
           const v = json[from];
           if (typeof v === 'number' && Number.isFinite(v) && params[to] === undefined) params[to] = v;
         }
+        Object.assign(params, extendedFromSillyTavern(json)); // 0.5.0: DRY, XTC, mirostat, ... kept
         if (!Object.keys(params).length) return [];
         const sampler = await sink.savePreset('sampler', { id: uid('sampler-'), name: stem(item.name), summary: 'Imported from SillyTavern (text completion settings).', params });
         return [['sampler', sampler.id]];

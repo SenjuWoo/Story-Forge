@@ -31,6 +31,21 @@ export function openLayerCount() {
   return layers.length;
 }
 
+/**
+ * Close every open modal, drawer and menu, topmost first (0.5.0: the shell calls it when the view
+ * changes, so a dialog opened in one view never lingers over the next). Each layer's onClose runs
+ * with no result, exactly as if the user pressed Esc. Returns how many layers were closed.
+ * @returns {number}
+ */
+export function closeAllLayers() {
+  let n = 0;
+  if (openMenu) { openMenu.close(); n++; }
+  for (const layer of [...layers].reverse()) {
+    if (typeof layer.close === 'function') { layer.close(); n++; }
+  }
+  return n;
+}
+
 function lockScroll() {
   const body = doc().body;
   if (scrollLocks++ === 0 && body) {

@@ -355,9 +355,12 @@ def check_archive(zip_path: Path, manifest_path: Path | None = None, run_doctor:
             with tempfile.TemporaryDirectory(prefix='storyforge-check-') as tmp:
                 safe_extract(archive, Path(tmp) / 'x')
                 script = Path(tmp) / 'x' / top / 'server' / 'storyforge.py'
+                # The archive's doctor proves the payload; sound is information only, so it is not
+                # made to wait on an installed AssetForge's provider sweep.
+                env = {**os.environ, 'ASSETFORGE': 'storyforge-release-check-no-assetforge'}
                 run = subprocess.run([python, '-I', str(script), 'doctor', '--json', '--port', str(free_port()),
                                       '--library', str(Path(tmp) / 'library')],
-                                     capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+                                     capture_output=True, timeout=120, stdin=subprocess.DEVNULL, env=env)
                 try:
                     report = json.loads(run.stdout.decode('utf-8'))
                 except ValueError:

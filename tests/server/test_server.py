@@ -469,7 +469,8 @@ class ProxyTests(ServerCase):
 class CliTests(unittest.TestCase):
     def run_cli(self, *args: str, timeout: float = 30) -> subprocess.CompletedProcess:
         return subprocess.run([sys.executable, '-I', str(SCRIPT), *args], capture_output=True, text=True,
-                              timeout=timeout, cwd=str(REPO))
+                              timeout=timeout, cwd=str(REPO),
+                              env={**os.environ, 'ASSETFORGE': 'storyforge-test-no-assetforge'})
 
     def test_version(self):
         result = self.run_cli('version')

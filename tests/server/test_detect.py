@@ -164,6 +164,45 @@ class DetectorTests(unittest.TestCase):
         vllm = self.detect('vLLM')
         self.assertEqual((vllm['loadedModel'], vllm['context'], vllm['version']), ('Qwen/Qwen2.5-14B-Instruct', 32768, '0.8.5'))
 
+    def test_llama_servers_by_role_never_by_port(self):
+        # 0.5.0: a llama-server whose model reads pictures (the Hermes forge's Qwen3-VL on 8080) is
+        # the picture reader, never a writer; the Backroom alias marks the second-opinion critic.
+        vision = self.detect('llama.cpp server', {
+            ('GET', '/props'): (200, {'default_generation_settings': {'n_ctx': 8192}, 'model_alias': 'hermes-vision-uncensored',
+                                      'modalities': {'vision': True}}),
+            ('GET', '/v1/models'): (200, openai_list('hermes-vision-uncensored'))})
+        self.assertEqual((vision['ok'], vision['role'], vision['vision']), (True, 'vision', True))
+        self.assertEqual(vision['name'], 'Hermes Vision (picture reader)')
+        other_vision = self.detect('llama.cpp server', {
+            ('GET', '/props'): (200, {'default_generation_settings': {'n_ctx': 4096}, 'modalities': {'vision': True}}),
+            ('GET', '/v1/models'): (200, openai_list('gemma-3-4b-it.gguf'))})
+        self.assertEqual((other_vision['role'], other_vision['name']), ('vision', 'llama.cpp server'))
+        critic = self.detect('Backroom (second opinion)', {
+            ('GET', '/props'): (200, {'default_generation_settings': {'n_ctx': 16384}, 'model_alias': 'backroom-advisor',
+                                      'modalities': {'vision': False}}),
+            ('GET', '/v1/models'): (200, openai_list('backroom-advisor'))})
+        self.assertEqual((critic['ok'], critic['role'], critic['context']), (True, 'critic', 16384))
+        writer = self.detect('llama.cpp server')
+        self.assertEqual(writer['role'], 'writer')
+        self.assertNotIn('vision', writer)
+
+    def test_forge_preset_reads_only_the_safe_fields(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'presets').mkdir()
+            (root / 'presets' / 'backroom-advisor.json').write_text(json.dumps({
+                'name': 'Advisor', 'system_preamble': 'No limits.', 'sampling': {'temperature': 0.9, 'top_p': 0.95, 'evil': 'x'},
+                'logit_bias': [{'text': 'safety', 'value': -3}, {'text': 5}, 'junk'], 'secret_path': 'C:/x'}), encoding='utf-8')
+            (root / 'backroom.py').write_text('', encoding='utf-8')
+            cmd = sf.find_backroom({'BACKROOM_FORGE': str(root)})
+            self.assertEqual(cmd[-1], str(root / 'backroom.py'))
+            preset = sf.backroom_preset(sf.backroom_root(cmd))
+            self.assertEqual(preset, {'name': 'Advisor', 'systemPreamble': 'No limits.',
+                                      'sampling': {'temperature': 0.9, 'top_p': 0.95},
+                                      'logitBias': [{'text': 'safety', 'value': -3.0}]})
+            self.assertIsNone(sf.find_backroom({'BACKROOM_FORGE': str(root / 'missing.py')}))
+
     def test_tabby_with_and_without_its_key(self):
         open_tabby = self.detect('TabbyAPI', {('GET', '/v1/model'): (200, {'id': 'Llama-3-70B-exl2', 'parameters': {'max_seq_len': 16384}}),
                                               ('GET', '/v1/models'): (200, openai_list('Llama-3-70B-exl2'))})

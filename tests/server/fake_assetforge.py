@@ -3,6 +3,7 @@ gets in the folder FAKE_AF_LOG (one JSON file each) and answers like `assetforge
 
   --version                 'assetforge 0.11.2'
   providers --json          {"providers": [{"id": "audio-sfx", "available": <FAKE_AF_READY != '0'>}]}
+                            FAKE_AF_SLOW_PROVIDERS=<seconds> sleeps first (a full provider sweep)
   init --json .             writes assetforge.json in the current folder
   run --json audio-sfx ...  FAKE_AF_MODE: ok (default) | exit5 | fail | hang
                             ok/exit5 write assets/<asset>/audio/cue.ogg and print {"job", "asset"}
@@ -26,6 +27,7 @@ if args[:1] == ['--version']:
     print('assetforge 0.11.2')
     sys.exit(0)
 if args[:1] == ['providers']:
+    time.sleep(float(os.environ.get('FAKE_AF_SLOW_PROVIDERS') or 0))
     print(json.dumps({'providers': [{'id': 'audio-sfx', 'available': os.environ.get('FAKE_AF_READY', '1') != '0'}]}))
     sys.exit(0)
 if args[:1] == ['init']:

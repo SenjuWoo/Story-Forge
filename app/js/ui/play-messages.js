@@ -294,7 +294,10 @@ export function createMessageList(app, ctl) {
     const text = over || msgText(m);
     if (!quiet) ctl.busy.set(true);
     try {
-      const req = await app.task('Imagining the picture', (signal) => sceneImageRequest(app.ctx, ctl.project(), { text, castIds: s.castIds, outfits: s.outfits, locationId: s.locationId || '', signal }), { silent: quiet }).catch(() => null);
+      // Quiet (automatic) pictures throw their failure to the caller, which shows one quiet notice
+      // per chat (0.5.0); a picture the user asked for shows its error through app.task.
+      const failed = (err) => { if (quiet && err && err.code !== 'aborted' && err.name !== 'AbortError') throw err; return null; };
+      const req = await app.task('Imagining the picture', (signal) => sceneImageRequest(app.ctx, ctl.project(), { text, castIds: s.castIds, outfits: s.outfits, locationId: s.locationId || '', signal }), { silent: quiet }).catch(failed);
       if (!req) return;
       const caption = clip(text.replace(/\s+/g, ' '), 120);
       let id = null;
@@ -308,7 +311,7 @@ export function createMessageList(app, ctl) {
           const dataUrl = await app.asset(req.init.assetId);
           r = { ...req, init: dataUrl ? { ...req.init, dataUrl } : req.init };
         }
-        const asset = await app.task('Illustrating this moment', (signal) => generateImage(app.ctx, { ...r, signal }), { silent: true }).catch(() => null);
+        const asset = await app.task('Illustrating this moment', (signal) => generateImage(app.ctx, { ...r, signal }), { silent: true }).catch(failed);
         if (!asset) return;
         id = app.saveAsset(asset);
         addToGallery(ctl.project(), { assetId: id, caption, prompt: asset.prompt || req.prompt || '', link: { type: 'session', id: s.id } });

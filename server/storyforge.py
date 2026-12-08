@@ -152,6 +152,11 @@ SERVER_TABLE: tuple[dict[str, Any], ...] = (
      'identify': ('/api/voices', 'voices'), 'provider': 'alltalk', 'source': 'sillytavern'},
     {'id': 'xtts', 'kind': 'voice', 'name': 'XTTS API server', 'port': 8020, 'path': '/',
      'identify': ('/speakers_list', '[]'), 'provider': 'xtts', 'source': 'sillytavern'},
+    # 0.5.0: the Backroom forge's text advisor (a llama-server on 8081), the second-opinion critic.
+    # Its picture reader (Hermes Vision) shares the llama.cpp row on 8080; the detector tells them
+    # apart by /props modalities and the model alias, never by the port alone.
+    {'id': 'backroom', 'kind': 'text', 'name': 'Backroom (second opinion)', 'port': 8081, 'path': '/v1',
+     'identify': ('/props', 'default_generation_settings'), 'provider': 'backroom', 'source': 'table'},
 )
 SOURCE_NOTES = {'sillytavern': 'default port as set in the SillyTavern source',
                 'table': "default port from Story Forge's tested table",
@@ -396,6 +401,11 @@ class StoryForgeServer(ThreadingHTTPServer):
         self.sound_lock = threading.Lock()
         self._sound_jobs_lock = threading.Lock()
         self._sound_status: tuple[float, dict[str, Any]] | None = None
+        # /api/forges*: the Backroom forge command (`...` = look it up on first use; tests set a list
+        # or None) and one start at a time (text and vision share the graphics card).
+        self.forge_tool: list[str] | None | Any = ...
+        self.forge_timeout = FORGE_START_TIMEOUT
+        self.forge_lock = threading.Lock()
         import logging
         import logging.handlers
         self.logger = logging.getLogger(f'storyforge.server.{id(self)}')
@@ -453,6 +463,11 @@ class StoryForgeServer(ThreadingHTTPServer):
         if self.sound_tool is ...:
             self.sound_tool = find_assetforge()
         return self.sound_tool
+
+    def forge_command(self) -> list[str] | None:
+        if self.forge_tool is ...:
+            self.forge_tool = find_backroom()
+        return self.forge_tool
 
     def sound_status(self, refresh: bool = False) -> dict[str, Any]:
         """AssetForge's state, probed at most once a minute (no paths)."""
@@ -699,6 +714,16 @@ class StoryForgeHandler(BaseHTTPRequestHandler):
             if method != 'POST':
                 return self._error(405, 'method_not_allowed', 'use POST', {'Allow': 'POST'})
             return self._sound_sfx() if path == '/api/sound/sfx' else self._sound_cancel()
+        if path in ('/api/forges', '/api/forges/backroom/start'):
+            if not self._private_ok():
+                return self._error(403, 'bad_origin', 'cross-site request refused')
+            if path == '/api/forges':
+                if method not in ('GET', 'HEAD'):
+                    return self._error(405, 'method_not_allowed', 'use GET', {'Allow': 'GET, HEAD'})
+                return self._send_json(200, {'app': 'storyforge', 'ok': True, **forges_report(self.server.forge_command())})
+            if method != 'POST':
+                return self._error(405, 'method_not_allowed', 'use POST', {'Allow': 'POST'})
+            return self._forge_start()
         parts = path.rstrip('/').split('/')  # ['', 'api', 'store', coll, id]
         if len(parts) in (4, 5) and parts[2] == 'store':
             coll = parts[3]
@@ -771,6 +796,31 @@ class StoryForgeHandler(BaseHTTPRequestHandler):
             self._error(400, 'bad_json', 'body must be a JSON object')
             return None
         return data
+
+    def _forge_start(self) -> None:
+        data = self._json_body()
+        if data is None:
+            return None
+        target = str(data.get('target') or 'text')
+        if target not in ('text', 'vision'):
+            return self._error(400, 'bad_request', 'target must be text or vision')
+        server = self.server
+        cmd = server.forge_command()
+        if not cmd:
+            return self._error(404, 'forge_not_found', 'the Backroom forge was not found: set BACKROOM_FORGE '
+                               'to its folder, or put it beside the Story Forge folder')
+        if not server.forge_lock.acquire(blocking=False):
+            return self._error(409, 'busy', 'a forge server is already starting')
+        try:
+            server.log_warning(f'forge start requested: backroom {target}')
+            ok, message = start_backroom(cmd, target, server.forge_timeout)
+        finally:
+            server.forge_lock.release()
+        if not ok:
+            server.log_warning(f'forge start failed: backroom {target}: {message}')
+            return self._error(502, 'forge_failed', message or 'the forge could not start its server')
+        return self._send_json(200, {'app': 'storyforge', 'ok': True, 'target': target, 'message': message,
+                                     **forges_report(cmd)})
 
     def _sound_sfx(self) -> None:
         data = self._json_body()
@@ -1225,6 +1275,26 @@ def _detect_tabby(port: int, row: dict[str, Any]) -> dict[str, Any]:
     return {'ok': False}
 
 
+# Model aliases the owner forges give their llama-servers (Backroom text, Hermes vision): a server
+# answering with one of them is that forge's, whatever port it runs on.
+FORGE_ALIASES = {'backroom-advisor': ('critic', 'Backroom (second opinion)'),
+                 'hermes-vision-uncensored': ('vision', 'Hermes Vision (picture reader)')}
+
+
+def llama_role(props: dict[str, Any], alias: str, row_id: str) -> tuple[str, str | None]:
+    """What a llama-server is for: ('vision', name) when its model reads pictures, ('critic', name)
+    for the Backroom advisor, else ('writer', None). /props `modalities.vision` decides vision."""
+    known = FORGE_ALIASES.get(alias.lower()) if alias else None
+    modalities = props.get('modalities') if isinstance(props.get('modalities'), dict) else {}
+    if modalities.get('vision') is True:
+        return 'vision', known[1] if known and known[0] == 'vision' else None
+    if known:
+        return known
+    if row_id == 'backroom':
+        return 'critic', None
+    return 'writer', None
+
+
 def _detect_llamacpp(port: int, row: dict[str, Any]) -> dict[str, Any]:
     status, props = _call(port, 'GET', '/props')
     if status != 200 or not isinstance(props, dict) or not isinstance(props.get('default_generation_settings'), dict):
@@ -1232,9 +1302,19 @@ def _detect_llamacpp(port: int, row: dict[str, Any]) -> dict[str, Any]:
     ids = _ids(_openai_entries(port, '/v1') or [], 'id')
     path = str(props.get('model_path') or '')
     loaded = ids[0] if ids else (path.replace('\\', '/').rsplit('/', 1)[-1] or None)
-    return {'ok': True, 'models': ids or ([loaded] if loaded else []), 'loadedModel': loaded,
-            'context': _pos_int(props['default_generation_settings'].get('n_ctx')) or _pos_int(props.get('n_ctx')),
-            'version': str(props['build_info']) if props.get('build_info') else None}
+    alias = str(props.get('model_alias') or loaded or '')
+    role, name = llama_role(props, alias, str(row.get('id') or ''))
+    out = {'ok': True, 'models': ids or ([loaded] if loaded else []), 'loadedModel': loaded,
+           'context': _pos_int(props['default_generation_settings'].get('n_ctx')) or _pos_int(props.get('n_ctx')),
+           'version': str(props['build_info']) if props.get('build_info') else None, 'role': role}
+    if role == 'vision':
+        out['vision'] = True
+        out['note'] = 'reads pictures: used as the picture reader, never as the writer'
+    elif role == 'critic':
+        out['note'] = 'the second-opinion model: checks replies, never writes them'
+    if name:
+        out['name'] = name
+    return out
 
 
 def _detect_vllm(port: int, row: dict[str, Any]) -> dict[str, Any]:
@@ -1299,6 +1379,7 @@ DETECTORS: dict[str, Callable[[int, dict[str, Any]], dict[str, Any]]] = {
     'llamacpp': _detect_llamacpp, 'vllm': _detect_vllm, 'swarmui': _detect_swarmui, 'a1111': _detect_a1111,
     'comfyui': _detect_comfyui, 'kokoro': _detect_voice_list('/v1/audio/voices', 'voices'),
     'alltalk': _detect_voice_list('/api/voices', 'voices'), 'xtts': _detect_voice_list('/speakers_list', None),
+    'backroom': _detect_llamacpp,
 }
 
 
@@ -1694,6 +1775,10 @@ def st_suggest(home: Path | None = None, beside: Path | None = None) -> list[dic
 
 SOUND_TIMEOUT = 600.0          # seconds one sound-effect job may run (first use loads the model)
 SOUND_PROBE_TIMEOUT = 30.0     # seconds `assetforge --version` / `providers --json` may take
+# doctor and capabilities only report on sound: they wait this long, not the job path's 30 s.
+# `assetforge providers --json` sweeps every provider (Blender, GIMP, Godot...) and took 20 s on
+# a busy machine, which made a plain doctor run take as long.
+SOUND_REPORT_TIMEOUT = 10.0
 SOUND_STATUS_TTL = 60.0        # seconds the probe result is reused
 SOUND_GPU_WAIT = '120'         # ASSETFORGE_AUDIO_GPU_WAIT for our jobs: fail soon instead of waiting hours
 SOUND_MAX_SECONDS = 30         # MOSS-SoundEffect v2 makes at most 30 s
@@ -1733,6 +1818,115 @@ def find_assetforge(environ: dict[str, str] | None = None) -> list[str] | None:
         return [found] if found else None
     found = shutil.which('assetforge')
     return [found] if found else None
+
+
+# --------------------------------------------------------------------------- local forges (0.5.0)
+# The Backroom forge (an uncensored local text advisor plus the Hermes picture reader) gives the
+# second opinion on replies and pictures. Story Forge never bundles or edits it: it finds it,
+# reads its preset (system preamble, sampling, logit-bias words) and asks it to start a server.
+# GET /api/forges, POST /api/forges/backroom/start {"target": "text"|"vision"}.
+
+BACKROOM_TEXT_PORT = 8081
+BACKROOM_VISION_PORT = 8080
+FORGE_START_TIMEOUT = 300.0    # loading a 14B model from disk on a cold start
+FORGE_PRESET_MAX = 256 * 1024
+
+
+def find_backroom(environ: dict[str, str] | None = None, beside: Path | None = None) -> list[str] | None:
+    """The command that runs the Backroom forge CLI, as an argument list, or None. BACKROOM_FORGE
+    (backroom.py, its folder, or a launcher) wins, then `backroom-forge` on PATH, then a
+    Backroom-Forge folder beside Story Forge's own folder."""
+    import shutil
+    env = os.environ if environ is None else environ
+    given = (env.get('BACKROOM_FORGE') or '').strip().strip('"')
+    if given:
+        path = Path(given)
+        if path.is_dir():
+            path = path / 'backroom.py'
+        if path.is_file():
+            return [sys.executable, str(path)] if path.suffix.lower() == '.py' else [str(path)]
+        found = shutil.which(given)
+        return [found] if found else None
+    found = shutil.which('backroom-forge')
+    if found:
+        return [found]
+    near = (REPO_ROOT.parent if beside is None else beside) / 'Backroom-Forge' / 'backroom.py'
+    return [sys.executable, str(near)] if near.is_file() else None
+
+
+def backroom_root(cmd: list[str] | None) -> Path | None:
+    """The forge folder a command runs from (backroom.py's folder or a launcher's)."""
+    if not cmd:
+        return None
+    last = Path(cmd[-1])
+    return last.parent if last.is_file() else None
+
+
+def backroom_preset(root: Path | None) -> dict[str, Any] | None:
+    """The forge's bundled preset: name, system preamble, sampling and the logit-bias words.
+    None when it cannot be read. Only these fields leave the server."""
+    if root is None:
+        return None
+    path = root / 'presets' / 'backroom-advisor.json'
+    try:
+        if path.stat().st_size > FORGE_PRESET_MAX:
+            return None
+        doc = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(doc, dict):
+        return None
+    sampling = doc.get('sampling') if isinstance(doc.get('sampling'), dict) else {}
+    bias = []
+    for item in doc.get('logit_bias') if isinstance(doc.get('logit_bias'), list) else []:
+        if isinstance(item, dict) and isinstance(item.get('text'), str) and isinstance(item.get('value'), (int, float)):
+            bias.append({'text': item['text'][:80], 'value': max(-100, min(100, float(item['value'])))})
+    return {'name': str(doc.get('name') or 'Backroom preset')[:120],
+            'systemPreamble': str(doc.get('system_preamble') or '')[:20000],
+            'sampling': {k: float(v) for k, v in sampling.items()
+                         if k in ('temperature', 'top_p', 'min_p', 'top_k') and isinstance(v, (int, float))},
+            'logitBias': bias[:64]}
+
+
+def _llama_summary(port: int) -> dict[str, Any]:
+    url = f'http://{BIND_HOST}:{port}/v1'
+    if not _port_open(port):
+        return {'url': url, 'up': False, 'model': None, 'role': None}
+    found = _detect_llamacpp(port, {'id': 'backroom' if port == BACKROOM_TEXT_PORT else 'llamacpp'})
+    return {'url': url, 'up': bool(found.get('ok')), 'model': found.get('loadedModel'),
+            'role': found.get('role'), 'context': found.get('context')}
+
+
+def forges_report(cmd: list[str] | None | Any = ...) -> dict[str, Any]:
+    """What the launcher knows about the local forges: found or not, servers up, the preset."""
+    cmd = find_backroom() if cmd is ... else cmd
+    root = backroom_root(cmd)
+    return {'backroom': {'found': bool(cmd), 'text': _llama_summary(BACKROOM_TEXT_PORT),
+                         'vision': _llama_summary(BACKROOM_VISION_PORT), 'preset': backroom_preset(root)}}
+
+
+def start_backroom(cmd: list[str], target: str, timeout: float = FORGE_START_TIMEOUT) -> tuple[bool, str]:
+    """Bring one forge server up through the forge's own CLI. Text and vision share the card, so
+    the other one is stopped first (the forge's own swap order). (ok, message); never throws."""
+    if target not in ('text', 'vision'):
+        return False, 'target must be text or vision'
+    steps = (['stop-vision'], ['start']) if target == 'text' else (['stop'], ['start-vision'])
+    root = backroom_root(cmd)
+    message = ''
+    for args in steps:
+        code, out, err = _run_tool(cmd, args, root, timeout)
+        message = one_line_tail(err or out)
+        if code != 0 and args[0].startswith('start'):
+            return False, message or f'the forge exited with {code}'
+    return True, message
+
+
+def one_line_tail(text: str, limit: int = 300) -> str:
+    """The last non-empty line of a tool's output, without machine paths' drive or home prefix."""
+    lines = [ln.strip() for ln in str(text or '').splitlines() if ln.strip()]
+    tail = lines[-1] if lines else ''
+    tail = re.sub(r'[A-Za-z]:\\[^\s"\']+', '<path>', tail)
+    return tail[:limit]
 
 
 def _is_batch(cmd: list[str]) -> bool:
@@ -1831,7 +2025,12 @@ def assetforge_status(cmd: list[str] | None, timeout: float = SOUND_PROBE_TIMEOU
     elif isinstance(providers, list):
         sfx = next((p for p in providers if isinstance(p, dict) and p.get('id') == 'audio-sfx'), None)
     if code_v != 0 and code_p != 0:
-        return {'found': True, 'ready': False, 'version': '', 'reason': 'AssetForge was found but did not answer.'}
+        why = (f'AssetForge did not answer within {timeout:g} s.' if code_v == 124 or code_p == 124
+               else 'AssetForge was found but did not answer.')
+        return {'found': True, 'ready': False, 'version': '', 'reason': why}
+    if code_p == 124:
+        return {'found': True, 'ready': False, 'version': version,
+                'reason': f'assetforge providers --json did not answer within {timeout:g} s; the sound endpoint asks again when used.'}
     if not isinstance(sfx, dict):
         return {'found': True, 'ready': False, 'version': version,
                 'reason': 'This AssetForge has no audio-sfx provider (update AssetForge).'}
@@ -1944,8 +2143,11 @@ def probe_comfy_audio(ports: Iterable[int] = SOUND_PORTS) -> list[dict[str, Any]
         return [r for r in pool.map(one, ports) if r]
 
 
-def sound_report(probe: bool = True, cmd: list[str] | None | Any = ..., ports: Iterable[int] = SOUND_PORTS) -> dict[str, Any]:
-    """What doctor and capabilities say about sound: AssetForge for effects, ComfyUI for music."""
+def sound_report(probe: bool = True, cmd: list[str] | None | Any = ..., ports: Iterable[int] = SOUND_PORTS,
+                 timeout: float = SOUND_REPORT_TIMEOUT) -> dict[str, Any]:
+    """What doctor and capabilities say about sound: AssetForge for effects, ComfyUI for music.
+    AssetForge gets `timeout` seconds to answer; a slower one is reported as not answering in time
+    (POST /api/sound/sfx asks again with the full SOUND_PROBE_TIMEOUT)."""
     routes = {'music': 'ACE-Step 1.5 through ComfyUI (the app asks /object_info for the nodes and files)',
               'sfx': 'AssetForge audio-sfx (MOSS-SoundEffect v2) through POST /api/sound/sfx, '
                      'else Stable Audio Open through ComfyUI when the server has it',
@@ -1955,7 +2157,7 @@ def sound_report(probe: bool = True, cmd: list[str] | None | Any = ..., ports: I
     tool = find_assetforge() if cmd is ... else cmd
     import concurrent.futures
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-        af_f = pool.submit(assetforge_status, tool)
+        af_f = pool.submit(assetforge_status, tool, timeout)
         comfy_f = pool.submit(probe_comfy_audio, ports)
         af = af_f.result()
         comfy = comfy_f.result()
@@ -2507,6 +2709,10 @@ API_ENDPOINTS = (
     {'path': '/api/sound/sfx', 'methods': 'POST',
      'summary': 'one short sound effect from AssetForge (audio-sfx); answers the audio file'},
     {'path': '/api/sound/cancel', 'methods': 'POST', 'summary': 'stop a running sound-effect job by its id'},
+    {'path': '/api/forges', 'methods': 'GET',
+     'summary': 'the local Backroom forge: found or not, its text and picture servers, its preset'},
+    {'path': '/api/forges/backroom/start', 'methods': 'POST',
+     'summary': 'start the Backroom text or picture server through the forge CLI (they swap on the card)'},
 )
 
 

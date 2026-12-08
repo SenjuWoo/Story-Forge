@@ -151,6 +151,27 @@ export async function mount(el, app, params = {}) {
     return { out, failure, session: s };
   }
 
+  // Background jobs (memory fold, scene pictures) never block the chat, but a failure is not hidden
+  // either (0.5.0): one quiet notice per chat and kind, and the cause in the console.
+  const noticed = new Set();
+  function backgroundFailed(kind, err) {
+    if (!err || err.code === 'aborted' || err.name === 'AbortError') return;
+    const s = session();
+    const key = `${s ? s.id : ''}:${kind}`;
+    globalThis.console?.warn?.(`[storyforge] ${kind} failed`, err);
+    if (noticed.has(key)) return;
+    noticed.add(key);
+    const why = String((err && err.message) || 'it failed').slice(0, 160);
+    const text = kind === 'memory'
+      ? `The chat memory could not be updated (${why}). It tries again after the next turn.`
+      : `The scene picture could not be painted (${why}). Pictures are set up in Settings > Models.`;
+    toast(text, { tone: 'warn', ms: 6000 });
+  }
+  const afterSummary = (p) => p.then((x) => {
+    if (x && x.error) backgroundFailed('memory', x.error);
+    else if (x && x.updated) app.saveProject();
+  }, (err) => backgroundFailed('memory', err));
+
   async function send(over) {
     const s = session();
     const text = (over && over.text !== undefined ? over.text : input.getValue()).trim();
@@ -171,8 +192,8 @@ export async function mount(el, app, params = {}) {
     afterReplies(r.session, t.replies, { moved: t.moved, failed: t.failed });
     if (t.waiting && t.replies.length === 0 && s.mode === 'chat') toast('Your move is in. Tap a face to pick who answers.', { tone: 'info', ms: 3200 });
     // The engine folds old turns into the summary in the background after every turn; save when it did.
-    t.summary.then((x) => { if (x && x.updated) app.saveProject(); }).catch(() => {});
-    if (playerTurns(s) % SUMMARY_EVERY === 0) t.summary.then(() => app.saveProject()).catch(() => {});
+    afterSummary(t.summary);
+    if (playerTurns(s) % SUMMARY_EVERY === 0) t.summary.then(() => app.saveProject(), () => {});
     input.focus();
   }
 
@@ -189,7 +210,7 @@ export async function mount(el, app, params = {}) {
       return;
     }
     afterReplies(r.session, [r.out.reply], {});
-    r.out.summary.then((x) => { if (x && x.updated) app.saveProject(); }).catch(() => {});
+    afterSummary(r.out.summary);
     input.focus();
   }
 
@@ -205,7 +226,7 @@ export async function mount(el, app, params = {}) {
       return;
     }
     afterReplies(r.session, [r.out.reply], {});
-    r.out.summary.then((x) => { if (x && x.updated) app.saveProject(); }).catch(() => {});
+    afterSummary(r.out.summary);
   }
 
   async function goOn() {
@@ -261,8 +282,8 @@ export async function mount(el, app, params = {}) {
     // stage and banner never sit on an empty background while pictures are on.
     const noPicture = live.autoIllustrate !== 'off' && !sceneBannerAsset(project, s);
     if (illustrateDue(s, { sceneChanged: !!mv }) || noPicture) {
-      // Never blocks the chat; a failure stays quiet.
-      list.illustrate(replies[replies.length - 1], { quiet: true }).catch(() => {});
+      // Never blocks the chat; a failure shows one quiet notice per chat.
+      list.illustrate(replies[replies.length - 1], { quiet: true }).catch((err) => backgroundFailed('picture', err));
     }
     scheduleAuto(s);
   }
@@ -340,6 +361,7 @@ export async function mount(el, app, params = {}) {
     else if (a && a.type === 'imagine') imagine(s, a.text);
     else if (a && (a.type === 'fix' || a.type === 'rewrite' || a.type === 'ooc' || a.type === 'check')) chatTool(s, a);
     else if (a && a.type === 'open') { app.saveProject(); select(a.sessionId); }
+    else if (a && a.type === 'impersonate') draftForMe();
     if (/^\/help\b/i.test(text.trim())) {
       Modal({ title: 'Commands', icon: 'zap', size: 'md', body: h('pre.play-help', null, r.message), actions: [{ label: 'Done', variant: 'primary' }] });
     } else if (r.message) toast(r.message, { tone: 'ok', ms: 2600 });

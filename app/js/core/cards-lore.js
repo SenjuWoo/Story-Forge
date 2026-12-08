@@ -9,6 +9,7 @@
 import { newEntry } from './schema.js';
 import { uid } from './util.js';
 import { CardError } from './cards-png.js';
+import { extendedFromSillyTavern } from './samplers.js';
 import {
   ST_POSITIONS, ST_LOGIC, ST_ROLES, LORE_ENTRY_DEFAULTS, normEntryLore, entryLore
 } from './lore-settings.js';
@@ -347,6 +348,9 @@ export function importSTPreset(json) {
   if (typeof j.seed === 'number' && Number.isFinite(j.seed)) sampler.seed = j.seed;
   if (typeof j.verbosity === 'string' && j.verbosity) sampler.verbosity = j.verbosity;
   if (j.logit_bias && typeof j.logit_bias === 'object' && !Array.isArray(j.logit_bias)) sampler.logit_bias = j.logit_bias;
+  // 0.5.0: the extended samplers a preset carries (top_a on chat presets; DRY, XTC, mirostat and
+  // the rest on text-completion ones) are kept instead of dropped (core/samplers.js).
+  Object.assign(sampler, extendedFromSillyTavern(j));
   const presetCtx = Number(j.openai_max_context !== undefined ? j.openai_max_context : j.max_context);
   if (Number.isFinite(presetCtx) && presetCtx > 0) sampler.max_context = presetCtx;
   return {

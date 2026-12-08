@@ -39,6 +39,18 @@ export const PROVIDER_TEMPLATES = Object.freeze([
   tpl({ id: 'ollama', kind: 'openai', name: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1', useProxy: true, note: LOCAL_NOTE }),
   tpl({ id: 'koboldcpp', kind: 'openai', name: 'KoboldCpp', baseUrl: 'http://127.0.0.1:5001/v1', useProxy: true, note: LOCAL_NOTE }),
   tpl({ id: 'llamacpp', kind: 'openai', name: 'llama.cpp server', baseUrl: 'http://127.0.0.1:8080/v1', useProxy: true, note: LOCAL_NOTE }),
+  // 0.5.0: the owner forges' llama-servers. Backroom checks replies (the second-opinion critic) and
+  // Hermes Vision reads pictures; neither is offered as the writer by Setup.
+  tpl({
+    id: 'backroom', kind: 'openai', name: 'Backroom (second opinion)', baseUrl: 'http://127.0.0.1:8081/v1', useProxy: true,
+    defaultModel: 'backroom-advisor', streaming: false,
+    note: 'The Backroom forge\'s local uncensored advisor. Story Forge uses it as the second opinion on replies (Settings > Models > Second opinion); the launcher can start it.'
+  }),
+  tpl({
+    id: 'hermes', kind: 'openai', name: 'Hermes Vision (picture reader)', baseUrl: 'http://127.0.0.1:8080/v1', useProxy: true,
+    defaultModel: 'hermes-vision-uncensored', streaming: false,
+    note: 'The Hermes Vision forge\'s local picture reader (Qwen3-VL). Used for the look check and reading pictures; it shares the graphics card with Backroom, so the launcher swaps them.'
+  }),
   tpl({ id: 'textgen', kind: 'openai', name: 'text-generation-webui', baseUrl: 'http://127.0.0.1:5000/v1', useProxy: true, note: LOCAL_NOTE }),
   tpl({ id: 'tabby', kind: 'openai', name: 'TabbyAPI', baseUrl: 'http://127.0.0.1:5000/v1', useProxy: true, keyHint: 'TabbyAPI admin or API key from api_tokens.yml', note: LOCAL_NOTE }),
   tpl({

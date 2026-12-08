@@ -345,9 +345,10 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
     },
 
     /**
-     * Run a task. See SPEC 6.4. Extra opts: chapterId, validate (json), retries (json), extraSystem.
+     * Run a task. See SPEC 6.4. Extra opts: chapterId, validate (json), retries (json), extraSystem,
+     * extra (fields merged into the request body last, e.g. a llama-server's chat_template_kwargs).
      * @returns {Promise<{ text: string, value: unknown, usage: object, model: string, report: object,
-     *   attempts: number, finishReason: string }>}
+     *   attempts: number, finishReason: string, reasoning: string }>}
      */
     async run(taskId, opts = {}) {
       const started = Date.now();
@@ -474,6 +475,7 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
       const usage = { promptTokens: 0, completionTokens: 0, cost: 0 };
       let calls = 0;
       let lastModel = report.model;
+      let reasoning = ''; // 0.5.0: the model's thinking, kept for the folded "Thoughts" view
       const rp = runtimeProvider(provider);
       const meta = { task: taskId, kind, role: task.role, shape: task.shape, vars, project: projectMeta(project) };
       const call = async (messages, onDelta, attempt) => {
@@ -481,8 +483,10 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
         calls++;
         const r = await chat({
           provider: rp, model: resolved.model, models: resolved.models || undefined, messages, params, signal: opts.signal,
-          onDelta, onReasoning: opts.onReasoning, onStatus: opts.onStatus, meta: { ...meta, attempt }
+          onDelta, onReasoning: opts.onReasoning, onStatus: opts.onStatus, meta: { ...meta, attempt },
+          extra: opts.extra && typeof opts.extra === 'object' ? opts.extra : undefined
         });
+        if (r.reasoning) reasoning = reasoning ? `${reasoning}\n\n${r.reasoning}` : r.reasoning;
         if (r.usage && (Number(r.usage.promptTokens) || Number(r.usage.completionTokens))) {
           addUsage(usage, r.usage);
         } else {
@@ -592,7 +596,7 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
       }
       report.calls = calls;
       emit('call', { ...base, phase: 'end', providerId: provider.id, model: lastModel, usage, attempts, calls, ms: Date.now() - started, report });
-      return { text, value, usage, model: lastModel, report, attempts, finishReason };
+      return { text, value, usage, model: lastModel, report, attempts, finishReason, reasoning };
     }
   };
   return ctx;

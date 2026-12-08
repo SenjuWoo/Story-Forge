@@ -628,3 +628,34 @@ test('chat tools: /fix and /rewrite add versions, /check answers without changin
   assert.equal(msgText(s.messages[2]), 'OOC: are you ok?');
   assert.match(msgText(reply), /^OOC: All good\./);
 });
+
+test('0.5.0 commands: unhide, del, addswipe, delswipe, comment, renamechat, tokens, impersonate, sendas', () => {
+  const { p } = harbour();
+  const s = group(p);
+  s.messages.push(newMsg('player', 'Hello.'));
+  s.messages.push(newMsg('character', 'Evening.', { charId: 'ent_maren' }));
+  runCommand(p, s, '/hide 2');
+  assert.equal(runCommand(p, s, '/unhide').ok, true);
+  assert.deepEqual(s.messages.map((m) => !!m.hidden), [true, false], '/unhide shows the last hidden one');
+  runCommand(p, s, '/unhide all');
+  assert.ok(s.messages.every((m) => !m.hidden));
+  const add = runCommand(p, s, '/addswipe Evening, stranger.');
+  assert.equal(add.ok, true);
+  const reply = s.messages[1];
+  assert.equal(reply.versions.length, 2);
+  assert.equal(msgText(reply), 'Evening, stranger.');
+  runCommand(p, s, '/delswipe');
+  assert.equal(reply.versions.length, 1);
+  assert.equal(runCommand(p, s, '/delswipe').ok, false, 'the last version is always kept');
+  const c = runCommand(p, s, '/comment Remember the knife.');
+  assert.equal(c.added.hidden, true);
+  assert.equal(sessionHistory(p, s).some((t) => /knife/.test(String(t.content))), false, 'the model never sees a comment');
+  assert.equal(runCommand(p, s, '/unhide all').message, 'Nothing is hidden.', 'comments are not unhidden');
+  runCommand(p, s, '/renamechat The Anchor at dusk');
+  assert.equal(s.title, 'The Anchor at dusk');
+  assert.match(runCommand(p, s, '/tokens').message, /About \d+ tokens in 2 messages/);
+  assert.deepEqual(runCommand(p, s, '/impersonate').action, { type: 'impersonate' });
+  assert.equal(runCommand(p, s, '/sendas Tom Aye.').added.charId, 'ent_tom');
+  runCommand(p, s, '/del 2');
+  assert.equal(s.messages.length, 2);
+});

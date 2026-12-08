@@ -106,6 +106,36 @@ export const SAMPLER_PARAMS = [
   { key: 'max_context', label: 'Context size', min: 1024, max: 1048576, step: 1024, def: 8192, hint: 'How much context this preset uses, whatever the model allows. Off follows the model (Settings context budget still caps it).' }
 ];
 
+/**
+ * Extended samplers (0.5.0, SillyTavern parity; core/samplers.js says who takes them). Local
+ * servers (llama.cpp, KoboldCpp, text-generation-webui, TabbyAPI) read them; OpenRouter takes
+ * Top A only; the rest ignore them.
+ */
+export const ADVANCED_SAMPLER_PARAMS = [
+  { key: 'top_a', label: 'Top A', min: 0, max: 1, step: 0.01, def: 0.1, hint: 'Drop words whose chance is below this share of the best word\'s squared chance. OpenRouter takes it too.' },
+  { key: 'typical_p', label: 'Typical P', min: 0.05, max: 1, step: 0.01, def: 0.95, hint: 'Keep words close to the expected surprise. 1 means off.' },
+  { key: 'tfs', label: 'Tail-free sampling', min: 0.05, max: 1, step: 0.01, def: 0.95, hint: 'Cut the long tail of unlikely words. 1 means off.' },
+  { key: 'nsigma', label: 'Top n-sigma', min: 0, max: 5, step: 0.05, def: 1, hint: 'Keep words within this many deviations of the best one. 0 means off.' },
+  { key: 'epsilon_cutoff', label: 'Epsilon cutoff', min: 0, max: 9, step: 0.01, def: 3, hint: 'Drop words below this chance (in 1e-4). 0 means off.' },
+  { key: 'eta_cutoff', label: 'Eta cutoff', min: 0, max: 20, step: 0.01, def: 3, hint: 'Entropy-adaptive cutoff (in 1e-4). 0 means off.' },
+  { key: 'repetition_penalty_range', label: 'Repetition range', min: 0, max: 16384, step: 64, def: 2048, hint: 'How many recent tokens the repetition penalty looks at. 0 means the whole context.' },
+  { key: 'rep_pen_slope', label: 'Repetition slope', min: 0, max: 10, step: 0.1, def: 1, hint: 'How the penalty fades towards the start of the range.' },
+  { key: 'dry_multiplier', label: 'DRY multiplier', min: 0, max: 5, step: 0.05, def: 0.8, hint: 'Penalises repeating whole phrases (loops, the same sentence again). 0 means off; 0.8 is the usual start.' },
+  { key: 'dry_base', label: 'DRY base', min: 1, max: 4, step: 0.05, def: 1.75, hint: 'How fast the DRY penalty grows with the length of the repeat.' },
+  { key: 'dry_allowed_length', label: 'DRY allowed length', min: 1, max: 20, step: 1, def: 2, hint: 'Repeats up to this many tokens are free.' },
+  { key: 'dry_penalty_last_n', label: 'DRY range', min: 0, max: 16384, step: 64, def: 0, hint: 'How far back DRY looks. 0 means the whole context.' },
+  { key: 'xtc_probability', label: 'XTC probability', min: 0, max: 1, step: 0.01, def: 0.5, hint: 'Exclude Top Choices: how often the most likely words are removed to break clichés. 0 means off.' },
+  { key: 'xtc_threshold', label: 'XTC threshold', min: 0, max: 0.5, step: 0.01, def: 0.1, hint: 'Words above this chance count as top choices for XTC.' },
+  { key: 'smoothing_factor', label: 'Smoothing factor', min: 0, max: 10, step: 0.01, def: 0.25, hint: 'Quadratic sampling: flattens or sharpens the word chances. 0 means off.' },
+  { key: 'smoothing_curve', label: 'Smoothing curve', min: 1, max: 10, step: 0.01, def: 1, hint: 'Shape of the smoothing.' },
+  { key: 'mirostat_mode', label: 'Mirostat mode', min: 0, max: 2, step: 1, def: 2, hint: 'Aims for a steady surprise level instead of fixed cutoffs. 0 off, 1 or 2 on (2 is usual).' },
+  { key: 'mirostat_tau', label: 'Mirostat tau', min: 0, max: 20, step: 0.1, def: 5, hint: 'The surprise level Mirostat aims for.' },
+  { key: 'mirostat_eta', label: 'Mirostat eta', min: 0, max: 1, step: 0.01, def: 0.1, hint: 'How fast Mirostat corrects itself.' },
+  { key: 'min_temp', label: 'Dynamic temperature: low', min: 0, max: 5, step: 0.05, def: 0.5, hint: 'With dynamic temperature on: the temperature when the model is sure.' },
+  { key: 'max_temp', label: 'Dynamic temperature: high', min: 0, max: 5, step: 0.05, def: 1.5, hint: 'With dynamic temperature on: the temperature when the model is unsure.' },
+  { key: 'dynatemp_exponent', label: 'Dynamic temperature: exponent', min: 0.1, max: 10, step: 0.05, def: 1, hint: 'How the temperature moves between low and high.' }
+];
+
 /** Living-image parameters (data/visuals.js comments). */
 export const LIVING_PARAMS = [
   { key: 'depth', label: 'Depth', min: 0, max: 1, step: 0.01, hint: 'Fake-depth parallax that follows the pointer and drifts when idle.' },

@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import shutil
 import socket
 import subprocess
@@ -39,9 +40,14 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
+# The CLI tests check the report's shape, not this PC's AssetForge: an installed one costs its full
+# provider sweep (up to SOUND_REPORT_TIMEOUT) per doctor run. Sound reporting has its own tests.
+NO_ASSETFORGE = {**os.environ, 'ASSETFORGE': 'storyforge-test-no-assetforge'}
+
+
 def run_cli(*args: str, timeout: float = 60) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, '-I', str(SCRIPT), *args], capture_output=True, text=True,
-                          timeout=timeout, cwd=str(REPO))
+                          timeout=timeout, cwd=str(REPO), env=NO_ASSETFORGE)
 
 
 def node_json(module: str, expr: str) -> object:

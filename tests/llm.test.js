@@ -36,7 +36,7 @@ test('exports the frozen names', () => {
 
 test('PROVIDER_TEMPLATES: ids, defaults, local proxying', () => {
   const ids = PROVIDER_TEMPLATES.map((t) => t.id);
-  assert.deepEqual(ids, ['horde', 'openrouter', 'lmstudio', 'ollama', 'koboldcpp', 'llamacpp', 'textgen', 'tabby', 'custom', 'mock']);
+  assert.deepEqual(ids, ['horde', 'openrouter', 'lmstudio', 'ollama', 'koboldcpp', 'llamacpp', 'backroom', 'hermes', 'textgen', 'tabby', 'custom', 'mock']);
   const t = Object.fromEntries(PROVIDER_TEMPLATES.map((x) => [x.id, x]));
   assert.equal(t.horde.baseUrl, 'https://oai.aihorde.net/v1');
   assert.equal(t.horde.needsKey, false);
@@ -54,7 +54,13 @@ test('PROVIDER_TEMPLATES: ids, defaults, local proxying', () => {
   assert.equal(t.tabby.baseUrl, 'http://127.0.0.1:5000/v1');
   assert.equal(t.custom.baseUrl, '');
   assert.equal(t.mock.kind, 'mock');
-  for (const id of ['lmstudio', 'ollama', 'koboldcpp', 'llamacpp', 'textgen', 'tabby']) {
+  // 0.5.0: the owner forges' llama-servers (critic and picture reader), non-streaming.
+  assert.equal(t.backroom.baseUrl, 'http://127.0.0.1:8081/v1');
+  assert.equal(t.backroom.defaultModel, 'backroom-advisor');
+  assert.equal(t.hermes.baseUrl, 'http://127.0.0.1:8080/v1');
+  assert.equal(t.hermes.defaultModel, 'hermes-vision-uncensored');
+  for (const id of ['backroom', 'hermes']) assert.equal(t[id].streaming, false, id);
+  for (const id of ['lmstudio', 'ollama', 'koboldcpp', 'llamacpp', 'backroom', 'hermes', 'textgen', 'tabby']) {
     assert.equal(t[id].useProxy, true, id);
     assert.equal(t[id].kind, 'openai', id);
   }

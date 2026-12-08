@@ -249,6 +249,19 @@ class SoundReportTests(unittest.TestCase):
         self.assertEqual(sf.find_assetforge({'ASSETFORGE': str(FAKE)}), [sys.executable, str(FAKE)])
         self.assertIsNone(sf.find_assetforge({'ASSETFORGE': str(FAKE.with_name('nope-not-here.exe'))}))
 
+    def test_report_does_not_wait_on_a_slow_provider_sweep(self):
+        # 0.5.0 (T57): doctor waited on `assetforge providers --json`, which sweeps every provider.
+        os.environ['FAKE_AF_SLOW_PROVIDERS'] = '30'
+        try:
+            t = time.monotonic()
+            report = sf.sound_report(True, [sys.executable, str(FAKE)], (), timeout=1.5)
+            self.assertLess(time.monotonic() - t, 15)
+        finally:
+            os.environ.pop('FAKE_AF_SLOW_PROVIDERS', None)
+        af = report['assetforge']
+        self.assertEqual((af['found'], af['ready'], af['version']), (True, False, '0.11.2'))
+        self.assertIn('did not answer within 1.5 s', af['reason'])
+
     def test_doctor_and_capabilities_report_sound_as_optional(self):
         missing = sf.sound_report(True, None, ())
         self.assertEqual(missing['assetforge']['found'], False)
