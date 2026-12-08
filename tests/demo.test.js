@@ -35,6 +35,7 @@ const req = (task, vars, m = meta) => ({
 
 // One field per task that must come back non-empty.
 const KEY = {
+  'critic.check': (v) => v.verdict === 'ok' && Array.isArray(v.issues),
   'vision.read': (v) => v.subjects[0].label && v.situation && v.anchors.length,
   'idea.spark': (v) => v[0].title && v[0].premise,
   'forge.concept': (v) => v.title && v.cast[0].name && v.places[0].name && v.world.name,

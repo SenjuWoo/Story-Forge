@@ -74,7 +74,7 @@ test('task prompts declare their macros and their JSON contract', () => {
   const builtin = new Set(['player', 'language', 'title', 'world', 'char', 'user']);
   for (const [id, t] of Object.entries(D.TASKS)) {
     assert.ok(['prose', 'json', 'text'].includes(t.kind), `${id}: kind`);
-    assert.ok(['writer', 'utility', 'vision'].includes(t.role), `${id}: role`);
+    assert.ok(['writer', 'utility', 'vision', 'critic'].includes(t.role), `${id}: role`);
     const used = [...t.instruction.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]);
     for (const v of used) assert.ok(builtin.has(v) || t.vars.includes(v), `${id}: undeclared macro ${v}`);
     for (const v of t.vars) assert.ok(used.includes(v), `${id}: declared but unused macro ${v}`);

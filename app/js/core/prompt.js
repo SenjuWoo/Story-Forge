@@ -816,7 +816,7 @@ export function buildProse(opts) {
  * and for json tasks the reply format). `images` become image_url parts on the user message.
  * @param {{ project?: object, presets?: object, taskId: string, vars?: object, images?: string[],
  *   tail?: string, session?: object, chapterId?: string, ratingId?: string, contextTokens?: number,
- *   maxOutputTokens?: number }} opts
+ *   maxOutputTokens?: number, extraSystem?: string }} opts (extraSystem leads the system text)
  * @returns {{ messages: object[], task: object, report: object }}
  */
 export function buildUtility(opts) {
@@ -826,6 +826,8 @@ export function buildUtility(opts) {
   const settings = (project && project.settings) || {};
   const sys = [task.kind === 'json' ? JSON_SYSTEM : (task.role === 'vision' ? VISION_SYSTEM : TEXT_SYSTEM)];
   if (task.rated) sys.push(str(reg.get('rating', settings.ratingId || opts.ratingId || DEFAULT_RATING_ID).directive));
+  // A preamble the caller brings (0.5.0: the Backroom forge's own for the critic) leads the system text.
+  if (str(opts.extraSystem)) sys.unshift(str(opts.extraSystem));
   const ctxKind = task.context || 'none';
   if (project && (ctxKind === 'digest' || ctxKind === 'scene')) {
     const digest = buildDigest(project);

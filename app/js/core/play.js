@@ -206,7 +206,7 @@ const playerTurns = (session) => (session.messages || []).filter((m) => m.role =
  */
 async function runReply(ctx, project, session, {
   taskId, speakerId = null, vars = {}, history, uptoMsgId, castIds, group = false, signal, onDelta, onStatus, words, persist = true,
-  generationType, trimIncomplete
+  generationType, trimIncomplete, guidance = ''
 } = {}) {
   syncPersona(project, session);
   const g = groupOf(session);
@@ -235,7 +235,7 @@ async function runReply(ctx, project, session, {
   const ids = speaker ? [speaker.id, ...(only ? [] : others)] : (castIds || session.castIds || []);
   const r = await ctx.run(taskId, {
     project, session: view, history: spliceDepth(turns, notes.depth), castIds: ids, signal, onDelta, onStatus,
-    vars: { ...notes.vars, ...vars }, extraSystem: notes.extraSystem || undefined, words, persistLore: persist,
+    vars: { ...notes.vars, ...vars }, extraSystem: [notes.extraSystem, str(guidance)].filter(Boolean).join('\n\n') || undefined, words, persistLore: persist,
     params: Object.keys(params).length ? params : undefined, generationType, trimIncomplete
   });
   // Regex store lane: an impersonation is the player's text, everything else the model's.
@@ -596,10 +596,10 @@ export async function autoReply(ctx, project, session, { signal, onDelta, onStat
  * message it answers that input again, at the start it re-opens the scene, otherwise it continues.
  * A group member's message is written by that member again. The new version becomes active; the
  * messages after it stay and are marked as written before this changed. A failed call changes
- * nothing.
+ * nothing. `guidance` (0.5.0: the second opinion's notes) rides along as extra system text.
  * @returns {Promise<object>} Msg
  */
-export async function regenerateReply(ctx, project, session, { msgId, signal, onDelta, onStatus } = {}) {
+export async function regenerateReply(ctx, project, session, { msgId, signal, onDelta, onStatus, guidance = '' } = {}) {
   const msgs = session.messages || [];
   let idx = -1;
   if (msgId) idx = msgs.findIndex((m) => m.id === msgId);
@@ -622,7 +622,7 @@ export async function regenerateReply(ctx, project, session, { msgId, signal, on
     const others = otherNames(project, session, member.id).filter((n) => n !== name);
     const afterPlayer = prev && prev.role === 'player';
     r = await runReply(ctx, project, session, {
-      taskId: 'play.reply', speakerId: member.id, group: true, history: histOf(afterPlayer ? prev.id : msg.id), signal, onDelta, onStatus, generationType: 'regenerate',
+      taskId: 'play.reply', speakerId: member.id, group: true, history: histOf(afterPlayer ? prev.id : msg.id), signal, onDelta, onStatus, generationType: 'regenerate', guidance,
       vars: { input: afterPlayer ? formatInput(msgText(prev), prev.inputMode || 'do', name, fmtProfileOf(ctx, project, session, 'play.reply')) : '', speaker: member.name, others: others.length ? others.join(', ') : 'the others' }
     });
   } else if (prev && prev.role === 'player') {
@@ -630,15 +630,15 @@ export async function regenerateReply(ctx, project, session, { msgId, signal, on
     const speakers = speaker ? [speaker] : pickSpeakers(project, session, input);
     r = await runReply(ctx, project, session, {
       taskId: 'play.turn', history: histOf(prev.id), castIds: [...speakers.map((e) => e.id), ...(session.castIds || [])], speakerId: speaker ? speaker.id : null,
-      signal, onDelta, onStatus, generationType: 'regenerate', vars: { input: promptInput(ctx, project, session, input, prev.inputMode || 'do', name, 'play.turn'), speakers: speakersLine(speakers) }
+      signal, onDelta, onStatus, generationType: 'regenerate', guidance, vars: { input: promptInput(ctx, project, session, input, prev.inputMode || 'do', name, 'play.turn'), speakers: speakersLine(speakers) }
     });
   } else if (idx === 0) {
-    r = await runReply(ctx, project, session, { taskId: 'play.open', history: [], castIds: session.castIds, signal, onDelta, onStatus, generationType: 'regenerate', vars: { scenario: str(session.scenario) } });
+    r = await runReply(ctx, project, session, { taskId: 'play.open', history: [], castIds: session.castIds, signal, onDelta, onStatus, generationType: 'regenerate', guidance, vars: { scenario: str(session.scenario) } });
   } else {
     const speakers = speaker ? [speaker] : [];
     r = await runReply(ctx, project, session, {
       taskId: 'play.continue', history: histOf(msg.id), castIds: session.castIds, speakerId: speaker ? speaker.id : null, signal, onDelta, onStatus,
-      generationType: 'regenerate', vars: { speakers: speakersLine(speakers) }
+      generationType: 'regenerate', guidance, vars: { speakers: speakersLine(speakers) }
     });
   }
   const text = cleanReply(project, session, r.text, speaker, group);

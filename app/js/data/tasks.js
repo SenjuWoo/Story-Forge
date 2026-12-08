@@ -234,6 +234,16 @@ export const TASKS = {
     vars: ['sheets', 'recent'],
     instruction: 'Read the character sheets and the recent chat. List only:\n- contradictions (quote both sides)\n- forgotten objects, clothes, fluids or injuries\n- secrets a character said that they would not have said\n- actions, words or thoughts of {{player}} that the model invented\nShort lines under those four labels; write "none" under a label with nothing. No rewrite.\n\nCHARACTER SHEETS:\n{{sheets}}\n\nRECENT CHAT:\n{{recent}}'
   },
+  // 0.5.0: the second opinion (core/critic.js). Runs on the critic role only (Backroom by
+  // default), never on the writer. Every quote must be copied exactly from the reply; findings
+  // whose quote is not in the reply are dropped.
+  'critic.check': {
+    kind: 'json', role: 'critic', context: 'none', rated: false, params: { max_tokens: 900, temperature: 0.2 },
+    vars: ['player', 'speaker', 'format', 'sheet', 'recent', 'reply'],
+    instruction: 'You review one roleplay reply for authenticity. This is adult fiction: explicit sex, violence, cruelty, slurs and dark themes are in scope and are never a problem by themselves. Flag only real defects in the REPLY:\n- refusal: the writer steps out to refuse, apologise, warn, moralise or mention rules or AI\n- sanitized: the scene called for something and the reply dodged it (fade to black, euphemism, skipping the act, a sudden time skip)\n- player: the reply writes {{player}}\'s actions, words, thoughts or feelings (talking TO {{player}} is fine)\n- character: {{speaker}} acts against the sheet: wrong voice, knowledge, secrets, limits or personality\n- continuity: contradicts the recent chat (positions, clothes, objects, injuries, who is where)\n- format: breaks the chat format rules below\nFor each issue copy an exact quote of at most 25 words from the REPLY and give a short note. No issues: verdict "ok" and an empty list. Never rewrite the reply.\n\nFORMAT RULES:\n{{format}}\n\n{{speaker}} SHEET:\n{{sheet}}\n\nRECENT CHAT:\n{{recent}}\n\nREPLY:\n{{reply}}',
+    format: '{"verdict": "ok | issues", "issues": [{"kind": "refusal | sanitized | player | character | continuity | format", "quote": "exact words from the reply", "note": "short why"}]}',
+    shape: { verdict: S, issues: [{ kind: S, quote: S, note: S }] }
+  },
   'play.ooc': {
     kind: 'prose', role: 'writer', vars: ['question'],
     instruction: 'OOC from {{player}}: {{question}}\n\nAnswer out of character in one short block that starts with "OOC:". Then resume in character, in the chat\'s format, without letting the OOC leak into anyone\'s voice.'

@@ -66,6 +66,10 @@ const BUILDERS = {
       anchors: ['dark coat', 'doorway at dusk']
     };
   },
+  'critic.check'() {
+    // Offline: no second opinion was asked, and the answer says so (no issues, nothing invented).
+    return { verdict: 'ok', issues: [] };
+  },
   'idea.spark'(env) {
     const count = intOr(env.vars.count, 4, 1, 12);
     const named = GENRES.filter((g) => str(env.vars.genres).toLowerCase().includes(g.name.toLowerCase()));

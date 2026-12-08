@@ -466,7 +466,8 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
       } else {
         built = buildUtility({
           project, presets: ctx.presets, taskId, vars, images, tail: opts.tail, session: opts.session, chapterId: opts.chapterId,
-          ratingId: ctx.settings.defaults && ctx.settings.defaults.ratingId, contextTokens: effectiveCtx, maxOutputTokens: maxTokens
+          ratingId: ctx.settings.defaults && ctx.settings.defaults.ratingId, contextTokens: effectiveCtx, maxOutputTokens: maxTokens,
+          extraSystem: opts.extraSystem
         });
       }
       const report = { ...built.report, provider: provider.id, model: resolved.model || (resolved.models || [])[0] || '', messages: built.messages };

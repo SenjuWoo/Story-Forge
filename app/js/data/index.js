@@ -22,6 +22,7 @@ export { STARTERS } from './starters.js';
 export { LORE_HEADINGS, RECALL_SOURCE_LABELS } from './lore.js';
 export { MODEL_HINTS, SETUP_WORDS } from './setup.js';
 export { ST_IMPORT } from './st-import.js';
+export { CRITIC } from './critic.js';
 export {
   TURN_ORDERS, GROUP_DEFAULTS, DEFAULT_TALKATIVENESS, NOTE_DEFAULTS, LIVE_DEFAULTS, QUICK_REPLIES, EXPRESSION_CUES, SLASH_COMMANDS
 } from './play.js';
