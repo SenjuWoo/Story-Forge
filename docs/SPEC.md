@@ -1688,3 +1688,8 @@ still. Reference: `docs/LIVING.md` ("Regions", "Scene beats").
 - The rail shows an open world's views in three captioned groups, `RAIL_GROUPS` in shell.js:
   Chat (play), Story (write, vn, manga), World (simulate, codex, gallery). Home's things to do are
   grouped the same way (`START_GROUPS` in home-start.js: Chat, Story and worlds).
+- Custom CSS: `settings.ui.customCss` (at most 100,000 characters) is one `<style id="sf-custom-css">`
+  kept after every built-in and view stylesheet (`app.css` inserts view sheets before it). `?nocss=1`
+  starts without it. It travels with the settings in a library export; cards never carry it.
+- The look check (`askLook`, task `look.check`) sends the reference picture first and the new picture
+  second, as the task text reads them.

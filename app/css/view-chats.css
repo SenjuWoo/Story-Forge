@@ -38,4 +38,7 @@
 
 @media (max-width: 720px) {
   .chats-row-world { display: none; }
+  .chats .home-char-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+  .chats .home-char-card .sf-card-body { padding: var(--s-2); }
+  .chats-card-tags { display: none; }
 }

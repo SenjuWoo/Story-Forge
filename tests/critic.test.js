@@ -42,6 +42,9 @@ test('quick checks: the player\'s turn taken, the format lock, a cut-off reply, 
   assert.deepEqual(quickChecks('You nod and follow her.', { player: 'You' }), []);
   assert.deepEqual(kinds(quickChecks('*She leans in.* "Come closer, little courier."', { profile: 'woojuice' })), ['format']);
   assert.deepEqual(quickChecks('*She leans in.* Come closer, little courier.', { profile: 'woojuice' }), []);
+  // Real Backroom run (T64): short quoted words around narration are not a quote of three words.
+  assert.deepEqual(quickChecks('"No." Maren turns her face from your touch, jaw tight. "Fine."', { profile: 'woojuice' }), [], 'narration between two quotes is not speech');
+  assert.deepEqual(kinds(quickChecks('“No.” She grins. “Buy me a drink first.”', { profile: 'woojuice' })), ['format']);
   assert.deepEqual(quickChecks('*She leans in.* "Come closer, little courier."', { profile: 'gm' }), []);
   assert.deepEqual(kinds(quickChecks('She reaches for the lamp and turns toward the dark stairwell where the')), ['cutoff']);
   assert.deepEqual(kinds(quickChecks('Short.', { finishReason: 'length' })), ['cutoff']);

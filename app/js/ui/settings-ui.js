@@ -3,7 +3,7 @@
 // Voices section: read aloud, browser voices or a speech server, the narrator, each character's
 // voice, and a box to try speech input; docs/VOICE.md) and the Sound section (settings-sound.js, docs/AUDIO.md).
 
-import { h, signal, computed, Field, Select, Segmented, Slider, Toggle, Button, Chips, TextInput, icon } from './kit.js';
+import { h, signal, computed, Field, Select, Segmented, Slider, Toggle, Button, Chips, TextInput, TextArea, icon } from './kit.js';
 import { CONTEXT_SIZES } from './presets-data.js';
 import { getKey, setKey } from '../core/settings.js';
 import { normSpeech, normSpeechProviders, voiceFor, setCharacterVoice, synthesize, SPEECH_KEY_ID } from '../core/voice.js';
@@ -314,6 +314,17 @@ export function interfacePanel(app) {
   fontSeg.dataset.setting = 'font';
   const voices = voicesSection(app, toggle);
   const sound = soundSection(app); // generated music, sound effects, animated scenes
+  // Custom CSS (0.5.0): applied live while typing, saved when the box loses focus.
+  const css = signal(String(ui.customCss || ''));
+  let cssTimer = null;
+  const applyCss = (v) => { ui.customCss = v; app.applyUi(); };
+  const cssBox = TextArea({
+    value: css, rows: 8, maxRows: 24, autosize: true, mono: true, spellcheck: false, maxlength: 100000,
+    class: 'set-css', ariaLabel: 'Custom CSS',
+    placeholder: '.play-msg { font-size: 17px; }\n:root { --accent: #c86bff; }',
+    onInput: (v) => { clearTimeout(cssTimer); cssTimer = setTimeout(() => applyCss(v), 250); },
+    onChange: (v) => { clearTimeout(cssTimer); applyCss(v); save(); }
+  });
 
   const el = h('div.set-interface', null,
     section('Look', null,
@@ -333,12 +344,19 @@ export function interfacePanel(app) {
       toggle('reduceMotion', 'Reduce motion', 'Turns off animation everywhere, including living images.'),
       toggle('livingImages', 'Living images', 'Pictures breathe, sway and drift with the pointer.'),
       toggle('soundscape', 'Soundscape', 'Synthesised rain, wind, fire and night ambience in reading views.')),
+    section('Custom CSS', 'Your own styles, applied after every built-in one, like the custom CSS box in SillyTavern. Useful hooks: :root colour tokens (--accent, --bg, --text), .play-msg, .play-msg-text, .shell-rail, .home. Open the app with ?nocss=1 to start without it.',
+      h('div.set-css-wrap', { dataset: { setting: 'customCss' } },
+        cssBox,
+        h('div.set-row', null,
+          Button({ label: 'Clear', size: 'sm', variant: 'quiet', class: 'set-css-clear', disabled: () => !css.get(), onClick: () => { css.set(''); applyCss(''); save(); } }),
+          h('span.faint.mono', null, () => (css.get() ? `${css.get().length.toLocaleString('en-US')} characters` : 'empty'))))),
     voices.el,
     sound.el);
 
   return {
     el,
     dispose: () => {
+      clearTimeout(cssTimer);
       voices.dispose();
       sound.dispose();
       app.stopSpeaking();

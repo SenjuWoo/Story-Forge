@@ -195,8 +195,13 @@ export function quickChecks(text, { player = '', profile = 'generic', previous =
   }
   if (profile === 'woojuice') {
     // A bare-dialogue lock: speech in quotation marks (three words or more) breaks it.
-    const m = t.match(/["“][^"“”\n]{3,}?\s[^"“”\n]*?\s[^"“”\n]*?["”]/);
-    if (m) out.push(finding('format', m[0], 'speech in quotation marks; this chat speaks bare'));
+    // Quotes are read in pairs from the start, so the narration between two quoted lines is
+    // never taken for a quote (a real run flagged `" Maren turns ... "` that way).
+    const pairs = t.matchAll(/“([^”\n]*)”|"([^"\n]*)"/g);
+    for (const m of pairs) {
+      const inner = (m[1] ?? m[2] ?? '').trim();
+      if (inner.split(/\s+/).filter(Boolean).length >= 3) { out.push(finding('format', m[0], 'speech in quotation marks; this chat speaks bare')); break; }
+    }
   }
   const tail = t.trimEnd();
   if (finishReason === 'length' || (tail.length > 40 && !/[.!?…"'”’*)\]~>-]$/.test(tail))) {

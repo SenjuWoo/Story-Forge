@@ -126,3 +126,7 @@
 .set-forge-line { display: flex; align-items: center; gap: var(--s-2); font-size: 13.5px; }
 .set-forge-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-faint); }
 .set-forge-dot.is-up { background: var(--ok); }
+
+/* Custom CSS (0.5.0) */
+.set-css-wrap { display: flex; flex-direction: column; gap: var(--s-2); }
+.set-css { width: 100%; min-height: 9em; font-size: 12.5px; line-height: 1.5; tab-size: 2; }

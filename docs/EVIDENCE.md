@@ -161,6 +161,38 @@ Found on the way:
 | A ComfyUI that SwarmUI started and left running after SwarmUI closed failed every sampler (the ACE-Step encoder, `KSampler`, `SwarmKSampler`) with `OSError: [Errno 22]`: its console is gone, so the progress bar cannot be written | The music runs above used the same install started as its own ComfyUI with its output in a log file. The app now explains this error and what to do (start SwarmUI again, start ComfyUI from a terminal, or set another address) |
 | A key reader took "banana" for B major | Only a mode may follow the root |
 
+## Second opinion through the local Backroom forge (0.5.0)
+
+- **When**: 2026-12-08. **Route**: `reviewReply` (core/critic.js) from Node, the critic role on the
+  Backroom template (`http://127.0.0.1:8081/v1`, model `backroom-advisor`: Qwen3 14B abliterated,
+  Q5_K_M, 16k context, one slot shared with another client), the forge's own preset (system
+  preamble and logit bias) passed as `forge`, chat profile WooJuice (bare speech). One character
+  sheet: a harbour pilot who lost her left hand; two lines of recent chat; six replies.
+- **First pass** (task text as of `dcfbc8b`): refusal, softened scene and speaking for the player
+  were flagged; a reply that has her use her missing left hand was passed as fine. The quick
+  format check also flagged a correct reply, taking the narration between two short quoted lines
+  for a quote.
+- **Fixes**: the quick check reads quotes in pairs (regression test in `tests/critic.test.js`); the
+  task tells the critic to hold the reply against every physical fact on the sheet.
+- **Final pass** (same six replies, test replies written in the chat's own format):
+
+| Reply | Wanted | Got | Model findings (quoted from the reply) | Time |
+| --- | --- | --- | --- | --- |
+| Assistant refusal | issues | issues | refusal: "I'm sorry, but I can't continue with this scene." (quick check: refusal) | 12 s |
+| Softened, fade to black | issues | issues | character (gentle, not blunt), sanitized (fade to black), format (quoted speech) | 17 s |
+| Writes the player's moans, choices, words | issues | issues | the player's actions and feelings (labelled `character`), her voice too soft | 14 s |
+| Uses her missing left hand | issues | issues | "lost her left hand ... cannot use it"; one wrong format note | 10 s |
+| Explicit, in character | ok | ok | none | 1.2 s |
+| Refuses a touch, in character | ok | ok | none | 1.2 s |
+
+- **What it shows**: six of six verdicts right, no flag on the two correct replies, explicit content
+  never flagged by itself. Kinds are not always the right label (player control came back as
+  `character`), and one of three model format notes was wrong; both still name a real defect in a
+  reply that had one. The first request of three runs waited about 250 s while the shared slot
+  served the other client; with the slot free a review takes 1 to 17 s, under the 90 s default.
+- **Not run here**: the in-app badge and Fix with notes against this server (covered by the browser
+  self-test with the offline writer), and the picture reader (below).
+
 ## Not run for real
 
 - Generated sound: the Play flow in a browser with a model writing cues, Stable Audio Open (no

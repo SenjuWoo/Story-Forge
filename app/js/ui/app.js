@@ -21,6 +21,8 @@ import { speechChunks } from '../core/voice.js';
 export const UI_MIRROR_KEY = 'storyforge.ui';
 const THEMES = ['oled', 'dusk', 'ember', 'paper'];
 const SAVE_DEBOUNCE_MS = 800;
+/** Longest custom stylesheet kept (characters). */
+export const CUSTOM_CSS_MAX = 100000;
 const UI_SANS = "'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif";
 
 // Errors already shown to the user by app.task: the global rejection handler skips them.
@@ -161,7 +163,8 @@ export function createApp({ store, settings, presets, ctx, isLauncher = false, p
       const t = setTimeout(done, 2500);
       link.addEventListener('load', done, { once: true });
       link.addEventListener('error', done, { once: true });
-      doc.head.appendChild(link);
+      // View sheets go in before the user's custom CSS, so theirs always wins (0.5.0).
+      doc.head.insertBefore(link, doc.getElementById('sf-custom-css'));
     });
     cssLoads.set(safe, p);
     return p;
@@ -195,6 +198,21 @@ export function createApp({ store, settings, presets, ctx, isLauncher = false, p
     else root.style.removeProperty('--font-read');
     root.dataset.font = ui.font === 'sans' ? 'sans' : 'serif';
     applyAccent();
+    applyCustomCss(ui);
+  };
+
+  // Custom CSS (0.5.0, SillyTavern's User Settings box): one <style> after every built-in sheet.
+  // `?nocss=1` starts without it, so a stylesheet that hides the settings can always be undone.
+  const applyCustomCss = (ui) => {
+    const css = flags.nocss ? '' : String(ui.customCss || '').slice(0, CUSTOM_CSS_MAX);
+    let el = doc.getElementById('sf-custom-css');
+    if (!css) { if (el) el.remove(); return; }
+    if (!el) {
+      el = doc.createElement('style');
+      el.id = 'sf-custom-css';
+      doc.head.appendChild(el);
+    }
+    if (el.textContent !== css) el.textContent = css;
   };
 
   let manualAccent = null;

@@ -8,6 +8,8 @@
   favourites (a SillyTavern card's own favourite counts and goes back out with the card). One tap
   on a character picks up your newest chat with them, or starts one. Worlds list their chats
   without being opened.
+- Custom CSS in Settings > Interface, applied live and after every built-in style, as in
+  SillyTavern; open the app with `?nocss=1` to start without it.
 - Chat and story apart: the rail shows an open world's views as Chat, Story and World, and Home
   groups its things to do the same way, with a link to every chat.
 - SillyTavern regex scripts: find-and-replace rules on what you send, on replies, on reasoning and
@@ -41,6 +43,12 @@
   repetition penalty range, banned tokens and top-nsigma.
 
 ### Fixed
+- The picture look check sent the new picture first and the reference second, while its
+  instruction reads the first as the reference; the reference now goes first.
+- The second opinion's format check took the narration between two short quoted lines for a quote
+  and flagged a correct reply; quotes are now read in pairs.
+- The second opinion now holds a reply against every physical fact on the sheet (a missing limb,
+  a scar, size, species), not only voice and personality.
 - A dialog or drawer left open no longer stays on screen after you move to another view.
 - The chat summary and automatic pictures no longer fail silently: a failure is logged and a quiet
   notice says so.

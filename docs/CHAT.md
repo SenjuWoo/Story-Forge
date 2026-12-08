@@ -259,6 +259,7 @@ saving anything.
 | Background follows chat | The scene follows the story (with undo) |
 | Chat files (.jsonl) | Import in the Chats panel; "Save as a SillyTavern chat" exports one |
 | Chat search, rename, pin | Chats panel: search every chat, rename, pin, duplicate, delete |
+| Custom CSS (User Settings) | Settings > Interface > Custom CSS, applied after every built-in sheet; `?nocss=1` starts without it |
 | Character list: search, favourites, tags, recent chats | Chats on the rail (`#/chats`): every chat in every world, characters with search, tag filter and stars; one tap resumes the last chat |
 
 Exported files keep swipes, hidden messages (`is_system`), narration, the note and the group

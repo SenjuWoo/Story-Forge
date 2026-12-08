@@ -23,7 +23,8 @@ const flags = {
   open: params.get('open') || '',
   theme: params.get('theme') || '',
   motion: params.get('motion') || '',
-  tab: params.get('tab') || ''
+  tab: params.get('tab') || '',
+  nocss: params.get('nocss') === '1'
 };
 
 /** In-memory Storage stand-in (self-test and demo never touch real keys). */

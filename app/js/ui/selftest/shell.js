@@ -258,6 +258,27 @@ export const steps = [
     }
   },
   {
+    name: 'settings: custom CSS applies live, beats a view sheet loaded later, saves, and clears (0.5.0)',
+    async run(app, { go, waitFor, expect }) {
+      await go('#/settings?tab=interface');
+      const box = await waitFor('[data-setting="customCss"] textarea');
+      box.value = '.shell-topbar { outline: 3px solid rgb(1, 2, 3); } .home-title { color: rgb(4, 5, 6); }';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      await waitFor(() => getComputedStyle(document.querySelector('.shell-topbar')).outlineColor === 'rgb(1, 2, 3)');
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+      await waitFor(async () => /rgb\(1, 2, 3\)/.test((await app.store.get('settings', 'app'))?.ui.customCss || ''));
+      expect(true, 'the stylesheet is stored in settings');
+      await go('#/home');
+      const title = await waitFor('.home-title');
+      expect(getComputedStyle(title).color === 'rgb(4, 5, 6)', 'it wins over the Home sheet loaded after it');
+      expect(document.head.lastElementChild?.id === 'sf-custom-css' || !document.querySelector('#sf-custom-css ~ link[data-view-css]'), 'no view sheet sits after it');
+      await go('#/settings?tab=interface');
+      (await waitFor('.set-css-clear')).click();
+      await waitFor(() => !document.getElementById('sf-custom-css'));
+      expect(!app.settings.ui.customCss, 'Clear removes it');
+    }
+  },
+  {
     name: 'settings: theme to paper and back, text size',
     async run(app, { go, click, waitFor, expect }) {
       await go('#/settings?tab=interface');

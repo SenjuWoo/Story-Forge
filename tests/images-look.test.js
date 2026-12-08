@@ -10,7 +10,7 @@ import {
   characterImageRequest, expressionImageRequest, locationImageRequest, ruleSceneRequest, sceneImageRequest, subjectsBy, shapeRequest, seedFor,
   classifyTag, splitVisual, lookOf, setLook, setReference, characterSubject, outfitLeftovers, oppositesFor, lookNegative, weightTag, applyWeights,
   referenceFor, referenceStrength, lookSettings, currentOutfit, normLoras, loraName, swarmPromptText, videoFamily,
-  oklab, colourSignature, signatureSimilarity, compareLook, repaintSeed, scoreLook, lockLook,
+  oklab, colourSignature, signatureSimilarity, compareLook, repaintSeed, scoreLook, lockLook, askLook,
   linkAsset, linkedAsset, livingFramesFor, referenceSheetRequests, livingFramesRequest, placeVariantRequest, setPlaceVariant, placePictureFor
 } from '../app/js/core/images.js';
 import { withLoras } from '../app/js/core/images-comfy.js';
@@ -383,6 +383,18 @@ test('scoreLook: colours; model traits averaged in; a failing model leaves the c
   assert.equal(broken.passed, true);
   assert.match(broken.note, /colours only/);
   assert.ok(TASKS['look.check'] && TASKS['look.check'].role === 'vision' && TASKS['look.check'].kind === 'json');
+});
+
+test('askLook: the reference goes first, as the task text says', async () => {
+  let seen = null;
+  const ctx = { run: async (task, opts) => { seen = { task, ...opts }; return { value: { hairColour: true } }; } };
+  const v = await askLook(ctx, { image: 'data:new', reference: 'data:ref', identity: 'red hair' });
+  assert.deepEqual(v, { hairColour: true });
+  assert.equal(seen.task, 'look.check');
+  assert.deepEqual(seen.images, ['data:ref', 'data:new']);
+  assert.match(TASKS['look.check'].instruction, /first picture is the reference/);
+  await askLook(ctx, { image: 'data:new' });
+  assert.deepEqual(seen.images, ['data:new']);
 });
 
 test('lockLook: repaints a failing picture with new seeds and lower strength, keeps the best, stops on a pass', async () => {

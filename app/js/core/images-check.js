@@ -193,7 +193,9 @@ export async function scoreLook({ refPixels, candPixels, mode = 'colours', ask =
  */
 export async function askLook(ctx, { image, reference = '', identity = '', signal } = {}) {
   if (!ctx || typeof ctx.run !== 'function') throw new Error('No model is set up');
-  const images = [image, reference].filter((s) => typeof s === 'string' && s);
+  // The task reads the first picture as the reference, the second as the new one (a real Hermes
+  // run in 0.5.0 found them sent the other way round).
+  const images = [reference, image].filter((s) => typeof s === 'string' && s);
   const out = await ctx.run('look.check', { images, vars: { identity: String(identity || '') }, signal });
   return out && out.value;
 }
