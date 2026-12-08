@@ -21,7 +21,7 @@
 - 0.5.0 in progress (owner's full-audit request, 2026-12-08): work PLAN.md rows T52-T65 in order.
   Baseline @ 2b69565: verify pass 745 / 109 / 112 in 98 s. Library backup:
   `artifacts/backups/library-pre-0.5.0.zip`. Nothing is pushed or released without the owner's word.
-  Done @ 781dd85: T52-T57 (gates 752 / 112 / 113 green). Done @ a3d8984: T58 regex scripts, T59 Quick Reply import (gates 766 / 112 / 114 green). Next: T60 thoughts, message times, token meter.
+  Done @ 781dd85: T52-T57 (gates 752 / 112 / 113 green). Done @ a3d8984: T58 regex scripts, T59 Quick Reply import (gates 766 / 112 / 114 green). Done @ 2b23b47: T60 thoughts/times/token meter; QR sets also in the Characters library; CHANGELOG Unreleased written. Next: T61 critic (advisor plan: no writer fallback, after-reply, quoted spans, stale drop, no auto forge start).
 - Left from 0.4.0: new README screenshots (Home, Play with a living scene).
 - Not run for real: picture reading with a vision model (none installed), a live model writing
   RPG turns, sound cues and scene beats, Living + clips (no video model), Stable Audio Open (no
