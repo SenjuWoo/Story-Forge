@@ -1682,7 +1682,8 @@ still. Reference: `docs/LIVING.md` ("Regions", "Scene beats").
   by `addListingIndex` on every save. A world saved before 0.5.0 is summarised from its document.
 - One tap on a character goes to `chatTarget(character, chats)`: the newest one-on-one chat with
   them in their world (`?session=`), else a new chat (`?chatWith=`). Group chats and adventures
-  are never "their" chat.
+  are never "their" chat. The Chats view reads every chat of a world it has loaded (the newest 40
+  worlds, library first), so a chat past the index cap is still found.
 - Favourites: `entry.fields.favourite`; a card's own `extensions.fav` counts and follows, so a
   favourite survives export to SillyTavern. Favourites sort first on every character shelf.
 - The rail shows an open world's views in three captioned groups, `RAIL_GROUPS` in shell.js:
@@ -1690,6 +1691,7 @@ still. Reference: `docs/LIVING.md` ("Regions", "Scene beats").
   grouped the same way (`START_GROUPS` in home-start.js: Chat, Story and worlds).
 - Custom CSS: `settings.ui.customCss` (at most 100,000 characters) is one `<style id="sf-custom-css">`
   kept after every built-in and view stylesheet (`app.css` inserts view sheets before it). `?nocss=1`
-  starts without it. It travels with the settings in a library export; cards never carry it.
+  starts without it. It goes out with the settings in a library export (a backup of your own), but
+  a library import leaves settings alone and cards never carry CSS, so no one else's file applies it.
 - The look check (`askLook`, task `look.check`) sends the reference picture first and the new picture
   second, as the task text reads them.

@@ -174,7 +174,8 @@ Found on the way:
   for a quote.
 - **Fixes**: the quick check reads quotes in pairs (regression test in `tests/critic.test.js`); the
   task tells the critic to hold the reply against every physical fact on the sheet.
-- **Final pass** (same six replies, test replies written in the chat's own format):
+- **Final pass** (the same six cases; the continuity case and the two correct replies were rewritten
+  in the chat's own bare-speech format so the format check would not mask the model's verdict):
 
 | Reply | Wanted | Got | Model findings (quoted from the reply) | Time |
 | --- | --- | --- | --- | --- |
@@ -188,8 +189,9 @@ Found on the way:
 - **What it shows**: six of six verdicts right, no flag on the two correct replies, explicit content
   never flagged by itself. Kinds are not always the right label (player control came back as
   `character`), and one of three model format notes was wrong; both still name a real defect in a
-  reply that had one. The first request of three runs waited about 250 s while the shared slot
-  served the other client; with the slot free a review takes 1 to 17 s, under the 90 s default.
+  reply that had one. The first request of three runs waited about 250 s; the client side was ruled out
+  (an instrumented run answered in 1 s), and the likely cause, the server's single slot serving
+  another client, is not verified. Otherwise a review takes 1 to 17 s, under the 90 s default.
 - **Not run here**: the in-app badge and Fix with notes against this server (covered by the browser
   self-test with the offline writer), and the picture reader (see Not run for real).
 

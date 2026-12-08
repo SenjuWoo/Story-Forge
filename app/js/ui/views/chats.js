@@ -12,7 +12,7 @@ import { formatRoute } from '../router.js';
 import { openStart } from '../home-start.js';
 import { relativeTime, coverLetter, abstractCover } from './home.js';
 import {
-  chatSummaries, recentChats, libraryCharacters, filterCharacters, characterTags, chatTarget, setFavourite
+  recentChats, withFullChats, libraryCharacters, filterCharacters, characterTags, chatTarget, setFavourite
 } from '../../core/chats.js';
 
 /** Worlds whose documents are loaded for the characters shelf (library projects always first). */
@@ -63,12 +63,10 @@ export async function mount(el, app, params = {}) {
     const extra = rest.filter((s) => s.index && s.index.sessions && !Array.isArray(s.index.chats) && !wanted.includes(s)).slice(0, CHAT_WORLDS_LOADED);
     const loaded = await Promise.all([...wanted, ...extra].map((s) => app.store.get('projects', s.id).catch(() => null)));
     docs = new Map(loaded.filter(Boolean).map((d) => [d.id, d]));
-    const listing = list.map((s) => {
-      if (s.index && Array.isArray(s.index.chats)) return s;
-      const d = docs.get(s.id);
-      return d ? { ...s, index: { ...(s.index || {}), chats: chatSummaries(d) } } : s;
-    });
-    chats.set(recentChats(listing, { cap: 200 }));
+    // Loaded worlds give every chat (one tap and search must see a chat past the index cap);
+    // the rest use their indexed newest ones.
+    const listing = withFullChats(list, docs);
+    chats.set(recentChats(listing, { cap: Infinity }));
     chars.set(libraryCharacters(wanted.map((s) => docs.get(s.id)).filter(Boolean), CARDS_SHOWN));
     worlds.set({ loaded: wanted.length, total: list.length });
   };

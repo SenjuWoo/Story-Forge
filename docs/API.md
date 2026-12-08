@@ -479,6 +479,28 @@ module); `readAloud(app, text, entry)`.
 | `importChatFile(project, text, opts)` | Adds the session and makes it active. |
 | `chatToText(project, session)`, `chatToMarkdown(project, session)`, `chatFileName(session, ext)` | Readable exports. |
 
+## chats.js (0.5.0, SPEC 6.36)
+
+| Export | Notes |
+|---|---|
+| `chatSummaries(project, cap = CHATS_INDEXED)` | Newest first: `{ id, title, mode, castIds, castNames, avatarId, group, messages, last, lastRole, updatedAt }`. Written into `index.chats` (newest 40) on every save. |
+| `withFullChats(listing, docs)` | The listing with every chat for loaded worlds (past the index cap). |
+| `recentChats(listing, { cap })` | Chats across worlds, newest first, each with `projectId`, `projectTitle`. |
+| `libraryCharacters(docs, cap)` | -> `{ shown, total, all }`; favourites first, then by name; `tags`, `fav`, `library`. |
+| `filterCharacters(list, { q, tag, favOnly })`, `characterTags(list, cap)` | Shelf search and tag counts. |
+| `isFavourite(entry)`, `setFavourite(entry, on)` | `fields.favourite`; a card's `extensions.fav` counts and follows. |
+| `chatTarget(character, chats)` | -> `{ projectId, query: { session } \| { chatWith } }`: the newest one-on-one chat, else a new one. |
+
+## critic.js (0.5.0, `docs/CHAT.md` Second opinion)
+
+| Export | Notes |
+|---|---|
+| `criticSettings(settings)`, `criticRoute(settings)`, `CRITIC_MODES` | Mode off / flag / fix (default flag), timeout; the route is null unless `roles.critic` is set. |
+| `quickChecks(text, { player, profile, previous, finishReason })` | No model: refusal, sanitized, player, format (WooJuice bare speech, quotes read in pairs), cutoff, repetition, stock phrases. |
+| `reviewReply(ctx, project, session, msg, { forge, signal, finishReason, offline })` | Never throws: `{ key, status: ok\|issues\|error\|cancelled, findings, checked }`; model findings must quote the reply (`quoteIn`). |
+| `reviewKey`, `reviewable`, `reviewOf`, `attachReview` | Reviews are keyed to the shown version; a stale one is dropped. |
+| `highFindings`, `shouldAutoFix(settings, session, msg, review)`, `fixGuidance(review, { only })` | Auto-fix once per message, last reply only; guidance goes to `regenerateReply({ guidance })`. |
+
 ## face.js (0.3.0, talking portraits; `docs/LIVING.md`)
 
 Pixel maths and timing, DOM-free. Boxes are `{ x, y, w, h }` as fractions of the picture. Tuning in

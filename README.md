@@ -56,7 +56,13 @@ does not tell you what your story may contain.
   them; character sheets, picture reading, manga pages and image tags have their own.
 - **Chat and group chat.** Everything a roleplay front end does, under plain names: swipes,
   branches, checkpoints, greetings, notes, personas, lore rules, macros, quick replies, slash
-  commands, chat files. A group is a real group: each member answers as itself.
+  commands, chat files, regex scripts, thoughts, custom CSS. A group is a real group: each member
+  answers as itself.
+- **Chats in their own place.** Every chat in every world on one page, newest first; everyone you
+  can chat with, with search, tags and favourites; one tap picks up your last chat with them.
+- **A second opinion on every reply.** Quick checks catch an assistant refusing, a softened scene,
+  your turn taken or a broken format; a local uncensored advisor (the Backroom forge) reads each
+  reply against the character sheet and quotes what is wrong. Fix with notes writes it again.
 - **Bring your SillyTavern.** Point at the folder: characters, lorebooks, personas, chats and
   presets come over. Nothing in that folder is changed.
 - **Worlds at every scale.** A shared house, a town, a city, a country, a world. Watch, live in

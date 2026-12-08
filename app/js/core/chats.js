@@ -54,6 +54,20 @@ export function chatSummaries(project, cap = CHATS_INDEXED) {
 }
 
 /**
+ * The listing with full chat summaries for the worlds whose documents are loaded: the index keeps
+ * only the newest CHATS_INDEXED per world, so one tap and search would miss an older chat in a big
+ * characters library (and start a duplicate). Worlds not loaded keep their indexed summary. Pure.
+ * @param {object[]} listing store.list() summaries
+ * @param {Map<string, object>} docs projectId -> loaded document
+ */
+export function withFullChats(listing = [], docs = new Map()) {
+  return arr(listing).map((s) => {
+    const d = s && docs && docs.get(s.id);
+    return d ? { ...s, index: { ...(s.index || {}), chats: chatSummaries(d, Infinity) } } : s;
+  });
+}
+
+/**
  * Recent chats across worlds from listing summaries (`{ id, title, index: { chats } }`), newest
  * first, each carrying its world.
  * @param {object[]} listing store.list() summaries or loaded projects with an index
