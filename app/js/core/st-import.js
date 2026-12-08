@@ -11,6 +11,8 @@
 import { parseCard, cardFromPng } from './cards.js';
 import { importWorldInfo, importSTPreset } from './cards-lore.js';
 import { extendedFromSillyTavern } from './samplers.js';
+import { scriptsFrom } from './regex.js';
+import { quickRepliesFromSillyTavern, mergeQuickReplies, quickRepliesFor, setQuickReplies } from './play-commands.js';
 import { bytesToBase64, utf8Decode } from './cards-png.js';
 import { newEntry, newProject, findEntryByName } from './schema.js';
 import { deepClone, nowIso, uid } from './util.js';
@@ -61,10 +63,11 @@ const enc = (s) => encodeURIComponent(s);
 
 /**
  * The part of a SillyTavern settings.json that is imported (same projection as the launcher's
- * `/api/st/file?rel=<user>/settings.json`): personas, their descriptions, the default persona and
- * the world info selections. Everything else (keys, API settings, styles) is dropped here.
+ * `/api/st/file?rel=<user>/settings.json`): personas, their descriptions, the default persona, the
+ * world info selections and the global regex scripts. Everything else (keys, API settings,
+ * styles) is dropped here.
  * @param {object} data parsed settings.json
- * @returns {{ personas: object, persona_descriptions: object, default_persona: string|null, world_info: { globalSelect: string[], charLore: object[] } }}
+ * @returns {{ personas: object, persona_descriptions: object, default_persona: string|null, regex: object[], world_info: { globalSelect: string[], charLore: object[] } }}
  */
 export function personasFromSettings(data) {
   const d = isObj(data) ? data : {};
@@ -88,6 +91,8 @@ export function personasFromSettings(data) {
     personas,
     persona_descriptions: descriptions,
     default_persona: typeof power.default_persona === 'string' ? power.default_persona : null,
+    // 0.5.0: the global regex scripts (extension_settings.regex), each checked by scriptsFrom.
+    regex: isObj(d.extension_settings) && Array.isArray(d.extension_settings.regex) ? scriptsFrom(d.extension_settings.regex) : [],
     world_info: {
       globalSelect: Array.isArray(wi.globalSelect) ? wi.globalSelect.filter((x) => typeof x === 'string') : [],
       charLore: (Array.isArray(wis.charLore) ? wis.charLore : [])
@@ -287,7 +292,7 @@ export function filesSource(scan) {
 
 /** What is ticked by default: everything except backgrounds (those become places only on request). */
 export function defaultSelection() {
-  return { characters: true, worlds: true, personas: true, groups: true, chats: true, presets: true, samplers: true, backgrounds: false };
+  return { characters: true, worlds: true, personas: true, groups: true, chats: true, presets: true, samplers: true, regex: true, quickReplies: true, backgrounds: false };
 }
 
 /** Counts per kind of a scan, for the "what" step: `{ kind: n }` plus `personas` when known. */
@@ -295,6 +300,7 @@ export function scanCounts(scan, personas) {
   const out = {};
   for (const k of ST_KINDS) out[k] = (scan.kinds[k] || []).length;
   if (personas) out.personas = Object.keys(personas.personas || {}).length;
+  if (personas) out.regex = Array.isArray(personas.regex) ? personas.regex.length : 0;
   return out;
 }
 
@@ -347,7 +353,7 @@ function marked(project, kind, hash) {
  * @param {Function} [opts.onProgress] ({ done, total, kind, file, status })
  * @param {AbortSignal} [opts.signal] cancel between files
  * @param {Function} [opts.loadChatIo] resolves core/chat-io.js or null (default: loadChatIoModule)
- * @returns {Promise<object>} report `{ shape: 'library', projects, counts, items, chatsNotImported, cancelled, ledger }`
+ * @returns {Promise<object>} report `{ shape: 'library', projects, counts, items, chatsNotImported, cancelled, ledger, regexScripts }`
  *
  * Layout (0.4.5): characters are never turned into stories. They land in one dedicated
  * characters library project (`ext.libraryKind = 'characters'`, hidden from the worlds list;
@@ -377,13 +383,15 @@ export async function runStImport(opts) {
     worlds: sel.worlds ? K.worlds : [], characters: sel.characters ? K.characters : [], groups: sel.groups ? K.groups : [],
     chats: sel.chats ? K.chats : [], 'group chats': sel.chats && sel.groups ? K['group chats'] : [],
     'OpenAI Settings': sel.presets ? K['OpenAI Settings'] : [], 'TextGen Settings': sel.samplers ? K['TextGen Settings'] : [],
-    backgrounds: sel.backgrounds ? K.backgrounds : []
+    backgrounds: sel.backgrounds ? K.backgrounds : [], QuickReplies: sel.quickReplies ? (K.QuickReplies || []) : []
   };
   let personas = null;
-  if (sel.personas || sel.worlds) {
+  if (sel.personas || sel.worlds || sel.regex) {
     try { personas = await source.personas(scan, signal); } catch (err) { if (err && err.name === 'AbortError') throw err; personas = null; }
   }
   const personaList = sel.personas && personas ? Object.entries(personas.personas || {}) : [];
+  // Global regex scripts go to the app settings; the caller merges them (by id) and saves.
+  report.regexScripts = sel.regex && personas && Array.isArray(personas.regex) ? personas.regex : [];
   const total = Object.values(want).reduce((n, l) => n + l.length, 0) + personaList.length;
   let done = 0;
   const step = (kind, file, status) => { done += 1; if (onProgress) onProgress({ done, total, kind, file, status }); };
@@ -807,6 +815,32 @@ export async function runStImport(opts) {
         const sampler = await sink.savePreset('sampler', { id: uid('sampler-'), name: stem(item.name), summary: 'Imported from SillyTavern (text completion settings).', params });
         return [['sampler', sampler.id]];
       });
+    }
+    // ----- Quick Reply sets (0.5.0): into the world's chat quick replies ----------------------
+    // Entries that are SillyTavern scripts Story Forge cannot run are left out and named; the
+    // same label and text never comes in twice, so importing again adds nothing.
+    for (const item of want.QuickReplies) {
+      const bytes = await read('QuickReplies', item);
+      if (!bytes) continue;
+      try {
+        const set = quickRepliesFromSillyTavern(JSON.parse(textOf(bytes)));
+        if (!set.items.length) {
+          const why = set.skipped.length ? `nothing Story Forge can run (${set.skipped.length} left out)` : 'no quick replies in it';
+          note('QuickReplies', item.name, 'skipped', why);
+          step('QuickReplies', item.name, 'skipped');
+          continue;
+        }
+        const project = await worldProject();
+        const merged = mergeQuickReplies(quickRepliesFor(project, { mode: 'chat' }), set.items);
+        setQuickReplies(project, 'chat', merged.list);
+        const left = set.skipped.length ? `; left out: ${set.skipped.map((x) => `${x.label} (${x.reason})`).join(', ')}` : '';
+        const status = merged.added ? 'imported' : 'already';
+        note('QuickReplies', item.name, status, `${merged.added} added to the world's chat quick replies${left}`);
+        step('QuickReplies', item.name, status);
+      } catch (err) {
+        note('QuickReplies', item.name, 'failed', err && err.message ? err.message : 'not a Quick Reply set');
+        step('QuickReplies', item.name, 'failed');
+      }
     }
   } catch (err) {
     if (!(err instanceof StImportError && err.code === 'aborted')) throw err;

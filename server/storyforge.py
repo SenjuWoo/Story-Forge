@@ -1652,9 +1652,19 @@ def st_scan(root: Path) -> dict[str, Any]:
     return {'root': str(root), 'users': users, 'limits': {'file': ST_MAX_FILE, 'list': ST_LIST_MAX}}
 
 
+ST_REGEX_MAX = 500
+ST_REGEX_TEXT = 20000
+ST_REGEX_FIELDS: dict[str, tuple[type, ...]] = {
+    'id': (str,), 'scriptName': (str,), 'findRegex': (str,), 'replaceString': (str,), 'disabled': (bool,),
+    'markdownOnly': (bool,), 'promptOnly': (bool,), 'runOnEdit': (bool,), 'substituteRegex': (int, bool),
+    'minDepth': (int, float), 'maxDepth': (int, float),
+}
+
+
 def st_personas(data: Any) -> dict[str, Any]:
     """The part of a SillyTavern settings.json Story Forge imports: personas, their descriptions,
-    the default persona and the world info selections. Nothing else leaves the file."""
+    the default persona, the world info selections and the global regex scripts. Nothing else
+    leaves the file."""
     data = data if isinstance(data, dict) else {}
     power = data.get('power_user') if isinstance(data.get('power_user'), dict) else {}
     wis = data.get('world_info_settings') if isinstance(data.get('world_info_settings'), dict) else {}
@@ -1674,7 +1684,26 @@ def st_personas(data: Any) -> dict[str, Any]:
         if isinstance(item, dict) and isinstance(item.get('name'), str):
             char_lore.append({'name': item['name'], 'extraBooks': [str(b) for b in item.get('extraBooks') or []
                                                                   if isinstance(b, str)]})
+    # 0.5.0: SillyTavern's global regex scripts (extension_settings.regex), known fields only.
+    ext = data.get('extension_settings') if isinstance(data.get('extension_settings'), dict) else {}
+    regex = []
+    for item in (ext.get('regex') if isinstance(ext.get('regex'), list) else [])[:ST_REGEX_MAX]:
+        if not isinstance(item, dict):
+            continue
+        script: dict[str, Any] = {}
+        for key, kinds in ST_REGEX_FIELDS.items():
+            value = item.get(key)
+            ok = (bool in kinds) if isinstance(value, bool) else isinstance(value, kinds)
+            if ok:
+                script[key] = value[:ST_REGEX_TEXT] if isinstance(value, str) else value
+        if isinstance(item.get('trimStrings'), list):
+            script['trimStrings'] = [str(t)[:ST_REGEX_TEXT] for t in item['trimStrings'][:50] if isinstance(t, str)]
+        if isinstance(item.get('placement'), list):
+            script['placement'] = [int(p) for p in item['placement'][:10] if isinstance(p, int) and not isinstance(p, bool)]
+        if 'findRegex' in script or 'scriptName' in script:
+            regex.append(script)
     return {
+        'regex': regex,
         'personas': strings(power.get('personas')),
         'persona_descriptions': descriptions,
         'default_persona': power.get('default_persona') if isinstance(power.get('default_persona'), str) else None,

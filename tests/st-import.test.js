@@ -113,6 +113,7 @@ test('characters library + one world: cards, lorebooks, personas, groups, chats 
   const report = await runStImport({ source, sink: app.sink, loadChatIo: chatIo });
   assert.equal(report.cancelled, false);
   assert.equal(report.shape, 'library');
+  assert.deepEqual(report.regexScripts.map((x) => x.id), ['rx-fixture-1', 'rx-fixture-2'], '0.5.0: global regex scripts are handed to the caller');
   assert.equal(report.projects.length, 2, 'one characters library and one world, never a story per character');
   const lib = report.projects.find((x) => x.libraryKind === 'characters');
   const worldRef = report.projects.find((x) => x.libraryKind !== 'characters');
@@ -157,6 +158,13 @@ test('characters library + one world: cards, lorebooks, personas, groups, chats 
   assert.deepEqual(kinds, ['sampler', 'sampler', 'stack']);
   const textgen = [...app.presets.values()].find((x) => x.name === 'Fixture Sampler');
   assert.deepEqual(textgen.params, { temperature: 1.1, top_p: 0.92, top_k: 40, min_p: 0.05, repetition_penalty: 1.08, max_tokens: 300 });
+  // Quick Reply sets land in the world's chat quick replies; scripts and hidden ones are named.
+  const qr = p.play.quickReplies.chat.map((q) => q.label);
+  assert.ok(qr.includes('Lean in') && qr.includes('Go on'));
+  for (const gone of ['Secret helper', 'Piped', 'Background']) assert.ok(!qr.includes(gone), gone);
+  const qrNote = report.items.find((i) => i.kind === 'QuickReplies');
+  assert.equal(qrNote.status, 'imported');
+  assert.match(qrNote.reason, /2 added.*left out: Secret helper.*Piped.*Background/);
   // Backgrounds are off by default; secrets.json is never read, settings.json only through personas().
   assert.equal(p.codex.filter((e) => e.type === 'location').length, 0);
   assert.ok(!reads.some((r) => /secrets|backgrounds/.test(r)));
@@ -183,6 +191,8 @@ test('re-import of the same folder is "already here" and adds nothing', async ()
   const world = [...app.projects.values()].find((p) => (p.ext.sillytavern.groups || []).length);
   assert.equal(world.ext.sillytavern.groups.length, 1);
   assert.equal(app.presets.size, presetCount);
+  assert.equal(world.play.quickReplies.chat.filter((q) => q.label === 'Lean in').length, 1, 'quick replies not added twice');
+  assert.equal(second.items.find((i) => i.kind === 'QuickReplies').status, 'already');
   assert.equal(app.assets, assets, 'no picture saved twice');
   const s = statuses(second);
   assert.equal(s.imported, undefined, JSON.stringify(second.items.filter((i) => i.status === 'imported')));
@@ -301,12 +311,13 @@ test('dropped files go through the same core (folder drop and loose files)', asy
   assert.deepEqual(['worlds', 'OpenAI Settings', 'groups', 'characters', 'TextGen Settings'].map((k) => s2.kinds[k].length), [1, 1, 1, 1, 1]);
 });
 
-test('settings.json: only personas and world selections survive the projection', () => {
+test('settings.json: only personas, world selections and regex scripts survive the projection', () => {
   const raw = JSON.parse(readFileSync(join(USER, 'settings.json'), 'utf8'));
   const p = personasFromSettings(raw);
   const text = JSON.stringify(p);
-  assert.ok(!/fixture-value|api_key|custom_css|main_api/.test(text));
-  assert.deepEqual(Object.keys(p).sort(), ['default_persona', 'persona_descriptions', 'personas', 'world_info']);
+  assert.ok(!/fixture-value|api_key|custom_css|main_api|fixture-regex-extra/.test(text));
+  assert.deepEqual(Object.keys(p).sort(), ['default_persona', 'persona_descriptions', 'personas', 'regex', 'world_info']);
+  assert.equal(p.regex.length, 2);
   assert.equal(p.personas['user-second.png'], 'Captain Ash');
   assert.deepEqual(p.world_info.globalSelect, ['Global Lore']);
   assert.ok(existsSync(join(USER, 'secrets.json')), 'the decoy is in the fixture');

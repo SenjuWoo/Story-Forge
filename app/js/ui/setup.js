@@ -10,6 +10,7 @@ import {
 import { getKey } from '../core/settings.js';
 import { migrateProject, touch } from '../core/schema.js';
 import { nowIso } from '../core/util.js';
+import { mergeScripts } from '../core/regex.js';
 import { SETUP_WORDS, ST_IMPORT } from '../data/index.js';
 import { savePreset } from './presets-io.js';
 
@@ -303,6 +304,8 @@ const SELECT_ROWS = [
   { key: 'chats', label: 'Chats', kinds: ['chats', 'group chats'] },
   { key: 'presets', label: 'Chat presets (prompt and sampler)', kinds: ['OpenAI Settings'] },
   { key: 'samplers', label: 'Sampler presets (randomness settings)', kinds: ['TextGen Settings'] },
+  { key: 'regex', label: 'Regex scripts (global)', kinds: ['regex'] },
+  { key: 'quickReplies', label: 'Quick Reply sets', kinds: ['QuickReplies'] },
   { key: 'backgrounds', label: 'Backgrounds as places', kinds: ['backgrounds'] }
 ];
 
@@ -458,6 +461,13 @@ export function openStImport(app, { files, onDone } = {}) {
         onProgress: (p) => progress.set(p)
       });
       try { await app.store.put('settings', ST_IMPORT.ledgerId, r.ledger); } catch (e) { app.showError(e); }
+      if (r.regexScripts && r.regexScripts.length) {
+        // SillyTavern's global regex scripts join the app's own (same id: replaced).
+        const merged = mergeScripts(app.settings.regexScripts, r.regexScripts);
+        app.settings.regexScripts = merged.list;
+        r.regexMerged = { added: merged.added, replaced: merged.replaced };
+        try { await app.saveSettings(); } catch (e) { app.showError(e); }
+      }
       report.set(r);
       step.set('done');
       if (onDone) onDone(r);
@@ -533,6 +543,7 @@ export function openStImport(app, { files, onDone } = {}) {
       h('p.st-summary', null, r.cancelled ? 'Stopped. What came over so far is saved; run it again to bring the rest. ' : '',
         `${total.imported} brought over, ${total.already} already here`, total.failed ? `, ${total.failed} could not be read` : '',
         total.notYet ? `, ${total.notYet} chats not imported yet` : '', total.skipped ? `, ${total.skipped} not needed` : '', '.'),
+      r.regexMerged ? h('p.faint.st-regex', null, `Regex scripts: ${r.regexMerged.added} added, ${r.regexMerged.replaced} replaced (Settings > Regex scripts).`) : null,
       h('table.st-table', null,
         h('thead', null, h('tr', null, ['What', 'New', 'Already here', 'Failed', 'Skipped'].map((t) => h('th', null, t)))),
         h('tbody', null, Object.entries(r.counts).map(([k, c]) => h('tr', { dataset: { kind: k } },

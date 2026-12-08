@@ -46,8 +46,11 @@ Two kinds of endpoint read things on this machine, so they get one more check th
   backgrounds and the like), only `.png .json .jsonl .webp .jpg .jpeg .txt`, at most 40 MB per file,
   and every file is resolved and must stay inside its folder; symlinks and junctions are skipped.
 - `secrets.json` (where SillyTavern keeps its API keys) is never read. From `settings.json` only the
-  personas, their descriptions, the default persona and the world info selections are sent; its keys
-  and API settings never leave the file.
+  personas, their descriptions, the default persona, the world info selections and the global regex
+  scripts (known fields only) are sent; its keys and API settings never leave the file.
+- Regex scripts that arrive with a character card or a chat preset are someone else's code for
+  changing text, so they stay off until you switch them on for that card or stack (as SillyTavern
+  asks). They are plain JavaScript regular expressions: they cannot run code or reach the network.
 - Errors never repeat the folder path or an operating-system message, and, like every request, the
   log holds the path without the query (so the folder you typed is not logged).
 - What is imported becomes ordinary Story Forge documents in your library (projects, pictures,

@@ -439,9 +439,10 @@ function expandText(text, env, base) {
         continue;
       }
     }
-    const inner = raw.includes('{{') ? expandText(raw, env, base + open + 2) : raw;
+    const inner = raw.includes('{{') ? expandText(raw, env.escape ? { ...env, escape: undefined } : env, base + open + 2) : raw;
     const v = evaluate(inner, env, ctx);
-    out += v === undefined ? `{{${inner}}}` : v;
+    // env.escape (0.5.0, regex find patterns): each macro's value is made literal for a pattern.
+    out += v === undefined ? `{{${inner}}}` : (typeof env.escape === 'function' ? env.escape(String(v)) : v);
     i = end + 2;
   }
   return out;
@@ -452,7 +453,8 @@ function expandText(text, env, base) {
  * @param {string} text
  * @param {{ values?: Record<string, unknown>, vars?: { local?: object, global?: object },
  *   rng?: { next(): number } | (() => number), seed?: string, now?: Date|number|string,
- *   banned?: string[], original?: string, outlets?: Record<string, string> }} [env]
+ *   banned?: string[], original?: string, outlets?: Record<string, string>,
+ *   escape?: (value: string) => string }} [env]
  *   values: caller values (exact name, then case-insensitive; functions are called).
  *   vars: variable stores for setvar/getvar (local) and setglobalvar/getglobalvar (global);
  *     mutated in place. rng: for random and roll. seed: makes pick stable per chat.

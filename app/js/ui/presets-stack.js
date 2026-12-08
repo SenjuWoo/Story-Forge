@@ -12,6 +12,7 @@ import { STARTERS, TASKS } from '../data/index.js';
 import { deepClone } from '../core/util.js';
 import { SLOT_LABELS, SLOT_IDS, POSITIONS, PREVIEW_VARS, newTextBlock, newSlotBlock, duplicateBlock, moveItem } from './presets-data.js';
 import { textField, block as formBlock, note } from './presets-editors.js';
+import { RegexScripts } from './regex-editor.js';
 
 const str = (v) => (v === null || v === undefined ? '' : String(v));
 const ROLES = [{ value: 'system', label: 'System' }, { value: 'user', label: 'User' }, { value: 'assistant', label: 'Assistant' }];
@@ -204,7 +205,19 @@ export function StackEditor(app, { draft, onDirty }) {
           Button({ label: 'Slot', icon: 'plus', size: 'sm', class: 'ps-stack-add-slot', onClick: (e) => addSlot(e.currentTarget) }),
           Button({ label: 'Preview', icon: 'eye', size: 'sm', variant: 'primary', class: 'ps-preview-btn', onClick: () => openPreview() }))),
       listEl,
-      note('A slot with nothing to say this turn is skipped. Off blocks are kept but never sent.', 'info')));
+      note('A slot with nothing to say this turn is skipped. Off blocks are kept but never sent.', 'info')),
+    // 0.5.0: the stack's own regex scripts, SillyTavern's preset scope (imported with a preset).
+    h('section.ps-block.ps-regex-block', null, RegexScripts(app, {
+      title: 'Regex scripts of this stack', exportName: `${str(draft.name) || 'stack'}-regex`,
+      sub: 'Run in chats that use this stack, after the global and world scripts.',
+      empty: 'None. A SillyTavern preset brings its own here when it has any.',
+      allow: {
+        label: 'Let these scripts run', note: 'Imported presets start with this off, as in SillyTavern; read the scripts first.',
+        get: () => !!draft.regexAllowed, set: (on) => { draft.regexAllowed = on; onDirty(); }
+      },
+      get: () => draft.regexScripts || [],
+      set: (list) => { draft.regexScripts = list; onDirty(); }
+    })));
 
   // ----- Preview ---------------------------------------------------------------------------
   let ctxTokens = 8192;

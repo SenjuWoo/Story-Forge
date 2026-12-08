@@ -80,6 +80,9 @@ The row above the input sends a line with one tap (or fills it in). Edit it with
 kind of session (chat, adventure) has its own set, and `{{char}}`, `{{user}}` and other macros
 work. A text starting with `/` runs a command.
 
+A SillyTavern Quick Reply set comes in with the folder import (see `docs/SETUP.md`): plain lines
+and single commands join the world's chat set; multi-step STscript entries are listed as left out.
+
 Type `/` for the list. An unknown command says so and sends nothing.
 
 | Command | Does |
@@ -95,7 +98,14 @@ Type `/` for the list. An unknown command says so and sends nothing.
 | `/as <name> <text>` | Say something as a member. |
 | `/sys <text>` | Add narration as written. |
 | `/note <text>` | Set the note for this chat (empty clears it). |
-| `/hide [n]` | Hide the last message (or the last n) from the model. |
+| `/hide [n]`, `/unhide [n]` | Hide the last message (or the last n) from the model; show them again. |
+| `/del [n]` | Delete the last message (or the last n). |
+| `/addswipe <text>`, `/delswipe` | Add a version to the last reply as written; delete the version shown. |
+| `/impersonate` | Write your next line for you, into the box (not sent). |
+| `/sendas <name> <text>` | Same as `/as`. |
+| `/comment <text>` | A note in the chat that the model never sees. |
+| `/renamechat <name>` | Rename this chat. |
+| `/tokens [text]` | Estimate the tokens of a text, or of this chat. |
 | `/branch`, `/checkpoint <name>` | Branch from the end; name this point. |
 | `/persona <name>` | Be a saved persona or a codex character. |
 | `/member add \| remove \| mute \| unmute <name>` | Change who is in the chat. |
@@ -107,7 +117,25 @@ Type `/` for the list. An unknown command says so and sends nothing.
 | `/setvar <name> <value>`, `/getvar <name>` | Chat variables (`{{getvar::name}}`). |
 | `/help` | The list. |
 
-## Feeling alive
+## Regex scripts
+
+Find-and-replace rules, as SillyTavern's Regex extension has them. A script finds text with a
+regular expression (`/pattern/flags`, or plain text) and replaces it; `$1`, `$<name>` and
+`{{match}}` paste what was found, and macros such as `{{char}}` and `{{user}}` work.
+
+- **Runs on**: what you send, replies, reasoning, lore entries, slash-command text.
+- **What it changes**: the text itself (when it is sent or written, and when you edit it if "Also
+  when a message is edited" is on), **only what is shown**, or **only what the model sees**.
+- **From depth / to depth**: how far back it reaches (0 is the newest message).
+- **Macros in Find**: no, raw, or escaped (so a name with a dot matches only that name).
+- **Trim**: strings removed from what `$1` pastes.
+
+Where they live, in the order they run: Settings > Chat (every world), the world's own (Chat
+settings), the chat's prompt stack (Presets; SillyTavern's preset scope) and the speaking
+character's card (Chat settings, under the character). A stack's or a card's scripts came from
+someone else, so they run only after you switch on "Let these scripts run". The box under each
+script tries it on a sample as you type. Import and export use SillyTavern's own files.
+
 
 - **Faces**: each reply gets an expression from its words (or, if you switch it on, from one tiny
   model call); the character's sprite for that expression shows wherever their face is. A face
@@ -184,8 +212,9 @@ saving anything.
 | Prompt itemization | Why this reply |
 | Author's note, character author's note | Note for this chat, the character's own note |
 | Personas, persona lock | Personas (lock to a character) |
-| Quick replies | Quick replies (per chat kind) |
+| Quick replies, Quick Reply sets | Quick replies (per chat kind); ST sets import, scripts left out |
 | STscript slash commands | The slash commands above (a fixed set, no scripting) |
+| Regex extension (global, preset, scoped scripts) | Regex scripts: Settings > Chat, the world, the stack, the card |
 | Expressions / classify | Faces from the words, optional model call |
 | Visual novel mode | Stage layout |
 | Background follows chat | The scene follows the story (with undo) |

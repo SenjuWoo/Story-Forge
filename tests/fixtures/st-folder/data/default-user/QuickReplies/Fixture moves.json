@@ -1,0 +1,47 @@
+{
+    "version": 2,
+    "name": "Fixture moves",
+    "disableSend": false,
+    "placeBeforeInput": false,
+    "injectInput": false,
+    "color": "rgba(0, 0, 0, 0)",
+    "onlyBorderColor": false,
+    "qrList": [
+        {
+            "id": 1,
+            "label": "Lean in",
+            "title": "Get closer",
+            "message": "I lean in close to {{char}}.",
+            "isHidden": false,
+            "executeOnStartup": false
+        },
+        {
+            "id": 2,
+            "label": "Go on",
+            "title": "",
+            "message": "/continue",
+            "isHidden": false
+        },
+        {
+            "id": 3,
+            "label": "Secret helper",
+            "title": "",
+            "message": "I say nothing.",
+            "isHidden": true
+        },
+        {
+            "id": 4,
+            "label": "Piped",
+            "title": "",
+            "message": "/gen lock=on Describe the room | /sendas name={{char}} {{pipe}}",
+            "isHidden": false
+        },
+        {
+            "id": 5,
+            "label": "Background",
+            "title": "",
+            "message": "/bgcol",
+            "isHidden": false
+        }
+    ]
+}

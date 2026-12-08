@@ -10,6 +10,7 @@ import { newEntry } from './schema.js';
 import { uid } from './util.js';
 import { CardError } from './cards-png.js';
 import { extendedFromSillyTavern } from './samplers.js';
+import { scriptsFrom } from './regex.js';
 import {
   ST_POSITIONS, ST_LOGIC, ST_ROLES, LORE_ENTRY_DEFAULTS, normEntryLore, entryLore
 } from './lore-settings.js';
@@ -351,6 +352,7 @@ export function importSTPreset(json) {
   // 0.5.0: the extended samplers a preset carries (top_a on chat presets; DRY, XTC, mirostat and
   // the rest on text-completion ones) are kept instead of dropped (core/samplers.js).
   Object.assign(sampler, extendedFromSillyTavern(j));
+  const presetScripts = j.extensions && Array.isArray(j.extensions.regex_scripts) ? scriptsFrom(j.extensions.regex_scripts) : [];
   const presetCtx = Number(j.openai_max_context !== undefined ? j.openai_max_context : j.max_context);
   if (Number.isFinite(presetCtx) && presetCtx > 0) sampler.max_context = presetCtx;
   return {
@@ -358,7 +360,10 @@ export function importSTPreset(json) {
       id: uid('stack_'),
       name: String(j.name || j.preset_name || 'Imported SillyTavern preset'),
       summary: 'Imported from a SillyTavern chat-completion preset.',
-      blocks
+      blocks,
+      // 0.5.0: the preset's own regex scripts (extensions.regex_scripts). They run only once the
+      // user allows them on the stack, as SillyTavern asks per preset.
+      ...(presetScripts.length ? { regexScripts: presetScripts, regexAllowed: false } : {})
     },
     sampler
   };

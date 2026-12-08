@@ -7,7 +7,8 @@
 
 import { newSession, newMsg, msgText, getEntry, touch } from './schema.js';
 import { nowIso, renderMacros, deepClone } from './util.js';
-import { sessionHistory, castInPlay, greetingsFor, resolveSamplerId, resolveStack } from './prompt.js';
+import { sessionHistory, castInPlay, greetingsFor, resolveSamplerId, resolveStack, regexMacros } from './prompt.js';
+import { applyScripts, collectScripts, REGEX_PLACEMENT } from './regex.js';
 import { playerName, formatInput, formatProfileOf, characterTerms, findTerms, renderEntry } from './prompt-render.js';
 import { updateSessionSummary, transcript } from './memory.js';
 import { joinContinuation } from './context-text.js';
@@ -47,8 +48,95 @@ function version(r, text) {
   return v;
 }
 
+/**
+ * The player's newest message as the request carries it (vars.input): prompt-only regex scripts at
+ * depth 0 (SillyTavern counts the message being answered as the newest), then the chat format.
+ */
+function promptInput(ctx, project, session, raw, inputMode, name, taskId) {
+  let text = raw;
+  if (typeof raw === 'string' && raw) {
+    let stack = null;
+    try {
+      stack = ctx && ctx.presets && typeof ctx.presets.get === 'function' ? resolveStack(ctx.presets, project, null, session, taskId) : null;
+    } catch {
+      stack = null;
+    }
+    const scripts = collectScripts({ settings: ctx && ctx.settings, project, stack });
+    if (scripts.length) text = applyScripts(scripts, raw, REGEX_PLACEMENT.USER_INPUT, { isPrompt: true, depth: 0, macros: regexMacros(project, session, null) });
+  }
+  return formatInput(text, inputMode, name, fmtProfileOf(ctx, project, session, taskId));
+}
+
+/** The placement a stored chat message belongs to (SillyTavern: user, narrator/command, reply). */
+export function regexPlacementOf(msg) {
+  if (msg && msg.role === 'player') return REGEX_PLACEMENT.USER_INPUT;
+  if (msg && msg.role === 'system') return REGEX_PLACEMENT.SLASH_COMMAND;
+  return REGEX_PLACEMENT.AI_OUTPUT;
+}
+
+/**
+ * Display-only regex scripts on a message as it is drawn (SillyTavern `isMarkdown`; depth 0 = the
+ * newest message, system messages not counted). The stored text never changes. `cache` (a Map the
+ * caller keeps for one render) saves resolving the stack for every message.
+ * @param {object} ctx
+ * @param {object} project
+ * @param {object} session
+ * @param {object} msg
+ * @param {string} text the text to draw
+ * @param {Map} [cache]
+ * @returns {string}
+ */
+export function regexDisplay(ctx, project, session, msg, text, cache = new Map()) {
+  if (typeof text !== 'string' || !text || !msg) return text;
+  const character = msg.charId ? getEntry(project, msg.charId) : null;
+  const key = character ? character.id : '';
+  if (!cache.has(key)) {
+    let stack = null;
+    try {
+      stack = ctx && ctx.presets && typeof ctx.presets.get === 'function' ? resolveStack(ctx.presets, project, null, session, 'play.turn') : null;
+    } catch {
+      stack = null;
+    }
+    const scripts = collectScripts({ settings: ctx && ctx.settings, project, stack, character }).filter((x) => x.markdownOnly && !x.disabled);
+    cache.set(key, scripts);
+  }
+  const scripts = cache.get(key);
+  if (!scripts.length) return text;
+  const msgs = (session && Array.isArray(session.messages) ? session.messages : []).filter((m) => m.role !== 'system');
+  const i = msgs.indexOf(msg);
+  const depth = i >= 0 ? msgs.length - i - 1 : undefined;
+  return applyScripts(scripts, text, regexPlacementOf(msg), {
+    isMarkdown: true, depth, macros: regexMacros(project, session, character), charName: character ? character.name : undefined
+  });
+}
+
 /** Characters of a reply's reasoning kept with the message. */
 export const REASONING_KEEP = 20000;
+
+/**
+ * Regex scripts' store lane (0.5.0, core/regex.js): scripts that are neither display-only nor
+ * prompt-only change what the player sends and what the model writes before it is kept, as in
+ * SillyTavern. Global and world scripts always; the chat stack's and the character's once allowed.
+ * @param {object} ctx
+ * @param {object} project
+ * @param {object} session
+ * @param {string} text
+ * @param {number} placement REGEX_PLACEMENT value
+ * @param {{ taskId?: string, character?: object|null, isEdit?: boolean }} [opts]
+ * @returns {string}
+ */
+export function regexStore(ctx, project, session, text, placement, { taskId = 'play.turn', character = null, isEdit = false } = {}) {
+  if (typeof text !== 'string' || !text) return text;
+  let stack = null;
+  try {
+    stack = ctx && ctx.presets && typeof ctx.presets.get === 'function' ? resolveStack(ctx.presets, project, null, session, taskId) : null;
+  } catch {
+    stack = null;
+  }
+  const scripts = collectScripts({ settings: ctx && ctx.settings, project, stack, character });
+  if (!scripts.length) return text;
+  return applyScripts(scripts, text, placement, { isEdit, macros: regexMacros(project, session, character), charName: character ? character.name : undefined });
+}
 
 /**
  * Who should answer the player in a one-to-one chat or an adventure: characters named in the input
@@ -150,6 +238,14 @@ async function runReply(ctx, project, session, {
     vars: { ...notes.vars, ...vars }, extraSystem: notes.extraSystem || undefined, words, persistLore: persist,
     params: Object.keys(params).length ? params : undefined, generationType, trimIncomplete
   });
+  // Regex store lane: an impersonation is the player's text, everything else the model's.
+  if (r && typeof r.text === 'string') {
+    const placement = taskId === 'play.impersonate' ? REGEX_PLACEMENT.USER_INPUT : REGEX_PLACEMENT.AI_OUTPUT;
+    r.text = regexStore(ctx, project, session, r.text, placement, { taskId, character: speaker });
+  }
+  if (r && typeof r.reasoning === 'string' && r.reasoning) {
+    r.reasoning = regexStore(ctx, project, session, r.reasoning, REGEX_PLACEMENT.REASONING, { taskId, character: speaker });
+  }
   if (view !== session) {
     for (const k of ['loreState', 'vars']) if (Object.prototype.hasOwnProperty.call(view, k)) session[k] = view[k];
   }
@@ -184,14 +280,14 @@ async function memberReply(ctx, project, session, member, { input = '', inputMod
   const name = playerName(project, session);
   if (member.narrator) {
     const r = input
-      ? await runReply(ctx, project, session, { taskId: 'play.turn', uptoMsgId, vars: { input: formatInput(input, inputMode, name, fmtProfileOf(ctx, project, session, 'play.turn')), speakers: '' }, signal, onDelta, onStatus })
+      ? await runReply(ctx, project, session, { taskId: 'play.turn', uptoMsgId, vars: { input: promptInput(ctx, project, session, input, inputMode, name, 'play.turn'), speakers: '' }, signal, onDelta, onStatus })
       : await runReply(ctx, project, session, { taskId: 'play.continue', vars: { speakers: '' }, signal, onDelta, onStatus });
     return newReply(project, session, { r, speaker: null });
   }
   const others = otherNames(project, session, member.id).filter((n) => n !== name);
   const r = await runReply(ctx, project, session, {
     taskId: 'play.reply', speakerId: member.id, group: true, uptoMsgId: input ? uptoMsgId : undefined, signal, onDelta, onStatus,
-    vars: { input: input ? formatInput(input, inputMode, name, fmtProfileOf(ctx, project, session, 'play.reply')) : '', speaker: member.name, others: others.length ? others.join(', ') : 'the others' }
+    vars: { input: input ? promptInput(ctx, project, session, input, inputMode, name, 'play.reply') : '', speaker: member.name, others: others.length ? others.join(', ') : 'the others' }
   });
   return newReply(project, session, { r, speaker: member.entry, group: true });
 }
@@ -261,6 +357,9 @@ export async function startSession(ctx, project, opts = {}) {
   if (mode === 'chat' && useFirstMessage) {
     const open = openingMessage(project, session);
     if (open) {
+      // SillyTavern runs reply scripts on greetings and every alternate greeting.
+      const who = open.charId ? getEntry(project, open.charId) : null;
+      for (const v of open.versions || []) v.text = regexStore(ctx, project, session, v.text, REGEX_PLACEMENT.AI_OUTPUT, { character: who });
       session.messages.push(open);
       touch(project);
       return session;
@@ -315,7 +414,7 @@ async function groupSpeakers(ctx, project, session, { input, fromPlayer, rng, si
  *   waiting: boolean, stopped: boolean, moved: object|null, summary: Promise<object> }>}
  */
 export async function playTurn(ctx, project, session, { input, inputMode = 'do', signal, onDelta, onStatus, onSpeaker, rng } = {}) {
-  const text = str(input);
+  const text = str(regexStore(ctx, project, session, str(input), REGEX_PLACEMENT.USER_INPUT));
   if (!text) throw new PlayError('empty_input', 'Write what you do or say first');
   const name = playerName(project, session);
   const player = newMsg('player', text, { inputMode, charId: session.playerId || null });
@@ -337,7 +436,7 @@ export async function playTurn(ctx, project, session, { input, inputMode = 'do',
       r = await runReply(ctx, project, session, {
         taskId: 'play.turn', history, castIds: [...speakers.map((e) => e.id), ...(session.castIds || [])], signal, onDelta, onStatus,
         speakerId: speaker ? speaker.id : null,
-        vars: { input: formatInput(text, inputMode, name, fmtProfileOf(ctx, project, session, 'play.turn')), speakers: speakersLine(speakers) }
+        vars: { input: promptInput(ctx, project, session, text, inputMode, name, 'play.turn'), speakers: speakersLine(speakers) }
       });
     } catch (err) {
       const i = session.messages.indexOf(player);
@@ -531,7 +630,7 @@ export async function regenerateReply(ctx, project, session, { msgId, signal, on
     const speakers = speaker ? [speaker] : pickSpeakers(project, session, input);
     r = await runReply(ctx, project, session, {
       taskId: 'play.turn', history: histOf(prev.id), castIds: [...speakers.map((e) => e.id), ...(session.castIds || [])], speakerId: speaker ? speaker.id : null,
-      signal, onDelta, onStatus, generationType: 'regenerate', vars: { input: formatInput(input, prev.inputMode || 'do', name, fmtProfileOf(ctx, project, session, 'play.turn')), speakers: speakersLine(speakers) }
+      signal, onDelta, onStatus, generationType: 'regenerate', vars: { input: promptInput(ctx, project, session, input, prev.inputMode || 'do', name, 'play.turn'), speakers: speakersLine(speakers) }
     });
   } else if (idx === 0) {
     r = await runReply(ctx, project, session, { taskId: 'play.open', history: [], castIds: session.castIds, signal, onDelta, onStatus, generationType: 'regenerate', vars: { scenario: str(session.scenario) } });

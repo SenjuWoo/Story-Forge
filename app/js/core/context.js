@@ -460,7 +460,8 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
           project: proj, presets: ctx.presets, taskId, vars, history: opts.history, stackId: opts.stackId,
           castIds: opts.castIds, session, chapterId: opts.chapterId, contextTokens: effectiveCtx, maxOutputTokens: maxTokens,
           extraSystem: opts.extraSystem, model: resolved.model || (resolved.models || [])[0] || '', recall,
-          turn: opts.turn, loreState: opts.loreState, macroVars: opts.macroVars, now: opts.now
+          turn: opts.turn, loreState: opts.loreState, macroVars: opts.macroVars, now: opts.now,
+          regexGlobal: ctx.settings && ctx.settings.regexScripts
         });
       } else {
         built = buildUtility({

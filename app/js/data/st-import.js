@@ -14,14 +14,14 @@ export const ST_IMPORT = Object.freeze({
   kinds: Object.freeze({
     characters: 'Characters', worlds: 'Lorebooks (world info)', personas: 'Personas (you)', groups: 'Groups',
     chats: 'Chats', 'group chats': 'Group chats', 'OpenAI Settings': 'Chat presets (prompt and sampler)',
-    'TextGen Settings': 'Sampler presets (randomness settings)', backgrounds: 'Backgrounds'
+    'TextGen Settings': 'Sampler presets (randomness settings)', backgrounds: 'Backgrounds',
+    QuickReplies: 'Quick Reply sets'
   }),
   // Kinds that are listed by the scan but have no Story Forge counterpart, with the reason shown.
   notNeeded: Object.freeze({
     instruct: 'Story Forge builds the chat format for each model itself.',
     context: 'Story Forge builds the prompt layout itself (Presets > prompt stacks).',
-    sysprompt: 'Story Forge writes its own system prompt; paste yours into a prompt stack in Presets if you want it.',
-    QuickReplies: 'Story Forge has its own quick actions in Play.'
+    sysprompt: 'Story Forge writes its own system prompt; paste yours into a prompt stack in Presets if you want it.'
   }),
   // A persona becomes a codex character with this tag (and isPlayer set).
   personaTag: 'persona',

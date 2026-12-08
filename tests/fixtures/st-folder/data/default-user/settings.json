@@ -8,14 +8,68 @@
       "user-second.png": "Captain Ash"
     },
     "persona_descriptions": {
-      "user-default.png": { "description": "A courier who never asks what is in the box.", "position": 0, "depth": 2, "role": 0, "lorebook": "" },
-      "user-second.png": { "description": "A retired smuggler with a wooden leg.", "position": 0 }
+      "user-default.png": {
+        "description": "A courier who never asks what is in the box.",
+        "position": 0,
+        "depth": 2,
+        "role": 0,
+        "lorebook": ""
+      },
+      "user-second.png": {
+        "description": "A retired smuggler with a wooden leg.",
+        "position": 0
+      }
     },
     "default_persona": "user-default.png",
     "custom_css": "body { color: red }"
   },
+  "extension_settings": {
+    "regex": [
+      {
+        "id": "rx-fixture-1",
+        "scriptName": "Curly quotes to straight",
+        "findRegex": "/[“”]/g",
+        "replaceString": "\"",
+        "trimStrings": [],
+        "placement": [
+          2
+        ],
+        "disabled": false,
+        "markdownOnly": false,
+        "promptOnly": false,
+        "runOnEdit": true,
+        "substituteRegex": 0,
+        "minDepth": null,
+        "maxDepth": null,
+        "secret_extra": "fixture-regex-extra-must-not-leave"
+      },
+      {
+        "id": "rx-fixture-2",
+        "scriptName": "Hide OOC from the model",
+        "findRegex": "/\\(OOC:[^)]*\\)/g",
+        "replaceString": "",
+        "trimStrings": [],
+        "placement": [
+          1,
+          2
+        ],
+        "disabled": false,
+        "markdownOnly": false,
+        "promptOnly": true,
+        "runOnEdit": false,
+        "substituteRegex": 0,
+        "minDepth": 1,
+        "maxDepth": null
+      }
+    ],
+    "custom_css_extension_note": "not imported"
+  },
   "world_info_settings": {
-    "world_info": { "globalSelect": ["Global Lore"] },
+    "world_info": {
+      "globalSelect": [
+        "Global Lore"
+      ]
+    },
     "world_info_depth": 2,
     "charLore": []
   }

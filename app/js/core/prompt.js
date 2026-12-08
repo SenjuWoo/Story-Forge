@@ -17,6 +17,7 @@ import { runLore, loreReason, AUTO_SCAN_TOKENS } from './lore.js';
 import { normRecall, normLoreState, cardPromptsOn } from './lore-settings.js';
 import { cardFields, characterValues } from './cards-prompt.js';
 import { keywordRecall, recallQuery } from './recall.js';
+import { applyScripts, collectScripts, REGEX_PLACEMENT } from './regex.js';
 
 export {
   renderEntry, buildDigest, playerName, formatInput, findTerms, characterTerms, entryTerms, normalizeForMatch,
@@ -138,6 +139,12 @@ export function sessionHistory(project, session, { uptoMsgId, presets } = {}) {
   if (!fmtStack) fmtStack = createPresets().get('stack', 'chat'); // unknown custom id in a default registry: the built-in chat lock still applies
   const fmtProfile = formatProfileOf(fmtStack);
   const turns = [];
+  // Each chat turn carries (not enumerable, so never sent) where prompt-only regex scripts look:
+  // the raw message text, its placement and speaker. buildProse applies them (core/regex.js).
+  const tag = (turn, raw, placement, charName) => {
+    Object.defineProperty(turn, 'rx', { value: { raw, placement, charName }, enumerable: false });
+    return turn;
+  };
   for (let i = start; i < session.messages.length; i++) {
     const m = session.messages[i];
     if (uptoMsgId && m.id === uptoMsgId) break;
@@ -146,16 +153,42 @@ export function sessionHistory(project, session, { uptoMsgId, presets } = {}) {
     if (!t) continue;
     if (m.role === 'player') {
       // A player message may carry its own actor's name (RPG co-op: several players on one screen).
-      turns.push({ role: 'user', content: formatInput(t, m.inputMode || 'do', str(m.name) || name, fmtProfile) });
+      const who = str(m.name) || name;
+      turns.push(tag({ role: 'user', content: formatInput(t, m.inputMode || 'do', who, fmtProfile) }, t, REGEX_PLACEMENT.USER_INPUT,
+        (rx) => formatInput(rx, m.inputMode || 'do', who, fmtProfile)));
     } else if (m.role === 'system') {
       turns.push({ role: 'user', content: `[${t}]` });
     } else {
       const who = m.role === 'character' && session.mode === 'chat'
         ? ((m.charId ? (getEntry(project, m.charId) || {}).name : '') || str(m.name)) : '';
-      turns.push({ role: 'assistant', content: who && !t.startsWith(`${who}:`) ? `${who}: ${t}` : t });
+      const dress = (x) => (who && !x.startsWith(`${who}:`) ? `${who}: ${x}` : x);
+      turns.push(tag({ role: 'assistant', content: dress(t) }, t, REGEX_PLACEMENT.AI_OUTPUT, dress));
     }
   }
   return turns;
+}
+
+/**
+ * Prompt-only regex scripts on chat turns (SillyTavern: `isPrompt`, depth 0 = the newest chat
+ * message; notes spliced in between do not count). Turns without a tag pass unchanged. A changed
+ * turn is rebuilt from the message text with its usual dressing (speaker label, player format).
+ * @param {object[]} turns
+ * @param {object[]} scripts
+ * @param {(text: string, o?: object) => string} [macros]
+ * @param {number} [offset] messages newer than these turns (1 when the player's newest message
+ *   rides in vars.input instead of the history)
+ * @returns {object[]}
+ */
+export function regexTurns(turns, scripts, macros, offset = 0) {
+  const list = Array.isArray(turns) ? turns : [];
+  if (!Array.isArray(scripts) || !scripts.some((s) => s && s.promptOnly && !s.disabled)) return list;
+  let depth = list.filter((t) => t && t.rx).length + Math.max(0, Math.floor(Number(offset) || 0));
+  return list.map((t) => {
+    if (!t || !t.rx) return t;
+    depth -= 1;
+    const out = applyScripts(scripts, t.rx.raw, t.rx.placement, { isPrompt: true, depth, macros });
+    return out === t.rx.raw ? t : { role: t.role, content: t.rx.charName(out) };
+  });
 }
 
 // SillyTavern's chat macros from a play session: swipe numbers are 1-based (a message's versions),
@@ -288,6 +321,23 @@ function baseMacros(project, session, cast) {
   };
 }
 
+/**
+ * The macro expander regex scripts use ({{char}}, {{user}}, {{world}} and the built-ins), for a
+ * chat and its speaking character. `o.charName` overrides {{char}}; `o.escape` makes each value
+ * literal inside a find pattern.
+ * @param {object} project
+ * @param {object|null} session
+ * @param {object|null} character entry
+ * @returns {(text: string, o?: { charName?: string, escape?: Function }) => string}
+ */
+export function regexMacros(project, session, character) {
+  const base = baseMacros(project, session, character ? [character] : []);
+  return (text, o = {}) => expandMacros(text, {
+    values: { ...base, ...(o.charName ? { char: o.charName } : {}) },
+    ...(o.escape ? { escape: o.escape } : {})
+  });
+}
+
 function taskMacros(task, base, vars) {
   const out = { ...base };
   for (const v of task.vars || []) out[v] = '';
@@ -342,7 +392,7 @@ function memoryItems(project, session, chapterId) {
  * @param {{ project: object, presets?: object, taskId: string, vars?: object, history?: object[],
  *   stackId?: string, castIds?: string[], session?: object, chapterId?: string, contextTokens?: number,
  *   maxOutputTokens?: number, extraSystem?: string, model?: string, turn?: number, loreState?: object,
- *   macroVars?: { local?: object, global?: object }, recall?: object[]|{ chunks: object[], mode?: string, note?: string },
+ *   macroVars?: { local?: object, global?: object }, recall?: object[]|{ chunks: object[], mode?: string, note?: string }, regexGlobal?: object[],
  *   rng?: { next(): number } | (() => number), now?: Date|number }} opts
  * @returns {{ messages: object[], report: object, loreState: object, macroVars: { local: object, global: object } }}
  */
@@ -362,7 +412,13 @@ export function buildProse(opts) {
   const rawTurns = opts.history !== undefined && opts.history !== null
     ? opts.history
     : (session ? sessionHistory(project, session, { presets: reg }) : storyHistory(project, { chapterId }));
-  const turns = (rawTurns || []).filter((t) => t && contentText(t.content).trim())
+  // Regex scripts (0.5.0): global and world ones always, the stack's and the lead character's
+  // once allowed. Prompt-only scripts change what is sent, never the stored chat.
+  const leadEarly = [...(castIds || []), ...((session && session.castIds) || [])].map((id) => getEntry(project, id))
+    .find((e) => e && e.type === 'character') || null;
+  const regexScripts = collectScripts({ settings: { regexScripts: opts.regexGlobal }, project, stack, character: leadEarly });
+  const rxMacros = regexMacros(project, session, leadEarly);
+  const turns = regexTurns(rawTurns || [], regexScripts, rxMacros, str(vars && vars.input) ? 1 : 0).filter((t) => t && contentText(t.content).trim())
     .map((t) => ({ role: t.role === 'user' || t.role === 'system' ? t.role : 'assistant', content: t.content }));
 
   // Lore and cast are chosen from the latest history plus the task's own vars.
@@ -494,7 +550,13 @@ export function buildProse(opts) {
     }
     // Only entries that fire are expanded, so their macros never run for unused lore. An outlet
     // is pasted inline where {{outlet::name}} stands, so it carries the entry text alone.
-    const text = place === 'outlet' ? R(str(it.entry.body) || str(it.entry.summary)).trim() : R(it.text).trim();
+    const loreText = place === 'outlet' ? R(str(it.entry.body) || str(it.entry.summary)).trim() : R(it.text).trim();
+    // SillyTavern runs prompt-only lore scripts here, with the entry's depth when it goes in at one.
+    const text = regexScripts.length
+      ? applyScripts(regexScripts, loreText, REGEX_PLACEMENT.WORLD_INFO, {
+        isPrompt: true, depth: place === 'depth' ? Math.max(0, Math.floor(Number(it.depth) || 0)) : undefined, macros: rxMacros
+      }).trim()
+      : loreText;
     if (place === 'outlet') {
       const name = str(it.outletName);
       if (name && text) outlets[name] = outlets[name] ? `${outlets[name]}\n${text}` : text;

@@ -14,6 +14,7 @@ import {
   scoreExpression, readExpression, chooseExpression, expressionAsset, followPlace, placeNamedIn, illustrateDue, setLive,
   fixMessage, rewriteMessage, checkContinuity, askOoc
 } from '../app/js/core/play.js';
+import { quickRepliesFromSillyTavern, mergeQuickReplies } from '../app/js/core/play-commands.js';
 import { newProject, newEntry, newSession, newMsg, msgText, migrateProject } from '../app/js/core/schema.js';
 import { sessionHistory, buildProse } from '../app/js/core/prompt.js';
 import { transcript } from '../app/js/core/memory.js';
@@ -457,6 +458,38 @@ test('quick replies: built-in sets per kind, the user\'s own set, macros filled'
   assert.equal(own.send, false);
   setQuickReplies(p, 'chat', null);
   assert.equal(p.play.quickReplies, undefined);
+});
+
+test('a SillyTavern Quick Reply set: plain lines and single commands come in, scripts and hidden ones are named', () => {
+  const set = quickRepliesFromSillyTavern({ name: 'Moves', qrList: [
+    { label: 'Lean in', title: 'Get closer', message: 'I lean in close to {{char}}.' },
+    { label: 'Go on', message: '/continue' },
+    { label: 'Secret', message: 'Nothing.', isHidden: true },
+    { label: 'Piped', message: '/gen Describe | /sendas name={{char}} {{pipe}}' },
+    { label: 'Two lines', message: '/continue\n/continue' },
+    { label: 'Bg', message: '/bgcol' },
+    { label: '', message: '' }
+  ] });
+  assert.equal(set.name, 'Moves');
+  assert.deepEqual(set.items.map((q) => q.label), ['Lean in', 'Go on']);
+  assert.equal(set.items[0].title, 'Get closer');
+  assert.ok(set.items.every((q) => q.send === true && q.mode === 'do' && /^qr_st_/.test(q.id)));
+  assert.deepEqual(set.skipped.map((x) => x.label), ['Secret', 'Piped', 'Two lines', 'Bg']);
+  assert.match(set.skipped[1].reason, /script/);
+  assert.match(set.skipped[3].reason, /\/bgcol is not/);
+  // A set that only fills the box keeps send off; the same input gives the same ids.
+  const fill = quickRepliesFromSillyTavern({ injectInput: true, qrList: [{ label: 'Lean in', message: 'I lean in close to {{char}}.' }] });
+  assert.equal(fill.items[0].send, false);
+  assert.equal(fill.items[0].id, set.items[0].id);
+  assert.deepEqual(quickRepliesFromSillyTavern(null), { name: 'Quick replies', items: [], skipped: [] });
+  // Merge: the same label and text never comes in twice; the input list is not changed.
+  const base = [{ id: 'a', label: 'Wave', text: 'I wave.', send: true }];
+  const once = mergeQuickReplies(base, set.items);
+  assert.equal(once.added, 2);
+  assert.equal(base.length, 1);
+  const twice = mergeQuickReplies(once.list, set.items);
+  assert.equal(twice.added, 0);
+  assert.equal(twice.list.length, 3);
 });
 
 // ---------- alive ----------

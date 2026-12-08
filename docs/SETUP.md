@@ -84,7 +84,7 @@ On Home, on the first screen, or in Settings > Models > Setup, press **Bring my 
    pick the folder, or drop the folder (or some of its files) on the sheet. Only SillyTavern's
    data folders are looked at; the program's own files are skipped.
 2. **What.** Story Forge counts what it found and you tick what to bring: characters, lorebooks
-   (world info), personas, groups, chats, chat presets, sampler presets, and backgrounds as places
+   (world info), personas, groups, chats, chat presets, sampler presets, global regex scripts, Quick Reply sets, and backgrounds as places
    (off unless you tick it). Then choose how it arrives:
    - **One world with everyone**: one project with every character, persona, lorebook, group and
      chat.
@@ -102,15 +102,18 @@ What becomes what:
 | Persona | a player character (tagged `persona`) with its avatar |
 | Group | the group's members and its turn order, kept with the project |
 | Chat and group chat | a chat in Play, swipes included (needs the chat import of this version; otherwise listed as "not imported yet") |
-| Chat-completion preset | a prompt stack and a sampler preset |
+| Chat-completion preset | a prompt stack and a sampler preset; its regex scripts stay with the stack, off until you allow them |
+| Global regex scripts (`settings.json`) | Settings > Chat > Regex scripts (same id: replaced) |
+| A card's regex scripts | kept on the card; they run once you allow them in Chat settings |
 | Text-completion settings | a sampler preset |
 | Background | a place with its picture in the gallery (only when ticked) |
-| Instruct, context, system prompt templates, Quick Replies | not needed: Story Forge builds the chat format and prompt itself; each is listed with the reason |
+| Quick Reply set | the world's chat quick replies; plain lines and single commands come in, STscript scripts and hidden entries are left out and named (the same label and text never twice) |
+| Instruct, context, system prompt templates | not needed: Story Forge builds the chat format and prompt itself; each is listed with the reason |
 
 - Importing again is safe: a file with the same name and content is reported as "already here"
   and never added twice. A card that changed comes in again next to the earlier copy.
 - Nothing is ever written into the SillyTavern folder. `secrets.json` (its API keys) is never read,
-  and from `settings.json` only the personas and the lorebook selections are used. See
+  and from `settings.json` only the personas, the lorebook selections and the global regex scripts are used. See
   `SECURITY.md`.
 
 ## From the command line

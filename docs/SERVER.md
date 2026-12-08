@@ -163,7 +163,8 @@ read too) in parallel and answers within about 6 s whatever happens: a closed po
 - `file` reads one file from those folders only: `.png .json .jsonl .webp .jpg .jpeg .txt`
   (anything else 415 `bad_type`), at most 40 MB (413 `too_large`), resolved with `realpath` and
   required to stay inside its folder (404 otherwise). `rel=<user>/settings.json` answers only
-  `{personas, persona_descriptions, default_persona, world_info: {globalSelect, charLore}}`;
+  `{personas, persona_descriptions, default_persona, world_info: {globalSelect, charLore}, regex}`
+  (`regex`: the global regex scripts, their known fields only);
   nothing else from that file (keys, API settings) is ever sent. `secrets.json` is never read.
   Errors never echo the folder path or an OS message.
 - Nothing is written into the SillyTavern folder, ever.

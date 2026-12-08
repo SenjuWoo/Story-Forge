@@ -271,6 +271,36 @@ export const steps = [
     }
   },
   {
+    // 0.5.0 (T58): the global regex scripts editor, its live test and the saved script.
+    name: 'settings: Chat tab adds a regex script with a live test, saves it and deletes it',
+    async run(app, { go, click, type, waitFor, expect }) {
+      await go('#/settings?tab=chat');
+      await waitFor('.rx-scripts .rx-add');
+      const before = (app.settings.regexScripts || []).length;
+      await click('.rx-scripts .rx-add');
+      await waitFor('.rx-modal .rx-find');
+      await type('.rx-modal .rx-name', 'Self-test shout');
+      await type('.rx-modal .rx-find', '/hello/gi');
+      await type('.rx-modal .rx-replace', 'HELLO');
+      await waitFor(() => (document.querySelector('.rx-modal .rx-out-text') || {}).textContent?.includes('"HELLO, traveller."'));
+      await type('.rx-modal .rx-find', '/(unclosed/');
+      await waitFor('.rx-modal .rx-err');
+      await type('.rx-modal .rx-find', '/hello/gi');
+      const save = [...document.querySelectorAll('.rx-modal .sf-modal-foot button')].find((b) => b.textContent.trim() === 'Save');
+      save.click();
+      await waitFor(() => (app.settings.regexScripts || []).length === before + 1);
+      const added = app.settings.regexScripts[app.settings.regexScripts.length - 1];
+      expect(added.scriptName === 'Self-test shout' && added.findRegex === '/hello/gi' && added.placement.includes(2), 'the script is stored in the SillyTavern shape');
+      expect(((await app.store.get('settings', 'app')).regexScripts || []).some((x) => x.id === added.id), 'saved to the library');
+      await waitFor(() => document.querySelector(`.rx-item[data-id="${added.id}"]`));
+      await click(`.rx-item[data-id="${added.id}"] .sf-btn[title="Delete"], .rx-item[data-id="${added.id}"] [aria-label="Delete"]`);
+      const confirm = await waitFor(() => [...document.querySelectorAll('.sf-modal button')].find((b) => b.textContent.trim() === 'Delete'));
+      confirm.click();
+      await waitFor(() => !(app.settings.regexScripts || []).some((x) => x.id === added.id));
+      expect((app.settings.regexScripts || []).length === before, 'deleted');
+    }
+  },
+  {
     name: 'settings: add a provider from a template and remove it',
     async run(app, { go, click, waitFor, expect }) {
       await go('#/settings?tab=models');

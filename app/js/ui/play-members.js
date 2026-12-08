@@ -11,6 +11,9 @@ import {
 import { TURN_ORDERS } from '../data/index.js';
 import { formatRoute } from './router.js';
 import { speakerPortrait } from './play-portrait.js';
+import { RegexScripts } from './regex-editor.js';
+import { characterScripts, setCharacterScripts, characterAllowed, setCharacterAllowed } from '../core/regex.js';
+import { regexMacros } from '../core/prompt.js';
 
 const move = (list, from, to) => {
   const out = list.slice();
@@ -196,7 +199,43 @@ export function chatSettingsDrawer(app, project, session, { onChange }) {
       Field({ label: 'Ask the model for the face', hint: 'One tiny extra call per reply picks the expression; otherwise the words decide (SillyTavern: classify expressions).', inline: true },
         Toggle({ checked: l.askExpression, onChange: (v) => { setLive(s, { askExpression: v }); changed(); } }))));
 
+  body.appendChild(regexSection(app, project, s, changed));
   return Drawer({ side: 'right', title: chat ? 'Chat settings' : 'Scene settings', size: '480px', body, class: 'play-set-drawer' });
+}
+
+// Regex scripts (0.5.0): this world's own, and each member's card scripts with the allow switch
+// SillyTavern asks for before a downloaded card may change text.
+function regexSection(app, project, s, changed) {
+  const sec = h('section.play-set-sec.play-set-regex', null,
+    h('h3', null, 'Regex scripts'),
+    h('p.play-set-hint', null, 'Find-and-replace rules. Settings > Chat holds the ones for every world; these run after them.'),
+    RegexScripts(app, {
+      title: 'This world', exportName: `${project.title || 'world'}-regex`,
+      empty: 'None for this world.',
+      macros: regexMacros(project, s, null),
+      get: () => (project.settings && project.settings.regexScripts) || [],
+      set: (list) => { project.settings.regexScripts = list; changed(); }
+    }));
+  for (const m of groupMembers(project, s)) {
+    if (!m.entry) continue;
+    sec.appendChild(RegexScripts(app, {
+      title: `${m.name}'s card`, exportName: `${m.name}-regex`, class: 'play-set-regex-card',
+      macros: regexMacros(project, s, m.entry), charName: m.name,
+      allow: {
+        label: "Let this card's scripts run", note: 'They came with the card; read them before you allow them.',
+        get: () => characterAllowed(project, m.entry.id), set: (on) => { setCharacterAllowed(project, m.entry.id, on); changed(); }
+      },
+      empty: 'None on this card. Scripts added here travel with the card when it is exported.',
+      get: () => characterScripts(m.entry),
+      set: (list) => {
+        // Scripts the user writes here are theirs: a card that had none is allowed at once.
+        if (!characterScripts(m.entry).length && list.length) setCharacterAllowed(project, m.entry.id, true);
+        setCharacterScripts(m.entry, list);
+        changed();
+      }
+    }));
+  }
+  return sec;
 }
 
 export { NARRATOR_ID, NARRATOR_NAME };

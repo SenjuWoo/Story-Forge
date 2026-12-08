@@ -357,6 +357,68 @@ export function setQuickReplies(project, kind, list) {
 }
 
 /**
+ * Quick replies from a SillyTavern Quick Reply set file (version 2: `{ name, disableSend,
+ * placeBeforeInput, injectInput, qrList: [{ label, title, message, isHidden, ... }] }`; version 1
+ * sets with `quickReplySlots` read too). A message that is a SillyTavern script Story Forge cannot
+ * run (pipes, closures, several lines, a command it does not have) is left out and named in
+ * `skipped`, as are hidden entries; nothing is ever run on import.
+ * @param {object} json
+ * @returns {{ name: string, items: object[], skipped: { label: string, reason: string }[] }}
+ */
+export function quickRepliesFromSillyTavern(json) {
+  const j = isObj(json) ? json : {};
+  const raw = Array.isArray(j.qrList) ? j.qrList : Array.isArray(j.quickReplySlots) ? j.quickReplySlots : [];
+  // A set that only fills the box (SillyTavern: disable send, place before input, inject input).
+  const fillOnly = !!(j.disableSend || j.placeBeforeInput || j.injectInput || j.AutoInputInject);
+  const known = new Set(SLASH_COMMANDS.map((c) => c.name));
+  const items = [];
+  const skipped = [];
+  for (const q of raw) {
+    if (!isObj(q)) continue;
+    const text = String(q.message ?? q.mes ?? '');
+    const label = str(q.label) || str(q.title) || str(text).slice(0, 24);
+    if (!str(text) || !label) continue;
+    if (q.isHidden || q.hidden) { skipped.push({ label, reason: 'hidden in SillyTavern' }); continue; }
+    if (/^\s*\//.test(text)) {
+      const cmd = parseCommand(text.trim());
+      const script = /\|\s*\/|\{:|:\}|\{\{pipe\}\}/.test(text) || text.trim().split(/\r?\n/).filter((l) => l.trim()).length > 1;
+      if (!cmd || script || !known.has(cmd.name)) {
+        skipped.push({ label, reason: script ? 'a SillyTavern script (Story Forge runs single commands)' : `/${cmd ? cmd.name : '?'} is not a Story Forge command` });
+        continue;
+      }
+    }
+    const title = str(q.title) && str(q.title) !== label ? { title: str(q.title) } : {};
+    items.push({ id: `qr_st_${hashText(label + text)}`, label, text, send: !fillOnly, mode: 'do', ...title });
+  }
+  return { name: str(j.name) || 'Quick replies', items, skipped };
+}
+
+function hashText(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(36);
+}
+
+/**
+ * Add quick replies to a list, leaving out any with the same label and text. -> { list, added }.
+ * @param {object[]} list
+ * @param {object[]} items
+ */
+export function mergeQuickReplies(list, items) {
+  const out = deepClone(Array.isArray(list) ? list : []);
+  const keyOf = (q) => JSON.stringify([str(q.label), String(q.text || '')]);
+  const seen = new Set(out.map(keyOf));
+  let added = 0;
+  for (const q of items || []) {
+    if (seen.has(keyOf(q))) continue;
+    seen.add(keyOf(q));
+    out.push(deepClone(q));
+    added++;
+  }
+  return { list: out, added };
+}
+
+/**
  * A quick reply ready to use: label and text with macros filled ({{char}} = the last speaker, else
  * the first member; {{user}} = the player), whether it is a command. Chat variables are read, not
  * changed.

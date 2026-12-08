@@ -10,7 +10,7 @@ import {
 import { msgText, getEntry } from '../core/schema.js';
 import {
   regenerateReply, continueMessage, editMessage, swipeMessage, deleteMessage, deleteFrom, setHidden, clearStale,
-  branchSession, addCheckpoint, reportFor, fixMessage, rewriteMessage
+  branchSession, addCheckpoint, reportFor, fixMessage, rewriteMessage, regexStore, regexDisplay, regexPlacementOf
 } from '../core/play.js';
 import { sceneImageRequest, generateImage } from '../core/images.js';
 import { LivingFrame, makeImage, addToGallery } from './media.js';
@@ -76,9 +76,12 @@ export function createMessageList(app, ctl) {
     return (s.checkpoints || []).filter((c) => c.msgId === id && !c.gone).map((c) => c.name);
   }
 
+  let rxCache = new Map(); // display-only regex scripts per character, rebuilt every render
+
   function render() {
     const s = ctl.session();
     if (!s) { reset(); return; }
+    rxCache = new Map();
     const stick = nearEnd();
     const lastId = lastReplyId(s);
     const seen = new Set();
@@ -144,8 +147,10 @@ export function createMessageList(app, ctl) {
       const ta = TextArea({ value: msgText(m), autosize: true, rows: 3, maxRows: 20, read: m.role !== 'player', ariaLabel: 'Edit message', class: 'play-edit',
         onSubmit: () => saveEdit() });
       const saveEdit = () => {
-        // An edit is a new version: the earlier text stays one swipe away.
-        editMessage(s, m.id, ta.getValue());
+        // An edit is a new version: the earlier text stays one swipe away. Regex scripts marked
+        // "run on edit" apply to the edited text, as in SillyTavern.
+        const who = m.charId ? getEntry(ctl.project(), m.charId) : null;
+        editMessage(s, m.id, regexStore(app.ctx, ctl.project(), s, ta.getValue(), regexPlacementOf(m), { isEdit: true, character: who }));
         editingId = null;
         save();
       };
@@ -156,7 +161,8 @@ export function createMessageList(app, ctl) {
       setTimeout(() => { if (ta.isConnected) { ta.focus(); ta.resize?.(); } }, 0);
       return box;
     }
-    const text = msgText(m);
+    // Display-only regex scripts change what is drawn here, never the stored text.
+    const text = regexDisplay(app.ctx, ctl.project(), s, m, msgText(m), rxCache);
     if (m.role === 'player' && m.inputMode === 'say') {
       // The bubble follows the chosen chat preset's format (0.4.12): WooJuice locks display bare.
       let profile = 'generic';
