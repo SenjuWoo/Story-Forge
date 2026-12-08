@@ -48,6 +48,15 @@ html, body, .onb { overflow-x: clip; }
 .shell-rail-group { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .shell-rail-sep { width: 22px; height: 0; margin: 8px 0; border: 0; border-top: 1px solid var(--line); }
 .shell-rail-spacer { flex: 1; min-height: var(--s-3); }
+.shell-rail-sub { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 6px; margin-top: 4px; border-top: 1px solid var(--line); }
+.shell-rail-cap { font-size: 9.5px; line-height: 1; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); padding: 2px 0 3px; user-select: none; }
+.shell-rail-sub[data-group="chat"] .shell-rail-cap { color: var(--accent-text); }
+/* Short windows: captions give way so every rail button still fits. */
+@media (min-width: 721px) and (max-height: 680px) {
+  .shell-rail-cap { display: none; }
+  .shell-rail .sf-iconbtn { width: 36px; height: 36px; }
+  .shell-rail-sub { padding-top: 3px; margin-top: 2px; }
+}
 .shell-rail .sf-iconbtn { width: 40px; height: 40px; color: var(--text-faint); }
 .shell-rail .sf-iconbtn:hover:not(:disabled) { color: var(--text); }
 .shell-rail .sf-iconbtn[aria-pressed="true"] { color: var(--accent-text); }
@@ -224,6 +233,8 @@ html, body, .onb { overflow-x: clip; }
   .shell-rail-group { flex-direction: row; gap: 0; }
   .shell-rail-sep { width: 0; height: 22px; margin: 0 6px; border-top: 0; border-left: 1px solid var(--line); }
   .shell-rail-spacer { flex: 1; min-width: 6px; min-height: 0; }
+  .shell-rail-sub { flex-direction: row; gap: 0; padding: 0 0 0 6px; margin: 0 0 0 6px; border-top: 0; border-left: 1px solid var(--line); }
+  .shell-rail-cap { display: none; }
   .shell-rail .sf-iconbtn { width: 46px; height: 46px; flex: none; }
   .shell-rail .sf-iconbtn[aria-pressed="true"]::before { left: 25%; right: 25%; top: auto; bottom: -4px; width: auto; height: 2px; }
   .shell-rail [data-tip]::after, .shell-rail [data-tip]::before { display: none; }

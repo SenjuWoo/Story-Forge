@@ -13,16 +13,22 @@ import { installTipPlacement } from './tip-place.js';
 import * as placeholder from './views/placeholder.js';
 
 /** Rail entries: [view name, icon, label]. Project views show only while a project is open. */
-export const RAIL_TOP = [['home', 'home', 'Home'], ['forge', 'forge', 'Forge']];
-export const RAIL_PROJECT = [
-  ['write', 'pen', 'Write'], ['play', 'play', 'Play'], ['vn', 'theater', 'Visual novel'], ['manga', 'panels', 'Manga'],
-  ['world', 'globe', 'World'], ['codex', 'book', 'Codex'], ['gallery', 'image', 'Gallery']
+export const RAIL_TOP = [['home', 'home', 'Home'], ['chats', 'message', 'Chats'], ['forge', 'forge', 'Forge']];
+/**
+ * The open world's views in three captioned groups (0.5.0): chatting apart from the story tools,
+ * and the world's own data (simulation, codex, pictures) shared by both.
+ */
+export const RAIL_GROUPS = [
+  { id: 'chat', label: 'Chat', items: [['play', 'play', 'Chat and play']] },
+  { id: 'story', label: 'Story', items: [['write', 'pen', 'Write'], ['vn', 'theater', 'Visual novel'], ['manga', 'panels', 'Manga']] },
+  { id: 'world', label: 'World', items: [['world', 'globe', 'Simulate'], ['codex', 'book', 'Codex'], ['gallery', 'image', 'Gallery']] }
 ];
+export const RAIL_PROJECT = RAIL_GROUPS.flatMap((g) => g.items);
 export const RAIL_BOTTOM = [['presets', 'sliders', 'Presets'], ['settings', 'settings', 'Settings']];
 
 /** Human names of every view (palette, placeholders). */
 export const VIEW_LABELS = {
-  home: 'Home', forge: 'Forge', settings: 'Settings', presets: 'Presets', write: 'Write', bible: 'Story bible',
+  home: 'Home', chats: 'Chats', forge: 'Forge', settings: 'Settings', presets: 'Presets', write: 'Write', bible: 'Story bible',
   play: 'Play', vn: 'Visual novel', manga: 'Manga', world: 'World', codex: 'Codex', gallery: 'Gallery'
 };
 
@@ -88,7 +94,8 @@ export function mountShell(root, app) {
   const rail = h('nav.shell-rail.sf-rail', { 'aria-label': 'Main' },
     h('div.shell-rail-group', null, RAIL_TOP.map(railButton)),
     () => (app.project.get()
-      ? h('div.shell-rail-group.shell-rail-project', null, h('hr.shell-rail-sep', { 'aria-hidden': 'true' }), RAIL_PROJECT.map(railButton))
+      ? h('div.shell-rail-group.shell-rail-project', null, RAIL_GROUPS.map((g) => h('div.shell-rail-sub', { role: 'group', 'aria-label': g.label, dataset: { group: g.id } },
+        h('span.shell-rail-cap', { 'aria-hidden': 'true' }, g.label), g.items.map(railButton))))
       : null),
     h('div.shell-rail-spacer'),
     h('div.shell-rail-group', null, RAIL_BOTTOM.map(railButton)));

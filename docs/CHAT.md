@@ -6,6 +6,12 @@ The contract is SPEC 6.20; the functions are in `docs/API.md` (play.js, chat-io.
 
 ## Start a chat
 
+- **From Chats** (the speech bubble on the rail, `#/chats`): every chat in every world, newest
+  first, with its last line; tap one to go straight back in. Below it, everyone you can chat
+  with: search by name, line, world or tag, filter by tag, star favourites (a SillyTavern card's
+  own favourite counts, and the star travels back out with the card). Tapping a character picks
+  up the newest one-on-one chat with them, as SillyTavern does; their menu has "New chat with ...".
+  New chat, Group chat, Import a card and Bring my SillyTavern are one button each.
 - **From a character**: the Codex sheet's "New chat with ..." (or the entry menu's "New chat")
   opens Play with that character straight away. It opens with their first message; their
   alternate greetings are the other swipes. No model call is needed to begin.
@@ -253,6 +259,7 @@ saving anything.
 | Background follows chat | The scene follows the story (with undo) |
 | Chat files (.jsonl) | Import in the Chats panel; "Save as a SillyTavern chat" exports one |
 | Chat search, rename, pin | Chats panel: search every chat, rename, pin, duplicate, delete |
+| Character list: search, favourites, tags, recent chats | Chats on the rail (`#/chats`): every chat in every world, characters with search, tag filter and stars; one tap resumes the last chat |
 
 Exported files keep swipes, hidden messages (`is_system`), narration, the note and the group
 members, plus Story Forge's own fields under `extra.storyforge` and `chat_metadata.storyforge`, so

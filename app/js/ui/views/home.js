@@ -14,7 +14,8 @@ import { starterArt } from '../../data/starter-art.js';
 import { illustratedStarter } from '../starter-art.js';
 import { createLivingImage } from '../living.js';
 import { formatRoute, PROJECT_VIEWS } from '../router.js';
-import { openStart, START_MODES } from '../home-start.js';
+import { openStart, START_MODES, START_GROUPS } from '../home-start.js';
+import { libraryCharacters } from '../../core/chats.js';
 
 const LIVING_MAX = 8;
 
@@ -77,35 +78,9 @@ export function visibleWorlds(list = []) {
   return (list || []).filter((s) => s && !(s.index && s.index.libraryKind === 'characters'));
 }
 
-/** How many character cards the Home shelf shows before pointing into the worlds. */
-export const CHARACTERS_SHOWN = 24;
-
-/**
- * Every character in the given project documents, flattened for the Home shelf (0.4.5):
- * characters are their own library citizen, separate from the worlds (projects) that hold
- * them, so SillyTavern imports surface here however the import was shaped. Player personas
- * and switched-off entries stay out. Pure.
- * @param {object[]} docs project documents
- * @param {number} [cap] cards shown on the shelf (the total is always reported)
- * @returns {{ shown: object[], total: number }}
- */
-export function libraryCharacters(docs = [], cap = CHARACTERS_SHOWN) {
-  const out = [];
-  for (const d of docs || []) {
-    if (!d || !Array.isArray(d.codex)) continue;
-    for (const e of d.codex) {
-      if (!e || e.type !== 'character' || e.enabled === false) continue;
-      if (e.fields && e.fields.isPlayer) continue;
-      out.push({
-        projectId: d.id, projectTitle: d.title || 'Untitled', id: e.id,
-        name: e.name || 'Unnamed', line: String(e.summary || '').split('\n')[0].trim(),
-        assetId: e.imageAssetId || null
-      });
-    }
-  }
-  out.sort((a, b) => a.name.localeCompare(b.name));
-  return { shown: out.slice(0, cap), total: out.length };
-}
+// The characters shelf moved to core/chats.js in 0.5.0 (shared with the Chats view); re-exported
+// for older importers. Favourites sort first.
+export { CHARACTERS_SHOWN, libraryCharacters } from '../../core/chats.js';
 
 function genreInfo(app, ids = []) {
   return (ids || []).map((id) => app.presets.get('genre', id)).filter((g) => g && ids.includes(g.id));
@@ -124,7 +99,7 @@ export function coverLetter(title) {
 }
 
 /** Abstract generated cover from the genre accents (no image needed). */
-function abstractCover(seed, accents, letter) {
+export function abstractCover(seed, accents, letter) {
   const x = hash32(seed);
   const a = accents[0] || '#ff7a3d';
   const b = accents[1] || accents[0] || '#6c5ce7';
@@ -375,11 +350,14 @@ export async function mount(el, app, params = {}) {
   h('section.home-hero', null,
     h('p.home-kicker', null, 'Story Forge'),
     h('h1.home-title', null, 'What do you want to ', h('em', null, 'do'), ' tonight?'),
-    h('div.home-modes', { role: 'list' }, START_MODES.map((m) => h('button', {
-      type: 'button', role: 'listitem', class: ['home-mode', `home-mode--${m.id}`], dataset: { mode: m.id }, onClick: () => startMode(m.id)
-    }, h('span.home-mode-icon', { 'aria-hidden': 'true' }, icon(m.icon, { size: 22 })),
-    h('span.home-mode-title', null, m.title),
-    h('span.home-mode-line', null, m.line)))),
+    // 0.5.0: chatting and story-making as two groups (the Chats view holds every chat).
+    h('div.home-modes', null, START_GROUPS.map((g) => h('div.home-mode-group', { dataset: { group: g.id }, style: { '--n': String(g.modes.length) } },
+      h('p.home-mode-cap', null, g.label, g.id === 'chat' ? h('a.home-mode-link', { href: '#/chats' }, 'All chats') : null),
+      h('div.home-mode-row', { role: 'list', 'aria-label': g.label }, g.modes.map((id) => START_MODES.find((m) => m.id === id)).filter(Boolean).map((m) => h('button', {
+        type: 'button', role: 'listitem', class: ['home-mode', `home-mode--${m.id}`], dataset: { mode: m.id }, onClick: () => startMode(m.id)
+      }, h('span.home-mode-icon', { 'aria-hidden': 'true' }, icon(m.icon, { size: 22 })),
+      h('span.home-mode-title', null, m.title),
+      h('span.home-mode-line', null, m.line))))))),
     h('p.home-lede', null, 'Every world you make or open can do all of it: chat with its people, play it, write it, watch it as a visual novel or a manga, or let it live on its own.'),
     h('div.home-actions', null,
       Button({ label: 'Import', icon: 'upload', variant: 'ghost', size: 'md', onClick: doImport, title: 'Story Forge JSON or a character card (PNG/JSON)', class: 'home-import' }),
@@ -391,7 +369,8 @@ export async function mount(el, app, params = {}) {
   h('section.home-section.home-characters', { hidden: () => { const c = characters.get(); return !c || !c.total; } },
     h('header.home-head', null,
       h('h2.home-h', null, 'Characters', h('span.home-count', null, () => { const c = characters.get(); return c && c.total ? String(c.total) : ''; })),
-      h('p.home-sub.dim', null, 'Everyone in your worlds, in one place — imported SillyTavern characters included.')),
+      h('p.home-sub.dim', null, 'Everyone in your worlds, in one place — imported SillyTavern characters included. ',
+        h('a.home-chats-link', { href: '#/chats' }, 'Search, favourites and recent chats'))),
     () => { const c = characters.get(); return c ? h('div.home-grid.home-char-grid', null, c.shown.map(characterCard)) : null; },
     () => { const c = characters.get(); return c && c.total > c.shown.length
       ? h('p.home-sub.dim', null, `Showing ${c.shown.length} of ${c.total} characters. Open a world below to see the rest.`) : null; }),

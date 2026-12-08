@@ -7,6 +7,7 @@
 import { signal, toast, setAccent, isSignal } from './kit.js';
 import { saveSettings as coreSaveSettings, resolveRole } from '../core/settings.js';
 import { touch } from '../core/schema.js';
+import { chatSummaries } from '../core/chats.js';
 import { pickHordeModels } from '../core/context.js';
 import { isAbortError } from '../core/util.js';
 import { VERSION } from '../version.js';
@@ -46,6 +47,7 @@ export function addListingIndex(p) {
   p.index.coverAssetId = p.coverAssetId || null;
   p.index.premise = String(p.premise || p.logline || '').slice(0, 220);
   p.index.libraryKind = (p.ext && p.ext.libraryKind) || null;
+  p.index.chats = chatSummaries(p); // 0.5.0: the Chats home lists chats without loading worlds
   if (p.starterId) p.index.starterId = p.starterId;
   return p;
 }

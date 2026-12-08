@@ -2,7 +2,7 @@
 // `hashchange` and is only called by the shell. Importing this module does nothing.
 
 /** Top-level views (no project needed). */
-export const TOP_VIEWS = Object.freeze(['home', 'forge', 'settings', 'presets']);
+export const TOP_VIEWS = Object.freeze(['home', 'chats', 'forge', 'settings', 'presets']);
 
 /** Views that live under a project: `#/p/<id>/<view>`. */
 export const PROJECT_VIEWS = Object.freeze(['write', 'bible', 'play', 'vn', 'manga', 'world', 'codex', 'gallery']);
@@ -22,7 +22,7 @@ function decode(s) {
 
 /**
  * Parse a location hash into a route.
- * `#/home`, `#/forge`, `#/settings`, `#/presets`, `#/p/<id>/<view>[/rest...][?k=v]`.
+ * `#/home`, `#/chats`, `#/forge`, `#/settings`, `#/presets`, `#/p/<id>/<view>[/rest...][?k=v]`.
  * Unknown routes resolve to home; `#/p/<id>` resolves to that project's `write`.
  * @param {string} hash e.g. location.hash ('#/p/prj_x/write/ch1?focus=1')
  * @returns {{ name: string, projectId: string|null, params: { rest: string[], query: Record<string,string> } }}

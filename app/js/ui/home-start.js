@@ -437,6 +437,12 @@ export function openStart(app, kind) {
 }
 
 /** The things to do, in the order Home shows them. */
+/** Home's two groups of things to do (0.5.0): chatting apart from making a story or a world. */
+export const START_GROUPS = [
+  { id: 'chat', label: 'Chat', modes: ['chat', 'group', 'adventure'] },
+  { id: 'story', label: 'Story and worlds', modes: ['write', 'simulate'] }
+];
+
 export const START_MODES = [
   { id: 'chat', icon: 'message', title: 'Chat', line: 'Talk one-on-one with any character: they answer with a face, a voice and a memory.' },
   { id: 'group', icon: 'users', title: 'Group chat', line: 'Several characters, one conversation. Each speaks for themself.' },

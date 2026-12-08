@@ -6,7 +6,7 @@ self-test. This page is the contract for view builders. `docs/SPEC.md` section 7
 where this page adds detail, the code in `app/js/ui/` matches this page.
 
 Files: `app/index.html`, `app/js/ui/{main,app,shell,shell-data,shell-topbar,shell-palette,
-shell-models,shell-inspector,router,errors,oauth,selftest}.js`, `app/js/ui/views/{home,onboarding,
+shell-models,shell-inspector,router,errors,oauth,selftest}.js`, `app/js/ui/views/{home,chats,onboarding,
 settings,placeholder}.js`, `app/js/ui/settings-{models,ui,data}.js`, `app/js/ui/setup.js`,
 `app/css/{shell,view-home,view-settings,setup}.css`.
 
@@ -32,6 +32,7 @@ A boot failure shows a plain message with Reload and an offline-demo link, never
 | Hash | View module | Notes |
 | --- | --- | --- |
 | `#/home` | `views/home.js` | Library, starters. Unknown hashes land here. |
+| `#/chats` | `views/chats.js` | Recent chats across worlds, characters with search, favourites, tags; one tap resumes the last chat (SPEC 6.36). `?q=`, `?fav=1`. |
 | `#/forge` | `views/forge.js` | |
 | `#/settings` | `views/settings.js` | `?tab=models\|defaults\|interface\|data` |
 | `#/presets` | `views/presets.js` | |

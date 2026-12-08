@@ -1670,3 +1670,21 @@ still. Reference: `docs/LIVING.md` ("Regions", "Scene beats").
 - Player Say bubbles render through `sayBubbleText(text, profile)` with the session's resolved
   chat-stack profile: WooJuice = bare plain text, otherwise quoted. Display, prompt input and
   history therefore agree for any selected stack.
+
+### 6.36 Amendments in 0.5.0: Chats, apart from the story (binding)
+
+- Top view `chats` (`#/chats`, `views/chats.js`; `?q=` pre-fills the search, `?fav=1` opens on
+  favourites). It lists recent chats across every world, newest first, and the characters of the
+  library with search, favourites and tags. Chat data does not move: sessions stay in
+  `project.play.sessions`.
+- The listing index carries `index.chats = chatSummaries(project)` (core/chats.js: id, title,
+  mode, castIds, castNames, avatarId, group, messages, last, lastRole, updatedAt; newest 40), written
+  by `addListingIndex` on every save. A world saved before 0.5.0 is summarised from its document.
+- One tap on a character goes to `chatTarget(character, chats)`: the newest one-on-one chat with
+  them in their world (`?session=`), else a new chat (`?chatWith=`). Group chats and adventures
+  are never "their" chat.
+- Favourites: `entry.fields.favourite`; a card's own `extensions.fav` counts and follows, so a
+  favourite survives export to SillyTavern. Favourites sort first on every character shelf.
+- The rail shows an open world's views in three captioned groups, `RAIL_GROUPS` in shell.js:
+  Chat (play), Story (write, vn, manga), World (simulate, codex, gallery). Home's things to do are
+  grouped the same way (`START_GROUPS` in home-start.js: Chat, Story and worlds).

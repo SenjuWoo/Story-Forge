@@ -2,10 +2,10 @@
 // views through app.commands.register({ id, title, hint, run, when }). fuzzyScore is pure.
 
 import { h, signal, effect, icon, Modal, Kbd } from './kit.js';
-import { formatRoute, PROJECT_VIEWS } from './router.js';
+import { formatRoute, PROJECT_VIEWS, TOP_VIEWS } from './router.js';
 
 const LABELS = {
-  home: ['Home', 'home'], forge: ['Forge a new story', 'forge'], settings: ['Settings', 'settings'], presets: ['Presets', 'sliders'],
+  home: ['Home', 'home'], chats: ['Chats', 'message'], forge: ['Forge a new story', 'forge'], settings: ['Settings', 'settings'], presets: ['Presets', 'sliders'],
   write: ['Write', 'pen'], bible: ['Story bible', 'scroll'], play: ['Play', 'play'], vn: ['Visual novel', 'theater'],
   manga: ['Manga', 'panels'], world: ['World', 'globe'], codex: ['Codex', 'book'], gallery: ['Gallery', 'image']
 };
@@ -79,7 +79,7 @@ export function registerBuiltinCommands(app) {
 async function collectItems(app) {
   const items = [];
   const p = app.project.peek();
-  for (const name of ['home', 'forge', 'settings', 'presets']) {
+  for (const name of TOP_VIEWS) {
     const [title, ic] = LABELS[name];
     items.push({ group: 'Go to', title, icon: ic, run: () => app.navigate(formatRoute(name)) });
   }

@@ -33,7 +33,7 @@ test('router: top-level, project, rest and query', () => {
   assert.equal(parseRoute('#/nowhere').name, 'home', 'unknown route -> home');
   assert.equal(parseRoute('#/p/bad id!/write').name, 'home', 'invalid id -> home');
   for (const v of PROJECT_VIEWS) assert.equal(parseRoute(`#/p/x/${v}`).name, v);
-  assert.equal(VIEW_NAMES.length, 12);
+  assert.equal(VIEW_NAMES.length, 13, '0.5.0: + chats');
 });
 
 test('router: formatRoute round-trips and toHash normalises', () => {
@@ -206,8 +206,8 @@ test('libraryCharacters: cast entries flattened across worlds, personas and lore
   const many = libraryCharacters([{ id: 'w', title: 'W', codex: Array.from({ length: 30 }, (_, i) => newEntry('character', { name: `C${i}` })) }]);
   assert.equal(many.total, 30);
   assert.equal(many.shown.length, CHARACTERS_SHOWN, 'the shelf caps the cards but not the count');
-  assert.deepEqual(libraryCharacters([]), { shown: [], total: 0 });
-  assert.deepEqual(libraryCharacters(), { shown: [], total: 0 });
+  assert.deepEqual(libraryCharacters([]), { shown: [], total: 0, all: [] });
+  assert.deepEqual(libraryCharacters(), { shown: [], total: 0, all: [] });
   // Worlds list: the characters library is not a world; selection toggling is pure.
   assert.deepEqual(visibleWorlds([
     { id: 'w1', index: { libraryKind: null } },

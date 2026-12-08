@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Added
+- Chats, its own place on the rail: every chat in every world, newest first with its last line,
+  and everyone you can chat with, searchable by name, line, world or tag, with a tag filter and
+  favourites (a SillyTavern card's own favourite counts and goes back out with the card). One tap
+  on a character picks up your newest chat with them, or starts one. Worlds list their chats
+  without being opened.
+- Chat and story apart: the rail shows an open world's views as Chat, Story and World, and Home
+  groups its things to do the same way, with a link to every chat.
 - SillyTavern regex scripts: find-and-replace rules on what you send, on replies, on reasoning and
   on lore, with SillyTavern's placements, "only what is shown" / "only what the model sees",
   depth limits, trim strings, macros in the find text and run-on-edit. Global ones in Settings >

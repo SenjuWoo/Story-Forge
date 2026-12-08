@@ -2900,6 +2900,12 @@ ROUTES: tuple[dict[str, Any], ...] = (
     {'id': 'codex', 'summary': 'characters, places, factions, items and lore', 'view': 'codex',
      'keywords': ('codex', 'character', 'place', 'faction', 'item', 'lore', 'portrait', 'expression sheet'),
      'doc': 'README.md', 'first_step': 'Open the story, then Codex; create an entry by hand, from one line or from a picture.'},
+    {'id': 'chats', 'summary': 'every chat and character in one place: recent chats, favourites, tags, one tap to chat',
+     'view': 'chats',
+     'keywords': ('my chats', 'recent chats', 'chat history', 'all chats', 'chats', 'favourite', 'favorite',
+                  'character list', 'my characters', 'resume chat', 'continue chat', 'last chat'),
+     'doc': 'docs/CHAT.md', 'first_step': 'Open Chats from the rail: tap a character to pick up the last chat with them, '
+                                         'or a recent chat to go straight back in.'},
     {'id': 'group-chat', 'summary': 'chat with several characters at once; notes, personas, quick replies, slash commands',
      'view': 'play',
      'keywords': ('group chat', 'group', 'several characters', 'author note', "author's note", 'persona', 'quick reply',
@@ -3034,7 +3040,7 @@ def route_request(request: str, app: Path | str = DEFAULT_APP_DIR, port: int = D
     view = row.get('view')
     route: dict[str, Any] = {'id': row['id'], 'summary': row['summary'], 'view': view}
     if view:
-        hash_ = views['hashes'].get(view) or (f'#/{view}' if view in ('home', 'forge', 'settings', 'presets')
+        hash_ = views['hashes'].get(view) or (f'#/{view}' if view in ('home', 'chats', 'forge', 'settings', 'presets')
                                               else f'#/p/<project-id>/{view}')
         if row.get('query'):
             hash_ += '?' + row['query']

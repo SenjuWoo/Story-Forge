@@ -2,7 +2,7 @@
 // offline demo provider and a memory store. Each step: { name, run(app, helpers) }.
 
 import { LLMError } from '../../core/llm.js';
-import { newProject, newEntry } from '../../core/schema.js';
+import { newProject, newEntry, newSession, newMsg } from '../../core/schema.js';
 import { STARTERS, COMFY_WORKFLOW_EXAMPLES } from '../../data/index.js';
 import { PROJECT_VIEWS } from '../router.js';
 import { openLayerCount } from '../kit.js';
@@ -110,9 +110,66 @@ export const steps = [
     }
   },
   {
+    name: 'Chats: recent chats across worlds, favourites, tags, one tap resumes the last chat (0.5.0)',
+    async run(app, { waitFor, expect, go, click }) {
+      const p = newProject({ title: 'Chats World' });
+      const nell = newEntry('character', { name: 'Nell Chat', summary: 'Keeps the lighthouse.', tags: ['coast', 'quiet'] });
+      const otto = newEntry('character', { name: 'Otto Chat', tags: ['coast'] });
+      p.codex.push(nell, otto);
+      const s = newSession({ title: 'Nell Chat', mode: 'chat', castIds: [nell.id] });
+      s.messages.push(newMsg('character', 'The lamp needs oil again.', { charId: nell.id }));
+      p.play.sessions.push(s);
+      const saved = await app.addProject(p);
+      try {
+        await go('#/chats');
+        await waitFor(rendered('chats'));
+        const row = await waitFor(() => document.querySelector(`.chats-row[data-session-id="${s.id}"]`), 15000);
+        expect(row.textContent.includes('The lamp needs oil again.') && row.textContent.includes('Chats World'), 'the chat shows its last line and its world');
+        const card = () => document.querySelector(`.chats-card[data-character-id="${nell.id}"]`);
+        await waitFor(card);
+        expect(card().textContent.includes('coast'), 'the card shows its tags');
+        // Favourite: the star saves on the entry and moves the card to the front.
+        card().querySelector('.chats-fav').click();
+        await waitFor(() => card() && card().classList.contains('is-fav'));
+        const doc = await app.store.get('projects', saved.id);
+        expect(doc.codex.find((e) => e.id === nell.id).fields.favourite === true, 'the favourite is stored on the character');
+        expect(document.querySelector('.chats-card')?.dataset.characterId === nell.id, 'favourites come first');
+        const favBtn = [...document.querySelectorAll('.chats-show button')].find((b) => b.textContent.includes('Favourites'));
+        favBtn.click();
+        await waitFor(() => !document.querySelector(`.chats-card[data-character-id="${otto.id}"]`));
+        expect(!!card(), 'Favourites shows only favourites');
+        [...document.querySelectorAll('.chats-show button')].find((b) => b.textContent.includes('All')).click();
+        // Search narrows both lists.
+        const input = document.querySelector('.chats-search input');
+        input.value = 'lighthouse'; input.dispatchEvent(new Event('input', { bubbles: true }));
+        await waitFor(() => !document.querySelector(`.chats-card[data-character-id="${otto.id}"]`));
+        expect(!!card(), 'search matches the summary line');
+        input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true }));
+        // One tap on Nell resumes her chat; Otto has none, so a new chat starts.
+        card().querySelector('.sf-card-hit').click();
+        await waitFor(() => location.hash.includes(`/p/${saved.id}/play`) && location.hash.includes(`session=${s.id}`));
+        await waitFor(rendered('play'));
+        expect(app.project.get()?.play.activeSessionId === s.id, 'one tap opened the existing chat');
+        // The rail shows the world's views in three groups, Chat first.
+        const groups = [...document.querySelectorAll('.shell-rail-sub')].map((g) => g.dataset.group).join(',');
+        expect(groups === 'chat,story,world', `the rail splits Chat, Story and World (got ${groups})`);
+        await click('[data-rail="chats"]');
+        await waitFor(rendered('chats'));
+        const ottoCard = await waitFor(() => document.querySelector(`.chats-card[data-character-id="${otto.id}"]`), 15000);
+        ottoCard.querySelector('.sf-card-hit').click();
+        await waitFor(() => location.hash.includes(`chatWith=${otto.id}`) || (app.project.get()?.play.sessions || []).some((x) => x.castIds[0] === otto.id), 15000);
+        expect(true, 'a character without a chat starts a new one');
+      } finally {
+        await go('#/home');
+        await app.closeProject?.();
+        await app.deleteProject(saved.id, { confirm: false });
+      }
+    }
+  },
+  {
     name: 'rail reaches every top-level route',
     async run(app, { click, waitFor, expect }) {
-      for (const name of ['forge', 'presets', 'settings', 'home']) {
+      for (const name of ['chats', 'forge', 'presets', 'settings', 'home']) {
         await click(`[data-rail="${name}"]`);
         await waitFor(rendered(name));
         expect(viewState() !== 'error', `${name} rendered without an error`);
