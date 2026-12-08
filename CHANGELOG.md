@@ -43,6 +43,8 @@
   repetition penalty range, banned tokens and top-nsigma.
 
 ### Fixed
+- Local forges: a Backroom or Hermes server still loading its model showed as "not running" and
+  offered a second start; it now shows "loading its model" and offers none.
 - The picture look check sent the new picture first and the reference second, while its
   instruction reads the first as the reference; the reference now goes first.
 - The second opinion's format check took the narration between two short quoted lines for a quote

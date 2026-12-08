@@ -1934,9 +1934,12 @@ def backroom_preset(root: Path | None) -> dict[str, Any] | None:
 def _llama_summary(port: int) -> dict[str, Any]:
     url = f'http://{BIND_HOST}:{port}/v1'
     if not _port_open(port):
-        return {'url': url, 'up': False, 'model': None, 'role': None}
+        return {'url': url, 'up': False, 'loading': False, 'model': None, 'role': None}
     found = _detect_llamacpp(port, {'id': 'backroom' if port == BACKROOM_TEXT_PORT else 'llamacpp'})
-    return {'url': url, 'up': bool(found.get('ok')), 'model': found.get('loadedModel'),
+    # A llama-server still loading its model listens and answers /health with 503: it is on its
+    # way up, so callers wait instead of starting a second one or swapping the GPU.
+    loading = not found.get('ok') and _call(port, 'GET', '/health')[0] == 503
+    return {'url': url, 'up': bool(found.get('ok')), 'loading': loading, 'model': found.get('loadedModel'),
             'role': found.get('role'), 'context': found.get('context')}
 
 

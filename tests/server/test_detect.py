@@ -186,6 +186,19 @@ class DetectorTests(unittest.TestCase):
         self.assertEqual(writer['role'], 'writer')
         self.assertNotIn('vision', writer)
 
+    def test_a_loading_llama_server_is_loading_not_down(self):
+        # Seen for real on the Backroom forge: listening, /props not ready, /health answers 503.
+        loading = self.fakes.start({('GET', '/health'): (503, {'error': {'message': 'Loading model', 'code': 503}})})
+        s = sf._llama_summary(loading.port)
+        self.assertEqual((s['up'], s['loading']), (False, True))
+        ready = self.fakes.start({
+            ('GET', '/props'): (200, {'default_generation_settings': {'n_ctx': 16384}, 'model_alias': 'backroom-advisor'}),
+            ('GET', '/v1/models'): (200, openai_list('backroom-advisor')), ('GET', '/health'): (200, {'status': 'ok'})})
+        s = sf._llama_summary(ready.port)
+        self.assertEqual((s['up'], s['loading'], s['model']), (True, False, 'backroom-advisor'))
+        closed = sf._llama_summary(free_port())
+        self.assertEqual((closed['up'], closed['loading']), (False, False))
+
     def test_forge_preset_reads_only_the_safe_fields(self):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:

@@ -77,7 +77,8 @@ export function createCriticRunner(app, ctl, { onChange, fix, canFix }) {
     let review;
     try {
       const forge = await forgeReport();
-      const offline = forge && forge.text && forge.text.up === false ? 'The Backroom forge is not running' : '';
+      const t = forge && forge.text;
+      const offline = t && t.up === false ? (t.loading ? 'The Backroom forge is still loading its model' : 'The Backroom forge is not running') : '';
       review = await reviewReply(app.ctx, ctl.project(), s, m, { forge: forge && forge.preset, signal: ctrl.signal, offline });
     } finally {
       clearTimeout(timer);
@@ -139,7 +140,7 @@ export function createCriticRunner(app, ctl, { onChange, fix, canFix }) {
         : review.checked.includes('model')
           ? h('p.crit-status.dim', null, `Read by ${review.model || 'the second-opinion model'} and the quick checks.`)
           : h('p.crit-status.dim', null, 'Quick checks only. Set a second-opinion model in Settings > Models to have the reply read against the sheet and the chat.');
-    const offerStart = review.offline && /Backroom/.test(review.offline);
+    const offerStart = review.offline && /not running/.test(review.offline); // never a second start while it loads
     Modal({
       title: review.findings.length ? `Second opinion: ${review.findings.length} note${review.findings.length === 1 ? '' : 's'}` : 'Second opinion: no problems',
       icon: 'check', class: 'crit-modal',

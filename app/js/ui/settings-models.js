@@ -191,9 +191,10 @@ function forgesSection(app) {
   const box = h('div.set-forges');
   let busyStart = false;
   const line = (label, s) => h('div.set-forge-line', null,
-    h('span', { class: ['set-forge-dot', s && s.up ? 'is-up' : 'is-down'] }),
+    h('span', { class: ['set-forge-dot', s && s.up ? 'is-up' : s && s.loading ? 'is-loading' : 'is-down'] }),
     h('strong', null, label),
-    h('span.dim', null, s && s.up ? `running${s.model ? `: ${s.model}` : ''}` : 'not running'));
+    h('span.dim', null, s && s.up ? `running${s.model ? `: ${s.model}` : ''}` : s && s.loading ? 'loading its model' : 'not running'));
+  const idle = (s) => !(s && (s.up || s.loading)); // a loading server is on its way: no second start
   const start = async (target, btn) => {
     if (busyStart) return;
     busyStart = true;
@@ -230,7 +231,7 @@ function forgesSection(app) {
     box.replaceChildren(
       line('Backroom (second opinion)', b.text),
       line('Picture reader', b.vision),
-      h('div.set-row', null, b.text && b.text.up ? null : textBtn, b.vision && b.vision.up ? null : visBtn,
+      h('div.set-row', null, idle(b.text) ? textBtn : null, idle(b.vision) ? visBtn : null,
         Button({ label: 'Check again', size: 'sm', variant: 'quiet', onClick: () => refresh() })),
       ...(b.preset ? [h('p.faint', null, `Its preset "${b.preset.name}" leads every second-opinion call.`)] : []));
   };
