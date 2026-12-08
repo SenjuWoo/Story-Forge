@@ -1,6 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.5.0, tagged locally (`v0.5.0`, not pushed or released; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
+- **Version**: 0.5.0, released (`v0.5.0` @ `9cae63d`; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
@@ -13,15 +13,14 @@
 - **Build**: `python tools/build_release.py --require-clean` then `--check` (Python 3.14; the zip,
   `SHA256SUMS` and `manifest.json` land in `build/`).
 - **Logs**: `logs/storyforge.log` (server). User data: `library/` (git-ignored).
-- **Last known good**: tag and release `v0.4.12` @ `0da67ec` (CI, CodeQL and release-verify green;
-  0 open alerts; release assets match `SHA256SUMS`). Previous: tag and release `v0.4.11` @ `15f9536`.
-  Previous: `v0.4.10`.
+- **Last known good**: tag and release `v0.5.0` @ `9cae63d` (CI, CodeQL and release-verify green;
+  0 open alerts; release assets match `SHA256SUMS`). Previous: tag and release `v0.4.12` @ `0da67ec`.
 
 ## NEXT ACTION
 - 0.5.0 in progress (owner's full-audit request, 2026-12-08): work PLAN.md rows T52-T65 in order.
   Baseline @ 2b69565: verify pass 745 / 109 / 112 in 98 s. Library backup:
   `artifacts/backups/library-pre-0.5.0.zip`. Nothing is pushed or released without the owner's word.
-  Done @ 781dd85: T52-T57 (gates 752 / 112 / 113 green). Done @ a3d8984: T58 regex scripts, T59 Quick Reply import (gates 766 / 112 / 114 green). Done @ 2b23b47: T60 thoughts/times/token meter; QR sets also in the Characters library; CHANGELOG Unreleased written. Done @ dcfbc8b: T61 second opinion (critic role, quick checks, quoted-span model check, badge/sheet, Fix with notes, auto-fix once, Local forges in Settings > Models, forge preset via PATH shim; gates 776 / 112 / 116). Done @ da426e0: T62 Chats view, rail Chat/Story/World, Home groups. Done @ 4782ac5/6aa30b4: T63 custom CSS; T64 Backroom critic 6/6 (fixes: sheet facts, quote pairs, look-check image order, loading state); Hermes look check NOT RUN (shared GPU). Done @ 0f119f7: one tap and search past the 40-chat index cap. T65: version 0.5.0, verify @ 0f119f7 pass (783 / 113 / 118, release_ready), tag v0.5.0, local reproducible build. Next: owner decides on push / GitHub release; T66 Hermes look check when the card is free.
+  Done @ 781dd85: T52-T57 (gates 752 / 112 / 113 green). Done @ a3d8984: T58 regex scripts, T59 Quick Reply import (gates 766 / 112 / 114 green). Done @ 2b23b47: T60 thoughts/times/token meter; QR sets also in the Characters library; CHANGELOG Unreleased written. Done @ dcfbc8b: T61 second opinion (critic role, quick checks, quoted-span model check, badge/sheet, Fix with notes, auto-fix once, Local forges in Settings > Models, forge preset via PATH shim; gates 776 / 112 / 116). Done @ da426e0: T62 Chats view, rail Chat/Story/World, Home groups. Done @ 4782ac5/6aa30b4: T63 custom CSS; T64 Backroom critic 6/6 (fixes: sheet facts, quote pairs, look-check image order, loading state); Hermes look check NOT RUN (shared GPU). Done @ 0f119f7: one tap and search past the 40-chat index cap. T65: version 0.5.0, verify @ 0f119f7 pass (783 / 113 / 118, release_ready), tag v0.5.0, local reproducible build. Released 2026-12-08: pushed, CI + CodeQL green @ 9cae63d, GitHub release with zip/SHA256SUMS/manifest, release-verify green, downloaded assets match SHA256SUMS, 0 open alerts. Next: T66 Hermes look check when the card is free.
 - Left from 0.4.0: new README screenshots (Home, Play with a living scene).
 - Not run for real: picture reading with a vision model (none installed), a live model writing
   RPG turns, sound cues and scene beats, Living + clips (no video model), Stable Audio Open (no
