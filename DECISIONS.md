@@ -197,3 +197,16 @@ Moved here from `PLAN.md`.
   the adult tag bank in explicit and unbound stories, and the sampler default is WooJuice's
   (temperature 1, top-p 0.95). Logit bias lists are not carried over: they need the provider's
   token ids, which a browser app cannot compute for every model.
+- **Second opinion (0.5.0)**: a separate critic role (the Backroom forge by default), never the
+  writer, so a model does not grade its own reply. It runs after a reply, never blocks or fails one,
+  and only reports what it can quote word for word from the reply; quick checks without a model
+  cover refusals, the format lock and a cut-off. Fix with notes regenerates through the writer as a
+  new version; automatic fixing happens at most once per message and only for high-severity
+  findings. Explicit content is in scope and is never a finding by itself. Story Forge does not
+  start or swap the forge on its own; the user presses Start.
+- **Chats apart from the story (0.5.0)**: navigation only. Chats stay in their world
+  (`project.play.sessions`); the listing index carries a short summary per chat so the Chats view
+  lists every chat without loading every world. Favourites live on the codex entry and follow a
+  card's own `fav`, so they survive a round-trip through SillyTavern.
+- **Custom CSS (0.5.0)**: one user stylesheet kept after every built-in sheet, with `?nocss=1` as
+  the way out of a stylesheet that hides the settings. Cards and imports never carry CSS.
