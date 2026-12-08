@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 ### Added
 - Chats, its own place on the rail: every chat in every world, newest first with its last line,

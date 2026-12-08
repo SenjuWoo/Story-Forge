@@ -191,9 +191,16 @@ Found on the way:
   reply that had one. The first request of three runs waited about 250 s while the shared slot
   served the other client; with the slot free a review takes 1 to 17 s, under the 90 s default.
 - **Not run here**: the in-app badge and Fix with notes against this server (covered by the browser
-  self-test with the offline writer), and the picture reader (below).
+  self-test with the offline writer), and the picture reader (see Not run for real).
 
 ## Not run for real
+
+- 0.5.0: the picture reader (Hermes Vision) on the look check. The run was written (a starter
+  portrait against the same character's sprite, against another man, against another woman) but
+  the shared GPU never kept Hermes up long enough: once for under a minute, then 20 minutes of
+  "Loading model" while another session used the card. Story Forge does not swap the forge out
+  from under another user. Writing the run found that the look check sent the two pictures in the
+  wrong order; that fix is covered by `tests/images-look.test.js`, not by a real reading.
 
 - Generated sound: the Play flow in a browser with a model writing cues, Stable Audio Open (no
   checkpoint installed), Animate scenes (no video model installed), and a warm sound effect after
