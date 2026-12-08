@@ -65,6 +65,30 @@ thoughts are kept with each version and shown folded above the reply; Settings >
 folded, open or hidden and turns the times off. Under the input, the token meter estimates what you
 are typing and shows the size of the prompt the latest reply was written from against its budget.
 
+## Second opinion
+
+After each reply, once the chat is idle, a second opinion reads it in the background. It never
+blocks the chat and never changes a reply. Quick checks run with no model: an assistant refusing,
+apologising or lecturing; a scene softened (fade to black, a skipped act); your actions or lines
+written for you (talking to you is fine); speech in quotation marks in a chat whose format speaks
+bare; a reply cut off; a phrase repeated from a recent reply; stock phrases. Explicit sex, violence
+and dark material are never flagged.
+
+With a second-opinion model set (Settings > Models > Second opinion; setup picks the Backroom
+forge's advisor when it is running, and never your writer), the model also reads the reply against
+the speaker's sheet and the recent chat: out of character, contradictions, the format. Every note it
+gives must quote the reply word for word, or it is dropped. The Backroom forge's own preset (its
+system preamble and logit-bias words) leads each of those calls, and thinking is turned off.
+
+A badge in the message head shows the result: `2 notes` (red: serious, amber: small), `ok`, or
+`not read` when the model did not answer in time (Settings > Chat sets the limit). Its sheet lists
+each note with its quote, **Fix with notes** writes the reply again through the writer as a new
+version (the explicitness kept), and **Start the Backroom forge** appears when it is not running.
+Settings > Chat > Second opinion: **Off**, **Show problems** (the default) or **Fix automatically**
+(a serious note on the last reply writes it again once, by itself; that new version is only
+flagged). Settings > Models > Local forges shows the forge's two servers and starts either one: the
+second opinion and the picture reader share the graphics card, so starting one stops the other.
+
 ## Notes
 
 - **Note for this chat** (author's note): a standing reminder for the writer. Where it goes (near
@@ -218,6 +242,7 @@ saving anything.
 | Reasoning blocks (auto-parse, collapsed) | Thoughts, folded / open / hidden; kept per swipe, carried in chat files |
 | Message timestamps, model name | The time in each message head, the model on hover |
 | Token counter | The meter under the input |
+| (no SillyTavern equivalent) | Second opinion: quick checks plus the Backroom model, a badge per reply, Fix with notes |
 | Author's note, character author's note | Note for this chat, the character's own note |
 | Personas, persona lock | Personas (lock to a character) |
 | Quick replies, Quick Reply sets | Quick replies (per chat kind); ST sets import, scripts left out |

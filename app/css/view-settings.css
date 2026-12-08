@@ -122,3 +122,7 @@
   .settings-tabs { overflow-x: auto; }
 }
 .set-label { font-size: 13.5px; color: var(--text-dim); margin-right: var(--s-2); }
+.set-forges { display: grid; gap: var(--s-2); }
+.set-forge-line { display: flex; align-items: center; gap: var(--s-2); font-size: 13.5px; }
+.set-forge-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-faint); }
+.set-forge-dot.is-up { background: var(--ok); }

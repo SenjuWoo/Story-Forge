@@ -109,6 +109,8 @@ With `--json` a command prints one JSON object on stdout and nothing on stderr u
 | `/api/st/file?path=<folder>&rel=<user>/<kind>/<file>` | GET, HEAD | One file of it, or `<user>/settings.json` as the persona projection. |
 | `/api/sound` | GET | Sound routes: `{"app":"storyforge","ok":true,"assetforge":{found,ready,version,reason},"comfyui":[{url,version}]}`; `?refresh=1` probes again. `docs/AUDIO.md`. |
 | `/api/sound/sfx` | POST | `{prompt, seconds?, takes?, seed?, job}`: runs `assetforge run audio-sfx` (argument list, prompt in a file) and answers the audio file with `X-Sound-Ms`. One job at a time, recorded by PID. |
+| `/api/forges` | GET, HEAD | The Backroom forge: `{"backroom":{found,text:{url,up,model,role},vision:{...},preset:{name,systemPreamble,sampling,logitBias}\|null}}`. Found through `BACKROOM_FORGE`, `backroom-forge` on PATH (a shim naming the forge's launcher is followed to its folder) or a `Backroom-Forge` folder beside Story Forge. |
+| `/api/forges/backroom/start` | POST | `{target: "text"\|"vision"}`: the forge's own CLI stops the other server and starts this one (one model fits the card). One start at a time (409 `busy`); 404 `forge_not_found`, 502 `forge_failed` with the forge's last line. |
 | `/api/sound/cancel` | POST | `{job}`: stops that job's process and its children by PID: `{"ok":true,"job","stopped"}`. |
 
 Every error the server generates is JSON: `{"error":{"code":"…","message":"…"}}`. The codes are
@@ -225,7 +227,7 @@ read too) in parallel and answers within about 6 s whatever happens: a closed po
 - Cross-site guard: for every non-GET/HEAD request and every `/api/proxy` request, an `Origin`
   header, when present, must be `http://localhost:<port>` or `http://127.0.0.1:<port>`.
   Anything else, including `null`, gets 403.
-- `/api/detect`, `/api/st/*` and `/api/sound*` read things on this PC (or start a program on it),
+- `/api/detect`, `/api/st/*`, `/api/forges*` and `/api/sound*` read things on this PC (or start a program on it),
   so they get the same Origin check on GET and also refuse a `Sec-Fetch-Site` other than
   `same-origin` or `none` (403 `bad_origin`): a page on another site cannot read them, even through
   a GET. `/api/detect` and `/api/st/*` answer GET and HEAD only; `/api/sound/sfx` and

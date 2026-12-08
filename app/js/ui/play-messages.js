@@ -13,6 +13,8 @@ import {
   branchSession, addCheckpoint, reportFor, fixMessage, rewriteMessage, regexStore, regexDisplay, regexPlacementOf, messageTime
 } from '../core/play.js';
 import { REGEX_PLACEMENT } from '../core/regex.js';
+import { fixGuidance, reviewOf, criticSettings } from '../core/critic.js';
+import { createCriticRunner } from './play-critic.js';
 import { sceneImageRequest, generateImage } from '../core/images.js';
 import { LivingFrame, makeImage, addToGallery } from './media.js';
 import { sceneMotion, animateScene } from './scene-motion.js';
@@ -63,6 +65,22 @@ export function createMessageList(app, ctl) {
   const idle = () => !ctl.busy.get();
   const save = () => { app.saveProject(); render(); ctl.changed(); };
 
+  // The second opinion (play-critic.js): a review redraws its message; a fix is a new version
+  // written by the writer with the findings as notes (RPG turns keep their own regenerate).
+  const critic = createCriticRunner(app, ctl, {
+    onChange: (m) => { if (!ctl.project()) return; if (m) app.saveProject(); render(); },
+    canFix: () => { const s = ctl.session(); return !!s && !isRpg(s); },
+    fix: (m, review, auto) => streamInto(m, auto ? 'Fixing from the second opinion' : 'Writing again with the notes', (s, signal, task) => regenerateReply(app.ctx, ctl.project(), s, {
+      msgId: m.id, signal, onDelta: (d) => streamer && streamer.push(d), onStatus: status(task), guidance: fixGuidance(review, { only: auto ? 'high' : 'all' })
+    }))
+  });
+  const criticState = (m) => {
+    if (criticSettings(app.settings).mode === 'off') return 'off';
+    const r = reviewOf(m);
+    return r ? `${r.status}${r.findings.length}` : critic.checking(m) ? 'checking' : '';
+  };
+
+
   // How messages are drawn (Settings > Chat): times in the head, the model's thoughts folded,
   // open or hidden. A change there redraws every message.
   const view = () => {
@@ -71,7 +89,7 @@ export function createMessageList(app, ctl) {
   };
   const activeVersion = (m) => (m.versions && m.versions[m.active]) || {};
   const keyOf = (m, isLastReply, cps) => [
-    m.active, m.versions.length, msgText(m), (activeVersion(m).reasoning || '').length, activeVersion(m).ts || '', view().times ? 1 : 0, view().thoughts,
+    m.active, m.versions.length, msgText(m), (activeVersion(m).reasoning || '').length, criticState(m), activeVersion(m).ts || '', view().times ? 1 : 0, view().thoughts,
     m.assetId || '', isLastReply ? 1 : 0, editingId === m.id ? 1 : 0, streamingId === m.id ? 1 : 0,
     m.hidden ? 1 : 0, m.stale ? 1 : 0, m.expression || '', m.name || '', m.charId || '', cps, rpgKey(m)
   ].join('|');
@@ -115,6 +133,7 @@ export function createMessageList(app, ctl) {
     }
     if (pendingEl) column.appendChild(pendingEl);
     if (stick) toEnd();
+    critic.consider(); // the second opinion reads new replies once the chat is idle
   }
 
   function reset() {
@@ -139,11 +158,11 @@ export function createMessageList(app, ctl) {
     const time = when ? h('time.play-msg-time', {
       datetime: v.ts, title: [new Date(v.ts).toLocaleString(), v.model ? `written by ${v.model}` : ''].filter(Boolean).join(' · ')
     }, when) : null;
-    if (!who && !mode && !marks.length && !time) return null;
+    if (!who && !mode && !marks.length && !time && !critic.badge(m)) return null;
     return h('div.play-msg-head', null,
       who ? h('span.play-msg-name', null, who) : null,
       mode ? h('span.play-msg-mode', null, mode.label) : null,
-      ...marks, time);
+      ...marks, critic.badge(m), time);
   }
 
   // The model's thinking for this version (kept since 0.5.0), folded above the text unless
@@ -440,5 +459,5 @@ export function createMessageList(app, ctl) {
   }
 
   const offSettings = app.on ? app.on('settings:changed', () => render()) : () => {};
-  return { el: scroller, render, reset, pending, clearPending, toEnd, illustrate, regenerate, destroy: () => { offSettings(); reset(); } };
+  return { el: scroller, render, reset, pending, clearPending, toEnd, illustrate, regenerate, destroy: () => { offSettings(); critic.dispose(); reset(); } };
 }

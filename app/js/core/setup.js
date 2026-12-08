@@ -98,7 +98,15 @@ export function makePlan(detect, settings, { hasKey = () => false } = {}) {
   const sentences = [];
 
   // ----- words
-  const textServers = up('text');
+  // 0.5.0: a llama-server that reads pictures (the Hermes forge) or the Backroom advisor is never
+  // a writer candidate; they become the picture reader and the second opinion instead.
+  const helpers = { critic: null, reader: null };
+  const textServers = up('text').filter((s) => {
+    if (s.role !== 'vision' && s.role !== 'critic') return true;
+    const slot = s.role === 'critic' ? 'critic' : 'reader';
+    if (!helpers[slot] && !s.needsKey) helpers[slot] = { ...textChoice(s), sentence: `found ${s.name}` };
+    return false;
+  });
   const candidates = [];
   const later = [];
   for (const s of textServers) {
@@ -148,8 +156,10 @@ export function makePlan(detect, settings, { hasKey = () => false } = {}) {
   if (!launcher) problems.push({ area: 'launcher', message: 'Opened without the launcher: programs on this PC cannot be found.', fix: 'Start Story Forge with StoryForge.cmd (or `python server/storyforge.py serve`).' });
   sentences.push(`${SETUP_WORDS.words}: ${text.sentence}.`, `${SETUP_WORDS.pictures}: ${picture.sentence}.`, `${SETUP_WORDS.voice}: ${voice.sentence}.`);
   if (!launcher) sentences.push(SETUP_WORDS.noLauncher);
+  if (helpers.critic) sentences.push(`${SETUP_WORDS.critic}: ${helpers.critic.sentence}.`);
+  if (helpers.reader) sentences.push(`${SETUP_WORDS.reader}: ${helpers.reader.sentence}.`);
   return {
-    launcher, text, textCandidates: candidates, picture, voice, problems, sentences,
+    launcher, text, textCandidates: candidates, picture, voice, problems, sentences, critic: helpers.critic, reader: helpers.reader,
     found: { text: textServers, image: up('image'), voice: up('voice') }
   };
 }
@@ -190,6 +200,16 @@ export function applyPlan(settings, plan, { text = true, picture = true, voice =
     s.roles.writer = { providerId: p.id, model: str(plan.text.model) };
     const ctxTokens = Number(plan.text.context) || 0;
     if (ctxTokens > 0 && !(Number(s.contextBudget) > 0)) s.contextBudget = Math.min(131072, Math.floor(ctxTokens / 1024) * 1024 || ctxTokens);
+  }
+  // The second opinion and the picture reader: set when found and the role is still empty, so a
+  // choice the user made is never replaced.
+  if (text && plan && plan.critic && !(s.roles.critic && s.roles.critic.providerId)) {
+    const p = ensureProvider(s, plan.critic);
+    s.roles.critic = { providerId: p.id, model: str(plan.critic.model) };
+  }
+  if (text && plan && plan.reader && !(s.roles.vision && s.roles.vision.providerId)) {
+    const p = ensureProvider(s, plan.reader);
+    s.roles.vision = { providerId: p.id, model: str(plan.reader.model) };
   }
   if (picture && plan && plan.picture) {
     const pic = plan.picture;

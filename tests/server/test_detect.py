@@ -202,6 +202,18 @@ class DetectorTests(unittest.TestCase):
                                       'sampling': {'temperature': 0.9, 'top_p': 0.95},
                                       'logitBias': [{'text': 'safety', 'value': -3.0}]})
             self.assertIsNone(sf.find_backroom({'BACKROOM_FORGE': str(root / 'missing.py')}))
+            # A PATH shim elsewhere (the starter bundle's bin folder) that calls the forge's own
+            # launcher: the preset is read from the forge folder the shim names.
+            shims = root / 'bin'
+            shims.mkdir()
+            (root / 'backroom-forge.cmd').write_text('@echo off\r\n', encoding='utf-8')
+            shim = shims / 'backroom-forge.cmd'
+            shim.write_text(f'@echo off\r\nif not exist "{root / "backroom-forge.cmd"}" goto x\r\n"{root / "backroom-forge.cmd"}" %*\r\n:x\r\n', encoding='utf-8')
+            self.assertEqual(sf.backroom_root([str(shim)]), root)
+            self.assertEqual(sf.backroom_preset(sf.backroom_root([str(shim)]))['name'], 'Advisor')
+            lone = shims / 'other.cmd'
+            lone.write_text('@echo off\r\n', encoding='utf-8')
+            self.assertEqual(sf.backroom_root([str(lone)]), shims, 'no forge named: the shim folder, as before')
 
     def test_tabby_with_and_without_its_key(self):
         open_tabby = self.detect('TabbyAPI', {('GET', '/v1/model'): (200, {'id': 'Llama-3-70B-exl2', 'parameters': {'max_seq_len': 16384}}),

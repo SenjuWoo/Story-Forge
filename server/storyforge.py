@@ -1884,11 +1884,25 @@ def find_backroom(environ: dict[str, str] | None = None, beside: Path | None = N
 
 
 def backroom_root(cmd: list[str] | None) -> Path | None:
-    """The forge folder a command runs from (backroom.py's folder or a launcher's)."""
+    """The forge folder a command runs from (backroom.py's folder or a launcher's). A launcher
+    shim elsewhere (a tool bundle's bin folder on PATH) that names the forge's own launcher or
+    backroom.py points at that folder instead, so the preset is found."""
     if not cmd:
         return None
     last = Path(cmd[-1])
-    return last.parent if last.is_file() else None
+    if not last.is_file():
+        return None
+    if (last.parent / 'presets').is_dir() or last.suffix.lower() == '.py':
+        return last.parent
+    try:
+        text = last.read_text(encoding='utf-8', errors='replace')[:FORGE_PRESET_MAX] if last.stat().st_size <= FORGE_PRESET_MAX else ''
+    except OSError:
+        text = ''
+    for found in re.findall(r'"([^"%]*?(?:backroom-forge\.cmd|backroom\.py))"', text):
+        target = Path(found)
+        if target.is_absolute() and target.is_file() and (target.parent / 'presets').is_dir():
+            return target.parent
+    return last.parent
 
 
 def backroom_preset(root: Path | None) -> dict[str, Any] | None:

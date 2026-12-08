@@ -71,6 +71,26 @@ test('makePlan: nothing local -> OpenRouter with a key, else Horde; pictures Pol
   assert.ok(static_.problems.some((p) => p.area === 'launcher'));
 });
 
+test('makePlan: the Hermes picture reader and the Backroom advisor are never writers; they fill empty roles', () => {
+  const HERMES = srv({ id: 'llamacpp', kind: 'text', name: 'Hermes Vision (picture reader)', provider: 'llamacpp', url: 'http://127.0.0.1:8080/v1', models: ['hermes-vision-uncensored'], loadedModel: 'hermes-vision-uncensored', role: 'vision', vision: true });
+  const BACKROOM = srv({ id: 'backroom', kind: 'text', name: 'Backroom (second opinion)', provider: 'backroom', url: 'http://127.0.0.1:8081/v1', models: ['backroom-advisor'], loadedModel: 'backroom-advisor', role: 'critic' });
+  const plan = makePlan({ servers: [HERMES, BACKROOM, LM] }, newAppSettings());
+  assert.equal(plan.text.providerId, 'lmstudio');
+  assert.ok(!plan.textCandidates.some((c) => c.server && (c.server.role === 'vision' || c.server.role === 'critic')));
+  assert.equal(plan.critic.providerId, 'backroom');
+  assert.equal(plan.reader.baseUrl, 'http://127.0.0.1:8080/v1');
+  assert.ok(plan.sentences.some((x) => /Second opinion: found Backroom/.test(x)));
+  const out = applyPlan(newAppSettings(), plan);
+  assert.equal(out.roles.critic.model, 'backroom-advisor');
+  assert.equal(out.providers.find((p) => p.id === out.roles.critic.providerId).templateId, 'backroom');
+  assert.equal(out.providers.find((p) => p.id === out.roles.vision.providerId).baseUrl, 'http://127.0.0.1:8080/v1');
+  assert.notEqual(out.roles.writer.providerId, out.roles.critic.providerId);
+  // A role the user set is kept; only the forges -> the demo writer, still never them.
+  const mine = applyPlan(newAppSettings({ roles: { critic: { providerId: 'other', model: 'x' } } }), plan);
+  assert.deepEqual(mine.roles.critic, { providerId: 'other', model: 'x' });
+  assert.equal(makePlan({ servers: [HERMES, BACKROOM] }, newAppSettings()).text.route, 'horde');
+});
+
 test('applyPlan sets the routes, never keys, and leaves the input alone', () => {
   const settings = newAppSettings({ contextBudget: 0 });
   const before = deepClone(settings);

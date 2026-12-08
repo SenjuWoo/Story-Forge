@@ -15,6 +15,16 @@
   (Settings > Chat: folded, open or hidden); they travel in SillyTavern chat files.
 - Each message shows when it was written (the model on hover), and the input has a token meter:
   an estimate for what you are typing and the size of the prompt the latest reply was written from.
+- A second opinion on every reply: quick checks with no model (an assistant refusing or
+  lecturing, a softened scene, your turn taken, a broken chat format, a cut-off reply, repetition,
+  stock phrases) plus, when a second-opinion model is set, the Backroom forge's advisor reading the
+  reply against the character sheet and the recent chat. Each note quotes the reply; a badge shows
+  them, "Fix with notes" writes the reply again as a new version, and "Fix automatically" does that
+  once on a serious note. Explicit content is never flagged; a reply is never blocked or changed.
+- Settings > Models: a Second opinion role (never the writer), and Local forges showing the
+  Backroom forge's text and picture-reader servers with a start button for each. Setup now makes
+  the Backroom advisor the second opinion and the picture reader the eyes when it finds them,
+  instead of offering them as the writer.
 - More slash commands: `/unhide`, `/addswipe`, `/delswipe`, `/impersonate`, `/sendas`, `/comment`,
   `/renamechat`, `/tokens`.
 - Local forge detection: the Backroom advisor (port 8081) and the Hermes picture reader are found
@@ -27,6 +37,7 @@
 - A dialog or drawer left open no longer stays on screen after you move to another view.
 - The chat summary and automatic pictures no longer fail silently: a failure is logged and a quiet
   notice says so.
+- The Backroom forge's preset is found when the forge is reached through a launcher on PATH.
 - `doctor` no longer waits on a slow sound-tool check; it answers within its own time limit.
 
 ## 0.4.12

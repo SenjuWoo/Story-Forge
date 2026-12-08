@@ -30,6 +30,8 @@ export const SETUP_WORDS = Object.freeze({
   words: 'Words',
   pictures: 'Pictures',
   voice: 'Voice',
+  critic: 'Second opinion',
+  reader: 'Picture reader',
   wordsHint: 'where the words come from (the text model)',
   picturesHint: 'who paints portraits, scenes and covers (the image model)',
   voiceHint: 'who reads the story aloud (text to speech)',

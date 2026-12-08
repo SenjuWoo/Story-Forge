@@ -120,8 +120,8 @@
 .play-thoughts { margin: 4px 0 8px; border-left: 2px solid var(--line); padding-left: var(--s-3); font-family: var(--font-ui); }
 .play-thoughts-head { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--text-dim); list-style: none; display: inline-flex; gap: var(--s-2); align-items: baseline; }
 .play-thoughts-head::-webkit-details-marker { display: none; }
-.play-thoughts-head::before { content: 'B8'; display: inline-block; transition: transform .15s; }
-.play-thoughts[open] > .play-thoughts-head::before { transform: rotate(90deg); }
+.play-thoughts-head::before { content: ''; width: 5px; height: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s; align-self: center; margin-right: 2px; }
+.play-thoughts[open] > .play-thoughts-head::before { transform: rotate(45deg); }
 .play-thoughts-size { font-weight: 400; font-size: 11px; }
 .play-thoughts-text { margin-top: 6px; font-size: 13.5px; color: var(--text-dim); max-height: 22em; overflow: auto; }
 .play-msg--player .play-msg-name { color: var(--text-dim); }
@@ -481,3 +481,24 @@ button.play-you:hover { color: var(--accent-text); }
 }
 .play-mic .voice-mic-dot { display: none; }
 .play-mic.is-listening { color: #e5484d; }
+
+/* 0.5.0: the second opinion's badge in the message head and its sheet. */
+.crit-badge {
+  padding: 0 7px; border: 1px solid var(--line); border-radius: var(--r-pill); background: transparent;
+  font: inherit; font-size: 10.5px; letter-spacing: .04em; color: var(--text-faint); cursor: pointer; line-height: 18px;
+}
+.crit-badge:hover { color: var(--text); border-color: var(--line-strong); }
+.crit-badge--checking { cursor: default; font-style: italic; }
+.crit-badge--high { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.crit-badge--low { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+.crit-badge--ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
+.crit-list { list-style: none; margin: var(--s-3) 0 0; padding: 0; display: grid; gap: var(--s-3); }
+.crit-item { padding: var(--s-2) var(--s-3); border-left: 3px solid var(--line-strong); background: var(--surface-2, rgba(255, 255, 255, .03)); border-radius: 6px; }
+.crit-item--high { border-left-color: var(--danger); }
+.crit-item--low { border-left-color: var(--warn); }
+.crit-item-head { display: flex; justify-content: space-between; gap: var(--s-2); font-size: 13px; }
+.crit-src { font-size: 11px; }
+.crit-quote { margin: 6px 0 0; padding: 0; font-family: var(--font-read, inherit); font-style: italic; font-size: 14px; color: var(--text); }
+.crit-note { margin: 4px 0 0; font-size: 12.5px; }
+.crit-status { margin: 0; font-size: 13px; }
+.play-thoughts-text p { text-indent: 0; }

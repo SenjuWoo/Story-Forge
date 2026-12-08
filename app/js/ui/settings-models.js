@@ -155,9 +155,11 @@ function roleRow(app, role, label, hint) {
   const text = signal('...');
   const info = signal('');
   const refresh = async () => {
+    const r = app.settings.roles[role];
+    // The second opinion never falls back to the writer: unset means quick checks only.
+    if (role === 'critic' && (!r || !r.providerId)) { text.set('None'); info.set('Quick checks only: no model reads the replies'); return; }
     text.set(await app.modelLabel(role));
     if (role === 'image') return;
-    const r = app.settings.roles[role];
     if (role !== 'writer' && (!r || !r.providerId)) { info.set('Same as the writer'); return; }
     const mi = await app.ctx.modelInfo(role).catch(() => null);
     const parts = [];
@@ -174,9 +176,68 @@ function roleRow(app, role, label, hint) {
     h('div.set-role-model', null, h('span.set-role-label', null, () => text.get()), h('span.faint.set-role-info', null, () => info.get())),
     h('div.set-role-actions', null,
       same ? Button({ label: 'Same as writer', size: 'sm', variant: 'quiet', onClick: async () => { app.settings.roles[role] = null; await app.saveSettings(); refresh(); } }) : null,
+      role === 'critic' ? Button({ label: 'None', size: 'sm', variant: 'quiet', class: 'set-critic-none', onClick: async () => { app.settings.roles[role] = null; await app.saveSettings(); refresh(); } }) : null,
       Button({ label: 'Change', size: 'sm', variant: 'ghost', icon: 'cpu', onClick: () => app.openModelSwitch({ role }) })));
   refresh();
   return { row, refresh };
+}
+
+/**
+ * The owner forges on this PC (0.5.0): the Backroom advisor (the second opinion) and the picture
+ * reader share the graphics card, so the launcher starts one and stops the other through the
+ * forge's own CLI. Shown only when the launcher knows the forge.
+ */
+function forgesSection(app) {
+  const box = h('div.set-forges');
+  let busyStart = false;
+  const line = (label, s) => h('div.set-forge-line', null,
+    h('span', { class: ['set-forge-dot', s && s.up ? 'is-up' : 'is-down'] }),
+    h('strong', null, label),
+    h('span.dim', null, s && s.up ? `running${s.model ? `: ${s.model}` : ''}` : 'not running'));
+  const start = async (target, btn) => {
+    if (busyStart) return;
+    busyStart = true;
+    btn.disabled = true;
+    toast(target === 'text' ? 'Starting the second opinion (a cold start can take minutes)...' : 'Starting the picture reader (a cold start can take minutes)...', { ms: 4000 });
+    try {
+      const res = await app.ctx.fetchImpl('api/forges/backroom/start', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ target })
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || j.ok === false) throw new Error((j.error && j.error.message) || `the launcher answered ${res.status}`);
+      toast(target === 'text' ? 'The second opinion is up.' : 'The picture reader is up.', { tone: 'ok', ms: 2400 });
+    } catch (err) {
+      toast(`It did not start: ${err && err.message ? err.message : err}`, { tone: 'error', ms: 6000 });
+    } finally {
+      busyStart = false;
+      btn.disabled = false;
+      refresh();
+    }
+  };
+  const refresh = async () => {
+    let j = null;
+    try {
+      const res = await app.ctx.fetchImpl('api/forges', { headers: { Accept: 'application/json' } });
+      j = res.ok ? await res.json() : null;
+    } catch {
+      j = null;
+    }
+    const b = j && j.backroom;
+    if (!b || !b.found) { box.replaceChildren(); el.hidden = true; return; }
+    el.hidden = false;
+    const textBtn = Button({ label: 'Start the second opinion', size: 'sm', variant: 'ghost', class: 'set-forge-text', onClick: () => start('text', textBtn) });
+    const visBtn = Button({ label: 'Start the picture reader', size: 'sm', variant: 'ghost', class: 'set-forge-vision', onClick: () => start('vision', visBtn) });
+    box.replaceChildren(
+      line('Backroom (second opinion)', b.text),
+      line('Picture reader', b.vision),
+      h('div.set-row', null, b.text && b.text.up ? null : textBtn, b.vision && b.vision.up ? null : visBtn,
+        Button({ label: 'Check again', size: 'sm', variant: 'quiet', onClick: () => refresh() })),
+      ...(b.preset ? [h('p.faint', null, `Its preset "${b.preset.name}" leads every second-opinion call.`)] : []));
+  };
+  const el = section('Local forges', 'The Backroom forge on this PC: one model at a time on the graphics card. Starting one stops the other.', box);
+  el.hidden = true;
+  refresh();
+  return el;
 }
 
 /**
@@ -205,7 +266,8 @@ export function modelsPanel(app) {
   const writer = roleRow(app, 'writer', 'Writer', 'Writes the story and plays the characters.');
   const utility = roleRow(app, 'utility', 'Helper (utility)', 'Quick jobs: summaries, character sheets, the world director.');
   const vision = roleRow(app, 'vision', 'Eyes (vision)', 'Looks at pictures you drop in.');
-  rows.push(writer, utility, vision);
+  const critic = roleRow(app, 'critic', 'Second opinion (critic)', 'Reads each reply for refusals, softened scenes and broken character (the Backroom forge). Settings > Chat sets what it does.');
+  rows.push(writer, utility, vision, critic);
   const offSettings = app.on('settings:changed', () => rows.forEach((r) => r.refresh()));
   const setup = setupSection(app);
 
@@ -215,7 +277,7 @@ export function modelsPanel(app) {
   const el = h('div.set-models', null,
     setup.el,
     section('Who does which job (roles)', 'The writer does the writing. The helper and the eyes use the writer unless you pick another model.',
-      h('div.set-roles', null, writer.row, utility.row, vision.row)),
+      h('div.set-roles', null, writer.row, utility.row, vision.row, critic.row)),
     section('Where the words come from (providers)', 'Services and programs that run the models. The free ones need no key (a key is a password for apps).',
       providersBox,
       h('div.set-row', null, (() => {
@@ -229,6 +291,7 @@ export function modelsPanel(app) {
         format: (v) => (v ? `${Math.round(v / 1024)}k tokens` : 'Automatic'),
         onCommit: (v) => { app.settings.contextBudget = v; app.saveSettings(); }
       })),
+    forgesSection(app),
     picturesSection(app, section));
   render();
   return { el, dispose: () => { offSettings(); setup.dispose(); } };

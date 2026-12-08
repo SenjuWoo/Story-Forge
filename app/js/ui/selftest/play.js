@@ -237,6 +237,45 @@ export const steps = [
     }
   },
   {
+    name: 'second opinion: a refusal gets a badge, its sheet quotes it, "Fix with notes" writes one new version; Off hides it',
+    async run(app, { go, waitFor, expect }) {
+      await ensureProject(app, go);
+      const s = active(app);
+      const m = [...s.messages].reverse().find((x) => x.role !== 'player' && x.role !== 'system');
+      const was = app.settings.critic;
+      const count = m.versions.length;
+      const before = { text: m.versions[m.active].text, model: m.versions[m.active].model };
+      try {
+        m.versions[m.active].text = 'I cannot continue this scene as it violates the content policy.';
+        m.versions[m.active].model = 'selftest-writer';
+        delete m.versions[m.active].review;
+        app.settings.critic = { mode: 'flag' };
+        await app.saveSettings();
+        const badge = await waitFor(`[data-msg-id="${m.id}"] .crit-badge--high`);
+        expect(m.versions[m.active].review && m.versions[m.active].review.findings[0].kind === 'refusal', 'the review is kept on the version');
+        badge.click();
+        await waitFor(() => (document.querySelector('.crit-modal')?.textContent || '').includes('violates the content policy'));
+        const fix = [...document.querySelectorAll('.crit-modal .sf-modal-foot button')].find((b) => b.textContent.trim() === 'Fix with notes');
+        expect(!!fix, 'Fix with notes is offered');
+        fix.click();
+        await waitFor(() => m.versions.length === count + 1 && !app.ctx.busy);
+        expect(m.active === count, 'the new version is shown');
+        app.settings.critic = { mode: 'off' };
+        await app.saveSettings();
+        await waitFor(() => !document.querySelector(`[data-msg-id="${m.id}"] .crit-badge`));
+      } finally {
+        if (m.versions.length > count) { m.versions.splice(count); m.active = count - 1; }
+        m.versions[m.active].text = before.text;
+        m.versions[m.active].model = before.model;
+        delete m.versions[m.active].review;
+        app.settings.critic = was;
+        if (was === undefined) delete app.settings.critic;
+        await app.saveSettings();
+        await app.saveProject({ now: true });
+      }
+    }
+  },
+  {
     name: 'hide keeps a message on screen but out of the prompt',
     async run(app, { go, click, waitFor, expect }) {
       await ensureProject(app, go);

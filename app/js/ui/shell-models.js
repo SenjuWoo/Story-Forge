@@ -173,7 +173,7 @@ export function ModelPicker(app, { providerId, model = '', onChange, filters: in
 /**
  * Quick model switch for a role (default writer). Each pick is saved to settings.roles[role].
  * @param {object} app
- * @param {{ role?: 'writer'|'utility'|'vision' }} [opts]
+ * @param {{ role?: 'writer'|'utility'|'vision'|'critic' }} [opts]
  */
 export function openModelSwitch(app, { role = 'writer' } = {}) {
   let current;
@@ -183,9 +183,11 @@ export function openModelSwitch(app, { role = 'writer' } = {}) {
     app.settings.roles[role] = { providerId, model };
     app.saveSettings();
   };
-  const titles = { writer: 'Writing model', utility: 'Utility model', vision: 'Vision model' };
+  const titles = { writer: 'Writing model', utility: 'Utility model', vision: 'Vision model', critic: 'Second opinion model' };
+  // The second opinion starts from the Backroom forge's server when one is set up (0.5.0).
+  const forge = role === 'critic' && !roleRef?.providerId ? (app.settings.providers || []).find((p) => p && (p.templateId === 'backroom' || p.id === 'backroom')) : null;
   const picker = ModelPicker(app, {
-    providerId: roleRef?.providerId || current.providerId,
+    providerId: roleRef?.providerId || (forge && forge.id) || current.providerId,
     model: roleRef?.providerId ? roleRef.model || '' : current.model || '',
     filters: role === 'vision' ? ['vision'] : [],
     onChange: save
@@ -195,7 +197,9 @@ export function openModelSwitch(app, { role = 'writer' } = {}) {
     body: [
       h('p.dim.mp-intro', null, role === 'writer'
         ? 'Writes prose and roleplay. Your pick is saved at once; keys and providers live in Settings.'
-        : 'Used for this job only. Your pick is saved at once.'),
+        : role === 'critic'
+          ? 'Reads each reply and flags refusals, softened scenes, your turn taken and broken character. It never writes replies. Your pick is saved at once.'
+          : 'Used for this job only. Your pick is saved at once.'),
       picker
     ],
     actions: [

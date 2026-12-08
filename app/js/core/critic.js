@@ -280,11 +280,12 @@ function formatOf(ctx, project, session) {
  * @param {object} session
  * @param {object} msg
  * @param {{ forge?: { systemPreamble?: string, logitBias?: object[] }|null, signal?: AbortSignal,
- *   finishReason?: string, now?: () => string }} [opts] forge: the Backroom preset the launcher read
+ *   finishReason?: string, offline?: string, now?: () => string }} [opts] forge: the Backroom preset the launcher
+ *   read; offline: why the critic model is known to be down (the model check is skipped and this is kept)
  * @returns {Promise<{ key: string, at: string, status: 'ok'|'issues'|'error'|'cancelled', findings: object[],
- *   model: string, checked: string[], error?: string }>}
+ *   model: string, checked: string[], error?: string, offline?: string }>}
  */
-export async function reviewReply(ctx, project, session, msg, { forge = null, signal, finishReason = '', now = () => new Date().toISOString() } = {}) {
+export async function reviewReply(ctx, project, session, msg, { forge = null, signal, finishReason = '', offline = '', now = () => new Date().toISOString() } = {}) {
   const key = reviewKey(msg);
   const text = msgText(msg);
   const fmt = formatOf(ctx, project, session);
@@ -295,7 +296,8 @@ export async function reviewReply(ctx, project, session, msg, { forge = null, si
   const findings = quickChecks(text, { player, profile: fmt.kind, previous, finishReason });
   const review = { key, at: now(), status: 'ok', findings, model: '', checked: ['quick'] };
   const route = criticRoute(ctx && ctx.settings);
-  if (route) {
+  if (route && offline) review.offline = str(offline).slice(0, 200);
+  else if (route) {
     const speaker = msg.charId ? getEntry(project, msg.charId) : null;
     const extra = {};
     if (route.llama) {
