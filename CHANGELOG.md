@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+### Changed
+- Wording: the README and a few guide pages now say the same things in plainer terms (rating and
+  preset choices, prompts sent as written). No behaviour change.
+
 ## 0.5.0
 
 ### Added

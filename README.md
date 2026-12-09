@@ -30,16 +30,16 @@ tonight: chat with one character, run a group chat, play an adventure (free-form
 master with dice, sheets and co-op on one screen), write a novel with a co-writer, or simulate a
 house, a company, a city, a country or a whole world, as a watcher, as one of its people, as its
 CEO or ruler, or as a god. One line or one picture becomes a world with people, places and lore;
-it also plays as a visual novel and reads as a manga. It runs on your machine, it is free, and it
-does not tell you what your story may contain.
+it also plays as a visual novel and reads as a manga. It runs on your machine, it is free, and the
+rating and preset choices are yours.
 
 ## What you get
 
 - **Free out of the box.** The default route needs no account and no key (community GPUs through
   [AI Horde](https://aihorde.net/)). Add an [OpenRouter](https://openrouter.ai/) key for faster and
   stronger models, or point it at a model on your own PC.
-- **Unrestricted.** Five rating presets from All ages to Unbound, and every instruction the app
-  sends to a model is visible and editable. Nothing is filtered, softened or refused by the app.
+- **Your ratings, your text.** Five rating presets from All ages to Unbound, and every instruction
+  the app sends to a model is visible and editable. The app sends the chosen preset text as written.
   The one fixed line in the built-in adult presets: sexual content involves adults.
 - **Pictures from your own GPU.** ComfyUI (built-in graph or your own workflow), SwarmUI and
   Automatic1111 / Forge, with the model list read from the server. Free cloud routes too.
@@ -61,7 +61,7 @@ does not tell you what your story may contain.
 - **Chats in their own place.** Every chat in every world on one page, newest first; everyone you
   can chat with, with search, tags and favourites; one tap picks up your last chat with them.
 - **A second opinion on every reply.** Quick checks catch an assistant refusing, a softened scene,
-  your turn taken or a broken format; a local uncensored advisor (the Backroom forge) reads each
+  your turn taken or a broken format; a local advisor (the Backroom forge) reads each
   reply against the character sheet and quotes what is wrong. Fix with notes writes it again.
 - **Bring your SillyTavern.** Point at the folder: characters, lorebooks, personas, chats and
   presets come over. Nothing in that folder is changed.
@@ -197,7 +197,7 @@ Gallery can paint it again exactly or make a variation. Details: [`docs/IMAGES.m
 | Words | Cost | Key | Notes |
 |---|---|---|---|
 | AI Horde | free | none | Volunteer-run. Works out of the box; replies can take a minute when the queue is long. |
-| OpenRouter | free tier or paid | yes | A free router and free models exist; hundreds of paid ones. Filter by free, unmoderated, vision. |
+| OpenRouter | free tier or paid | yes | A free router and free models exist; hundreds of paid ones. The model list can be filtered by free, vision or image output. |
 | Local server | free | none | LM Studio, Ollama, KoboldCpp, llama.cpp, text-generation-webui, TabbyAPI: anything that speaks the OpenAI chat format. Needs the launcher. |
 | Offline demo | free | none | No model. A built-in stand-in so you can explore every screen without a network. |
 
@@ -288,7 +288,7 @@ Not run for real:
 | "Port 7707 is in use by another program" | Close that program, or start with `--port 7710`. A Story Forge that is already running is reused, not started twice. |
 | Replies take a minute or more | AI Horde's queue is long. Pick another Horde model in the top bar, or add an OpenRouter key or a local model in Settings. |
 | A reply stops mid-sentence | The model hit its length limit; press Continue. Raise the reply length in Presets > Samplers. |
-| The model refuses or lectures | That is the model, not the app. Pick an unmoderated model (OpenRouter has a filter) or a local one, and check the rating preset. |
+| The model refuses or lectures | That is the model, not the app. Pick another model or a local one, and check the rating preset. |
 | "The picture could not be made" on a local server | Settings > Models > Pictures > *Look for local servers*, then *Test*. The message names the cause: server down, no model, or a workflow input missing. |
 | Sprites show their background | Only SwarmUI cuts sprites out. Other routes fade the edges instead; or drop in your own transparent PNG. |
 | A local server is not found | Local servers need the launcher (its proxy); a page opened as a plain file cannot reach them. |

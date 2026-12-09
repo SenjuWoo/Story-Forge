@@ -198,7 +198,7 @@ after the history keeps every reply in one format:
 
 Read aloud follows the format: bare speech is read in the character's voice, narration, thoughts
 and notes in the narrator's. A voice call (`/call`) switches the chat to WooJuice SPEECH: spoken
-words only, nothing a voice could not carry. The NSFW craft comes from the content rating
+words only, nothing a voice could not carry. The adult-scene writing comes from the content rating
 (Unbound by default), so the rating picker still decides. "Enhance definitions" is in the stack,
 off by default. Each message's menu has Fix the format and Rewrite; `/check` and `/ooc` are the
 other WooJuice tools. Adventures run on the game master stack (WooJuice adapted to a narrator and a

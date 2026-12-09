@@ -1850,7 +1850,7 @@ def find_assetforge(environ: dict[str, str] | None = None) -> list[str] | None:
 
 
 # --------------------------------------------------------------------------- local forges (0.5.0)
-# The Backroom forge (an uncensored local text advisor plus the Hermes picture reader) gives the
+# The Backroom forge (a local text advisor plus the Hermes picture reader) gives the
 # second opinion on replies and pictures. Story Forge never bundles or edits it: it finds it,
 # reads its preset (system preamble, sampling, logit-bias words) and asks it to start a server.
 # GET /api/forges, POST /api/forges/backroom/start {"target": "text"|"vision"}.

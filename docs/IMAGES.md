@@ -2,8 +2,8 @@
 
 Story Forge paints portraits, expression sprites, backgrounds, scenes, manga panels and covers
 through one engine (`app/js/core/images.js`, reference in [API-WORLD.md](API-WORLD.md)). Pick the
-route in **Settings > Models > Pictures**. Nothing in the engine filters or softens prompts;
-providers that have a safety switch get it turned off (Horde `nsfw: true`, `censor_nsfw: false`).
+route in **Settings > Models > Pictures**. Prompts go to the chosen provider as written.
+Horde requests carry `nsfw: true` and `censor_nsfw: false`.
 
 ## Routes
 

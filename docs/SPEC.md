@@ -1226,8 +1226,8 @@ the adult presets.
 
 Getting from a fresh download to a working story in one screen, and bringing a SillyTavern library
 over in one go. References: `docs/SETUP.md` (users), `docs/SERVER.md` (endpoints and checks),
-`docs/SHELL.md` (`setupStatus`, the screens and selectors), `SECURITY.md`. No content filter is
-added anywhere; keys are never read, written or moved by any of it.
+`docs/SHELL.md` (`setupStatus`, the screens and selectors), `SECURITY.md`. No prompt-modifying
+step is added anywhere; keys are never read, written or moved by any of it.
 
 - **Launcher endpoints** (GET and HEAD only; a present `Origin` must be ours and `Sec-Fetch-Site`
   must be `same-origin` or `none`, else 403 `bad_origin`):

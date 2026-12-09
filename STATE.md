@@ -1,6 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.5.0, released (`v0.5.0` @ `9cae63d`; source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
+- **Version**: 0.5.1, wording pass (source of truth `VERSION`; mirrors moved by `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
