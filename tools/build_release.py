@@ -53,7 +53,7 @@ PAYLOAD_FILES = ('StoryForge.cmd', 'README.md', 'LICENSE', 'VERSION')
 PAYLOAD = PAYLOAD_DIRS + PAYLOAD_FILES
 REQUIRED = (*PAYLOAD_FILES, 'app/index.html', 'app/js/version.js', 'server/storyforge.py')
 # Never in an archive, wherever they sit inside the payload folders.
-FORBIDDEN_PARTS = {'tests', 'docs', 'lessons', 'tools', '.github', 'library', 'logs', 'build', '__pycache__',
+FORBIDDEN_PARTS = {'tests', 'docs', 'lesson-inbox', 'tools', '.github', 'library', 'logs', 'build', '__pycache__',
                    'node_modules', '.git'}
 FORBIDDEN_SUFFIXES = ('.bak', '.pyc', '.log', '.tmp')
 CRLF_SUFFIXES = ('.cmd', '.bat', '.ps1')

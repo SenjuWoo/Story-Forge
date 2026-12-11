@@ -2,7 +2,7 @@
 
 ## Start here
 
-1. Read `STATE.md` first, then `PLAN.md`, then any file in `lessons/` (one finding per file; fold
+1. Read `STATE.md` first, then `PLAN.md`, then any file in `lesson-inbox/` (one finding per file; fold
    in what holds, then delete it).
 2. `python server/storyforge.py doctor` (health by cause, each problem with its fix) and
    `python server/storyforge.py capabilities` (what this version can do, read from the code).
@@ -58,7 +58,7 @@
    `python server/storyforge.py verify` runs the three as one table; a skipped check (no Node, no
    browser) is `incomplete`, never a pass. `docs/TESTING.md` explains the evidence tiers.
 5. Update `STATE.md` at every milestone and `CHANGELOG.md` with every user-visible change.
-6. A lesson for the next maintainer goes in `lessons/` as one file per finding.
+6. A lesson for the next maintainer: the bundle's `lesson.py drop .` (one file per finding, lands in `lesson-inbox/`).
 
 ## Releases
 

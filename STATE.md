@@ -200,7 +200,7 @@
 - `v0.1.0` predates the reproducible build and cannot be release-verified.
 - Demo-only screenshot states (`?demo=1&...&shot=<state>`, files `*-shot.js`, `manga-demo.js`)
   ship with the app on purpose: they are how a maintainer captures every view without a model.
-- `lessons/` is a local inbox. Read it before the next change.
+- `lesson-inbox/` is a local, git-excluded inbox. Read it before the next change.
 
 ## Research already done (do not redo)
 - 2026-12-04 probes: OpenRouter `/api/v1/models` unauthenticated (468 models, 12 `:free`,
