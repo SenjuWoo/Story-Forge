@@ -70,8 +70,10 @@ With `--json` a command prints one JSON object on stdout and nothing on stderr u
   SillyTavern") to the view and its URL hash, the doc that matters and the first step. An unknown
   request exits 0 with the list of things it knows.
 - `verify` runs the three test gates (`node --test tests/`, the server suite, the headless
-  smoke) in parallel as one table with one verdict; the server suite runs one process per test
-  file and reports one row (counts summed, the first failing file named as the cause); `--quick` skips the browser smoke and says so;
+  smoke) as one table with one verdict: the engine suite and the server suite (one process per
+  test file, reported as one row with the counts summed and the first failing file named as the
+  cause) run in parallel, then the browser smoke runs on its own, because it times real interface
+  steps; `--quick` skips the browser smoke and says so;
   `--json` ends with a `failures` list of `{check, cause}`. A check that cannot run (no Node, no
   browser, no `tests/` folder in a release archive) is reported as skipped with the reason and
   makes the verdict `incomplete`, never a pass. See `docs/TESTING.md`.

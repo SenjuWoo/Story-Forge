@@ -3162,6 +3162,7 @@ def format_route(report: dict[str, Any]) -> str:
 # pass; --quick skips the browser smoke by request and says so.
 
 VERIFY_TIMEOUTS = {'engine': 900, 'server': 900, 'smoke': 600}
+VERIFY_ALONE = frozenset({'smoke'})  # checks that time real steps run after the others, on their own
 
 
 def verify_plan(root: Path, quick: bool, which: Callable[[str], str | None],
@@ -3286,9 +3287,17 @@ def run_verify(root: Path | str = REPO_ROOT, quick: bool = False,
         code, output = runner(command, root, VERIFY_TIMEOUTS.get(check, 900))
         return command[-1], code, output, time.perf_counter() - started
 
-    workers = jobs if jobs else min(len(tasks), max(3, os.cpu_count() or 3))
+    # The engine and server processes run side by side; the browser smoke times real interface
+    # steps, so it runs after them on its own instead of competing with nine processes for the CPU.
+    together = [i for i, task in enumerate(tasks) if task[0] not in VERIFY_ALONE]
+    alone = [i for i, task in enumerate(tasks) if task[0] in VERIFY_ALONE]
+    workers = jobs if jobs else min(len(together), max(3, os.cpu_count() or 3))
+    results: list[Any] = [None] * len(tasks)
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        results = list(pool.map(run_task, tasks))
+        for i, result in zip(together, pool.map(run_task, [tasks[i] for i in together])):
+            results[i] = result
+    for i in alone:
+        results[i] = run_task(tasks[i])
 
     checks = []
     for item in plan:

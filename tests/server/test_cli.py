@@ -515,6 +515,28 @@ class VerifyTests(unittest.TestCase):
         for argv in server_calls:
             self.assertEqual(argv[1:-1], ['-I', '-m', 'unittest', 'discover', '-s', 'tests/server', '-p'])
 
+    def test_smoke_runs_alone_after_the_parallel_suites(self):
+        events = []
+        lock = threading.Lock()
+
+        class Runner(FakeRunner):
+            def __call__(self, argv, cwd, timeout):
+                key = 'smoke' if 'smoke.py' in ' '.join(argv) else 'other'
+                with lock:
+                    events.append(('start', key))
+                result = super().__call__(argv, cwd, timeout)
+                with lock:
+                    events.append(('end', key))
+                return result
+
+        report = sf.run_verify(root=REPO, runner=Runner(dict(PASSING)), which=lambda name: 'node',
+                               browser_finder=lambda: 'edge')
+        self.assertEqual(report['verdict'], 'pass')
+        smoke_start = events.index(('start', 'smoke'))
+        last_other_end = max(i for i, event in enumerate(events) if event == ('end', 'other'))
+        self.assertGreater(smoke_start, last_other_end)
+        self.assertEqual([c['check'] for c in report['checks']], ['engine', 'server', 'smoke'])
+
     def test_shards_sum_their_counts_and_the_first_failing_file_is_the_cause(self):
         results = [('test_a.py', 0, 'Ran 10 tests in 1.0s\n\nOK (skipped=1)\n'),
                    ('test_b.py', 1, 'FAIL: test_x (test_b.T.test_x)\n----\nRan 5 tests in 0.5s\n\nFAILED (failures=1)\n'),

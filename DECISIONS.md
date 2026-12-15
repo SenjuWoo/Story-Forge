@@ -17,7 +17,9 @@ where a rule is enforced, the code or test is named.
   to the pause that keeps a failed double-click window open.
 - **The server suite runs one process per test file inside `verify`.** The files already isolate
   ports (port 0) and temp folders, so the critical path is the slowest file, not the sum. CI keeps
-  the single `unittest discover` run as the parity check.
+  the single `unittest discover` run as the parity check. The browser smoke runs after them on its
+  own: alongside nine processes on a loaded PC its 8 s interface waits timed out (2 of 3 runs),
+  while alone it passed every time.
 
 ## 0.5.0 audit findings
 

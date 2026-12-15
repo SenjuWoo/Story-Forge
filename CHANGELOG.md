@@ -14,7 +14,8 @@
 
 ### Changed
 - `verify` runs the server suite as one process per test file and reports it as one row (counts
-  summed, the first failing file named), so the gate takes about half the time.
+  summed, the failing files named), beside the engine suite; the browser smoke then runs on its
+  own, so its timed interface steps never compete with the other suites for the CPU.
 - `AGENTS.md` holds the one release path, ending with the check on this PC.
 - The README shows the current Home screen and the Chats page.
 
