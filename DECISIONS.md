@@ -3,6 +3,43 @@
 Why Story Forge is the way it is. Newest first. A decision stays until a later entry replaces it;
 where a rule is enforced, the code or test is named.
 
+## 0.6.0
+
+- **Records hold current truth only.** `STATE.md` keeps the version, the last known-good release,
+  the next action and open limits; `PLAN.md` keeps rows that are pending or active. Finished rows
+  and per-release history leave at their release: `CHANGELOG.md` and `git log -- PLAN.md STATE.md`
+  are the archive.
+- **Listings stay small by default.** `capabilities --json` answers the summary (command flags,
+  ids, kinds, ports) under 8 KB; `--full` gives every field. A test holds the ceiling for
+  `capabilities`, `doctor` and `route` (`tests/server/test_cli.py`).
+- **The launcher answers help.** `StoryForge.cmd` stays one file for both roles; `-h`, `--help`,
+  `/?`, `--version` and `--json` as the first argument go to the CLI, never to `serve` and never
+  to the pause that keeps a failed double-click window open.
+- **The server suite runs one process per test file inside `verify`.** The files already isolate
+  ports (port 0) and temp folders, so the critical path is the slowest file, not the sum. CI keeps
+  the single `unittest discover` run as the parity check.
+
+## 0.5.0 audit findings
+
+- T52: `shell.js` `show()` swapped the view but never closed `kit-overlays.js` layers.
+- T53: `server/storyforge.py` SERVER_TABLE row `llamacpp` (port 8080, identify `/props`) matched any
+  llama-server, so a vision server on 8080 was offered as a writer, and Backroom on 8081 was never
+  probed. Rows now read `/props` modalities and the `/v1/models` alias.
+- T54: card and SillyTavern sampler imports copied 8-12 keys and dropped the rest; extended keys are
+  now carried and sent only to providers that take them.
+- T55: the summary fold and auto pictures in `ui/views/play.js` ended in `.catch(() => {})`.
+- T56: the command list had `hide` and no `unhide`.
+- T57: doctor and capabilities waited on a full AssetForge provider sweep (20-48 s); capped at
+  `SOUND_REPORT_TIMEOUT`.
+- T61: a 14B critic is not reliable on a free-form score, so deterministic checks run first and the
+  model answers narrow yes/no questions with a quoted span. A critic rewrite never replaces the
+  writer's prose: its notes go back to the writer as a new swipe. Backroom text and vision swap on
+  one 16 GB card, so the critic runs through the GPU queue, times out quietly and never fails a reply.
+- T62: the chat/story split is navigation and shell only; `project.play.sessions` stays put.
+- SillyTavern features kept out on purpose: instruct and text-completion templates (Story Forge
+  builds the chat format), model tool calling, STscript as a language (the everyday commands are
+  covered), CFG / negative prompt (no chat-completion server takes it).
+
 ## 0.4.12
 
 - **The bubble displays in the preset's format too.** The play view wrapped every player Say

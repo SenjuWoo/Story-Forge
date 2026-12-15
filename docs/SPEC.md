@@ -974,8 +974,8 @@ ms)`, `expect(cond, message)`, `text(sel)`.
 - **Starter art**: `data/starter-art.js` maps each starter to the pictures in
   `app/assets/starters/<id>/`; `ui/starter-art.js` copies them into the library when a starter is
   opened (portrait, cut-out sprite as the neutral expression, places, cover).
-- **Version**: the single source is the `VERSION` file; `tools/bump.py` writes the mirrors
-  (`app/js/version.js`, `package.json`, the top `CHANGELOG.md` heading) and a test compares them.
+- **Version**: `app/js/version.js` owns it; `VERSION`, `package.json` and the top released
+  `CHANGELOG.md` heading are mirrors. `tools/bump.py` writes them all and a test compares them.
 - **Launcher CLI**: `serve`, `doctor`, `capabilities`, `route`, `verify`, `version`; every command
   takes `--json` (`docs/SERVER.md`).
 
