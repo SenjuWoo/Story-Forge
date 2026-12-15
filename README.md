@@ -86,7 +86,11 @@ rating and preset choices are yours.
 - **Nothing to install** beyond Python. No Node, no build step, no packages.
 
 <p align="center">
-  <img src="docs/presentation/home.jpg" alt="The Home screen on a black background: the library with story covers and, below it, three starter worlds with painted covers: Saltmarsh Lane, The Ninth Ward and The Ashen Court." width="100%">
+  <img src="docs/presentation/home.jpg" alt="The Home screen on a black background under the line 'What do you want to do tonight?': Chat, Group chat and Adventure on the left, Write a story and Simulate on the right, then a shelf of painted character cards (Edda Vane, Ines Okafor, Maren Holt, Tobias Renn) with a line on each." width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/presentation/chats.jpg" alt="The Chats page, 'Who do you want to talk to?': New chat, Group chat, Import a card and Bring my SillyTavern, a search box, the recent group chat 'Lanterns at the Gull' with its last line, and below it the characters you can chat with; the rail on the left groups an open world's views under Chat, Story and World." width="100%">
 </p>
 
 ## Install
