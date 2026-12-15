@@ -12,6 +12,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -126,6 +127,7 @@ class DoctorGroupTests(unittest.TestCase):
         kw.setdefault('local_targets', [])
         kw.setdefault('tools', TOOLS)
         kw.setdefault('sound', sf.sound_report(False))  # no AssetForge or ComfyUI probe in unit tests
+        kw.setdefault('environ', {})  # this PC's STORYFORGE_LIBRARY / ASSETFORGE / BACKROOM_FORGE stay out
         return sf.doctor_report(app_dir=app, **kw)
 
     def assert_well_formed(self, report) -> None:
@@ -196,6 +198,26 @@ class DoctorGroupTests(unittest.TestCase):
         warnings = report['health']['groups']['toolchain']['warnings']
         self.assertEqual([w['check'] for w in warnings], ['node', 'browser'])
         self.assertEqual(len(report['warnings']), 2)
+
+    def test_configured_paths_that_are_gone_are_warnings(self):
+        gone = self.root / 'gone'
+        tool = self.root / 'tool.py'
+        tool.write_text('print(1)\n', encoding='utf-8')
+        environ = {'STORYFORGE_LIBRARY': str(gone / 'library'), 'ASSETFORGE': str(gone / 'assetforge.exe'),
+                   'BACKROOM_FORGE': str(gone / 'Backroom-Forge')}
+        report = self.report(make_app(self.root), environ=environ)
+        self.assert_well_formed(report)
+        self.assertTrue(report['ok'], report['problems'])  # optional paths: warnings, never a red forge
+        groups = report['health']['groups']
+        self.assertEqual([w['check'] for w in groups['library']['warnings']], ['configured'])
+        self.assertIn('STORYFORGE_LIBRARY', groups['library']['warnings'][0]['message'])
+        named = ' '.join(w['message'] for w in groups['toolchain']['warnings'])
+        self.assertIn('ASSETFORGE', named)
+        self.assertIn('BACKROOM_FORGE', named)
+        # Paths that exist say nothing.
+        live = self.report(make_app(self.root / 'b'), environ={'STORYFORGE_LIBRARY': str(self.root),
+                                                                'ASSETFORGE': str(tool), 'BACKROOM_FORGE': str(tool)})
+        self.assertEqual(live['warnings'], [])
 
     def test_library_not_writable(self):
         blocker = self.root / 'file'
@@ -350,13 +372,26 @@ class CapabilitiesTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stderr, '')
         data = json.loads(result.stdout)
+        self.assertFalse(data['full'])
+        self.assertEqual(data['more'], 'python server/storyforge.py capabilities --full --json')
         self.assertEqual({s['up'] for s in data['local_servers']}, {None})
         self.assertIn('ComfyUI', [s['name'] for s in data['local_servers']])
         self.assertEqual({s['kind'] for s in data['local_servers']}, {'text', 'image', 'voice'})
         paths = [e['path'] for e in data['endpoints']]
         for route in ('/api/detect', '/api/st/find', '/api/st/scan', '/api/st/file'):
             self.assertTrue(any(p.startswith(route) for p in paths), route)
-        self.assertIn('st-folder', [f['id'] for f in data['formats']['import']])
+        self.assertIn('st-folder', data['formats']['import'])
+        # The summary names everything the full report has, by id.
+        full = json.loads(run_cli('capabilities', '--json', '--full', '--no-probe').stdout)
+        self.assertNotIn('full', full)
+        self.assertEqual([c['name'] for c in data['commands']], [c['name'] for c in full['commands']])
+        self.assertIn('--full', next(c for c in data['commands'] if c['name'] == 'capabilities')['options'])
+        self.assertIn('<request>', next(c for c in data['commands'] if c['name'] == 'route')['options'])
+        self.assertEqual([r['id'] for r in data['text_routes']], [r['id'] for r in full['text_routes']])
+        self.assertEqual([r['id'] for r in data['image_routes']], [r['id'] for r in full['image_routes']])
+        self.assertEqual(data['formats'], {k: [f['id'] for f in v] for k, v in full['formats'].items()})
+        self.assertEqual([s['name'] for s in data['local_servers']], [s['name'] for s in full['local_servers']])
+        self.assertIn('source_note', full['local_servers'][0])
         human = run_cli('capabilities', '--no-probe')
         self.assertIn('/api/detect', human.stdout)
         self.assertIn('Kokoro-FastAPI', human.stdout)
@@ -449,6 +484,7 @@ PASSING = {
     'server': (0, '....\n----\nRan 61 tests in 9.1s\n\nOK\n'),
     'smoke': (0, 'self-test (dump): OK - 76 passed, 0 failed\n'),
 }
+SERVER_FILES = sorted(p.name for p in (REPO / 'tests' / 'server').glob('test_*.py'))
 
 
 class VerifyTests(unittest.TestCase):
@@ -465,10 +501,54 @@ class VerifyTests(unittest.TestCase):
         self.assertTrue(report['ok'] and report['release_ready'])
         self.assertEqual([c['check'] for c in report['checks']], ['engine', 'server', 'smoke'])
         self.assertEqual(report['checks'][0]['summary'], 'tests 427, pass 427, fail 0')
-        self.assertEqual(report['checks'][1]['summary'], 'Ran 61 tests in 9.1s, OK')
-        self.assertEqual(len(runner.calls), 3)
+        n = len(SERVER_FILES)
+        self.assertEqual(report['checks'][1]['summary'], f'Ran {61 * n} tests in {n} files, OK')
+        self.assertEqual(len(runner.calls), 2 + n)
         self.assertEqual(list(report)[-1], 'failures')
         self.assertEqual(report['failures'], [])
+
+    def test_server_suite_runs_one_process_per_file(self):
+        self.assertGreater(len(SERVER_FILES), 1)
+        _, runner = self.verify()
+        server_calls = [argv for argv in runner.calls if 'unittest' in argv]
+        self.assertEqual(sorted(argv[-1] for argv in server_calls), SERVER_FILES)
+        for argv in server_calls:
+            self.assertEqual(argv[1:-1], ['-I', '-m', 'unittest', 'discover', '-s', 'tests/server', '-p'])
+
+    def test_shards_sum_their_counts_and_the_first_failing_file_is_the_cause(self):
+        results = [('test_a.py', 0, 'Ran 10 tests in 1.0s\n\nOK (skipped=1)\n'),
+                   ('test_b.py', 1, 'FAIL: test_x (test_b.T.test_x)\n----\nRan 5 tests in 0.5s\n\nFAILED (failures=1)\n'),
+                   ('test_c.py', 0, 'Ran 7 tests in 2.0s\n\nOK\n'),
+                   ('test_d.py', 1, 'ERROR: test_y (test_d.T.test_y)\nRan 2 tests in 0.1s\n\nFAILED (errors=1)\n')]
+        code, summary, cause = sf.summarize_shards('server', results)
+        self.assertEqual(code, 1)
+        self.assertEqual(summary, 'Ran 24 tests in 4 files, FAILED (test_b.py, test_d.py) (skipped=1)')
+        self.assertTrue(cause.startswith('test_b.py: FAIL: test_x'), cause)
+        self.assertIn('FAILED (failures=1)', cause)
+        code, summary, cause = sf.summarize_shards('server', [r for r in results if r[1] == 0])
+        self.assertEqual((code, summary, cause), (0, 'Ran 17 tests in 2 files, OK (skipped=1)', ''))
+        timeout = sf.summarize_shards('server', [results[0], ('test_e.py', 124, 'partial\ntimed out after 900 s')])
+        self.assertEqual(timeout[0], 124)
+        self.assertEqual(timeout[2], 'test_e.py: timed out after 900 s')
+        # One shard: the plain single-run summary.
+        self.assertEqual(sf.summarize_shards('server', [results[2]]), (0, 'Ran 7 tests in 2.0s, OK', ''))
+
+    def test_one_failing_shard_fails_the_server_row(self):
+        failing = SERVER_FILES[-1]
+
+        class Runner(FakeRunner):
+            def __call__(self, argv, cwd, timeout):
+                if 'unittest' in argv and argv[-1] == failing:
+                    self.calls.append(argv)
+                    return 1, 'FAIL: test_z (x.T.test_z)\nRan 3 tests in 0.1s\n\nFAILED (failures=1)\n'
+                return super().__call__(argv, cwd, timeout)
+
+        runner = Runner(dict(PASSING))
+        report = sf.run_verify(root=REPO, runner=runner, which=lambda name: 'node', browser_finder=lambda: 'edge')
+        self.assertEqual(report['verdict'], 'fail')
+        self.assertEqual([c['check'] for c in report['checks']], ['engine', 'server', 'smoke'])
+        self.assertEqual(report['failures'], [{'check': 'server',
+                                               'cause': f'{failing}: FAIL: test_z (x.T.test_z) - FAILED (failures=1)'}])
 
     def test_quick_skips_smoke_and_says_so(self):
         report, runner = self.verify(quick=True)
@@ -478,7 +558,7 @@ class VerifyTests(unittest.TestCase):
         smoke = report['checks'][2]
         self.assertEqual((smoke['status'], smoke['requested']), ('skip', True))
         self.assertIn('--quick', smoke['reason'])
-        self.assertEqual(len(runner.calls), 2)
+        self.assertEqual(len(runner.calls), 1 + len(SERVER_FILES))
 
     def test_missing_node_and_browser_are_skips_not_passes(self):
         report, runner = self.verify(node=None, browser=None)
@@ -488,7 +568,7 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(statuses, {'engine': 'skip', 'server': 'pass', 'smoke': 'skip'})
         self.assertIn('Node.js', report['checks'][0]['reason'])
         self.assertIn('Edge or Chrome', report['checks'][2]['reason'])
-        self.assertEqual(len(runner.calls), 1)
+        self.assertEqual(len(runner.calls), len(SERVER_FILES))
 
     def test_no_tests_folder(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -573,7 +653,68 @@ class CliContractTests(unittest.TestCase):
         self.assertIn('0 to 65535', json.loads(port.stdout)['error']['message'])
         missing = run_cli('--json')  # no command at all
         self.assertEqual(missing.returncode, 2)
+        self.assertEqual(missing.stderr, '')
         self.assertIn('command', json.loads(missing.stdout)['error']['message'])
+
+    def test_usage_error_envelope_names_the_fix_and_the_next_command(self):
+        for argv, command in ((('verify', '--bogus', '--json'), 'verify'), (('route', '--json'), 'route'),
+                              (('bogus', '--json'), None), (('--json',), None)):
+            with self.subTest(argv=argv):
+                result = run_cli(*argv)
+                self.assertEqual((result.returncode, result.stderr), (2, ''))
+                data = json.loads(result.stdout)
+                self.assertEqual(list(data), ['ok', 'error', 'fix', 'next'])
+                self.assertFalse(data['ok'])
+                self.assertTrue(data['error']['message'] and data['fix'])
+                self.assertTrue(data['next'].startswith('python server/storyforge.py '), data['next'])
+                self.assertNotIn('--help', data['next'])  # a command to run, not the whole listing
+                sub = data['next'].split()[2]
+                self.assertIn(sub, sf.EXAMPLES)
+                if command:
+                    self.assertEqual(sub, command)
+                    self.assertIn(f'{command} --help', data['fix'])
+
+    def test_listings_stay_under_the_byte_ceiling(self):
+        listings = {
+            'capabilities --json': run_cli('capabilities', '--json', '--no-probe'),
+            'capabilities': run_cli('capabilities', '--no-probe'),
+            'doctor --json': run_cli('doctor', '--json', '--port', str(free_port())),
+            'doctor': run_cli('doctor', '--port', str(free_port())),
+            'route (unknown) --json': run_cli('route', 'bake a sourdough loaf', '--json'),
+            '--help': run_cli('--help'),
+        }
+        for name, result in listings.items():
+            with self.subTest(listing=name):
+                self.assertIn(result.returncode, (0, 1), result.stderr)
+                self.assertLess(len(result.stdout.encode('utf-8')), sf.LISTING_CEILING, name)
+        full = run_cli('capabilities', '--json', '--full', '--no-probe')
+        self.assertGreater(len(full.stdout.encode('utf-8')), len(listings['capabilities --json'].stdout.encode('utf-8')))
+
+    @unittest.skipUnless(os.name == 'nt', 'StoryForge.cmd is the Windows launcher')
+    def test_launcher_answers_help_version_and_json_without_serving(self):
+        launcher = str(REPO / 'StoryForge.cmd')
+
+        def run(*args: str) -> subprocess.CompletedProcess:
+            # stdin from nothing: a `pause` would return at once, so its prompt in the output proves one ran
+            return subprocess.run([launcher, *args], capture_output=True, text=True, timeout=60, cwd=str(REPO),
+                                  env=NO_ASSETFORGE, stdin=subprocess.DEVNULL)
+
+        for flag in ('--help', '-h', '/?'):
+            with self.subTest(flag=flag):
+                result = run(flag)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                for command in ('serve', 'doctor', 'capabilities', 'route', 'verify', 'version'):
+                    self.assertIn(command, result.stdout)
+                self.assertNotIn('Press any key', result.stdout)
+                self.assertNotIn('running at', result.stdout)
+        version = run('--version')
+        self.assertEqual((version.returncode, version.stdout.strip()), (0, sf.server_version()))
+        bare = run('--json')
+        self.assertEqual((bare.returncode, bare.stderr), (2, ''))
+        self.assertNotIn('Press any key', bare.stdout)
+        self.assertEqual(json.loads(bare.stdout)['next'], sf.EXAMPLES['storyforge'])
+        doctor = run('version', '--json')
+        self.assertEqual(json.loads(doctor.stdout)['version'], sf.server_version())
 
     def test_import_stays_light(self):
         probe = ('import sys; sys.path.insert(0, sys.argv[1]); import storyforge; '
@@ -582,6 +723,36 @@ class CliContractTests(unittest.TestCase):
         result = subprocess.run([sys.executable, '-I', '-B', '-c', probe, str(SCRIPT.parent)], capture_output=True,
                                 text=True, timeout=60)
         self.assertEqual(result.stdout.strip(), '[]', result.stderr)
+
+    def test_agent_contract_has_one_home_and_holds(self):
+        """AGENTS.md is the contract; CLAUDE.md only points at it; every command, flag and file it
+        names exists, and the records follow the fleet rules (STATE current, PLAN live rows only)."""
+        self.assertEqual((REPO / 'CLAUDE.md').read_text(encoding='utf-8'), '@AGENTS.md\n')
+        agents = (REPO / 'AGENTS.md').read_text(encoding='utf-8')
+        self.assertLess(len(agents.encode('utf-8')), 6144)
+        commands = {c['name']: c for c in sf.describe_parser(sf.build_parser())[1]}
+        table = [m for m in re.findall(r'^\| `([a-z]+)', agents, re.M)]
+        self.assertEqual(sorted(set(table) - {'version'}), sorted(set(commands) - {'version'}))
+        self.assertIn('version', commands)
+        flags = {f for c in commands.values() for a in c['arguments'] for f in a['flags']}
+        # Flags in the spans that are Story Forge commands (not node, unittest, smoke or the tools).
+        spans = [s for s in re.findall(r'`([^`\n]+)`', agents)
+                 if not re.match(r'(node|python -I|python tests/|python tools/)', s)]
+        for flag in {f for s in spans for f in re.findall(r'(?<![\w-])(--[a-z][a-z-]+)', s)} - {'--version', '--help'}:
+            self.assertIn(flag, flags, f'AGENTS.md names {flag}, which no command takes')
+        for rel in set(re.findall(r'`((?:[A-Za-z_.-]+/)*[A-Za-z_.-]+\.(?:md|py|js|cmd|yml))`', agents)):
+            if '<' not in rel and '*' not in rel:
+                self.assertTrue(any((REPO / base / rel).exists() for base in ('.', 'tools', '.github/workflows')),
+                                f'AGENTS.md names {rel}, which does not exist')
+        for tool in ('tools/bump.py', 'tools/build_release.py'):
+            self.assertIn(tool, agents)
+        self.assertIn('storyforge doctor', agents)  # the release ends with the on-PC check
+        plan = (REPO / 'PLAN.md').read_text(encoding='utf-8')
+        rows = re.findall(r'^\| (T\d+) \|.*?\| (\w+) \|', plan, re.M)
+        self.assertTrue(rows)
+        self.assertEqual([r for r in rows if r[1] in ('complete', 'done')], [], 'finished rows leave PLAN.md')
+        state = (REPO / 'STATE.md').read_text(encoding='utf-8')
+        self.assertIn(sf.server_version(), state.split('\n', 3)[2])
 
     def test_companion_manifest(self):
         data = json.loads((REPO / 'uabs-companion.json').read_text(encoding='utf-8'))

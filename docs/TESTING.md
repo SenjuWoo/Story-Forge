@@ -11,7 +11,8 @@ python -I -m unittest discover -s tests/server -p "test_*.py"   # local server, 
 python tests/e2e/smoke.py                                       # the real interface in a headless browser
 ```
 
-`python server/storyforge.py verify` runs them in parallel and prints one table with one verdict:
+`python server/storyforge.py verify` runs them in parallel (the server suite as one process per
+test file, reported as one row) and prints one table with one verdict:
 
 ```
 python server/storyforge.py verify            # all three

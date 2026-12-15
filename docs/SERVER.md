@@ -10,7 +10,7 @@ The contract is `docs/SPEC.md` section 4. This page covers operation.
 StoryForge.cmd                         double-click: serve, open the browser, window stays open on failure
 storyforge serve [--port 7707] [--library PATH] [--no-browser] [--allow-host HOST]...
 storyforge doctor [--online] [--json] [--port N] [--library PATH]
-storyforge capabilities [--json] [--no-probe]
+storyforge capabilities [--json] [--full] [--no-probe]
 storyforge route "<request>" [--json]
 storyforge verify [--quick] [--json]
 storyforge version [--json]            also: --version anywhere on the command line
@@ -22,11 +22,12 @@ With `--json` a command prints one JSON object on stdout and nothing on stderr u
 - On Windows `StoryForge.cmd` and `storyforge.cmd` are the same file name, so the repo ships one
   file for both jobs. It tries `py -3` first, then `python`, and works from folders whose names
   contain spaces or `!`.
-  - Launcher mode: no arguments (a double-click), or only options (a shortcut such as
+  - Launcher mode: no arguments (a double-click), or only serve options (a shortcut such as
     `StoryForge.cmd --port 7710`). It runs `serve <options>` and pauses on a non-zero exit so you
     can read the error.
-  - Shim mode: a command first (`storyforge doctor --json`). It passes every argument through and
-    does not pause.
+  - Shim mode: a command first (`storyforge doctor --json`), or `-h`, `--help`, `/?`, `--version`
+    or `--json` first (`storyforge --help` lists every command). It passes every argument through
+    and does not pause.
 - `serve` binds `127.0.0.1` and opens `http://localhost:<port>/`. If the port is busy and a Story
   Forge server answers `/api/ping` there, it opens the browser to that server and exits 0. If
   another program holds the port, it exits 2 with a message suggesting `--port`. Ctrl+C stops it
@@ -49,7 +50,9 @@ With `--json` a command prints one JSON object on stdout and nothing on stderr u
   `--json` prints `ok, health, version, python, app, library, port, local, online, toolchain,
   payload, problems, warnings`; `health` is `{ok, groups: {<group>: {ok, problems, warnings}}}`
   and every problem or warning is `{check, message, fix}`. `problems` and `warnings` are the same
-  messages as flat lists. Doctor never creates the library or the log folder.
+  messages as flat lists. Doctor never creates the library or the log folder. A configured path
+  that leads nowhere (`STORYFORGE_LIBRARY`, `ASSETFORGE`, `BACKROOM_FORGE`) is a warning with its
+  fix, never a problem: each of them is optional.
 - `capabilities` prints what this version can do, generated from the code: the commands and their
   options (from the argument parser), the views (`app/js/ui/router.js`), the text routes
   (`PROVIDER_TEMPLATES`) and image routes (`IMAGE_PROVIDERS`), the import and export formats (each
@@ -58,13 +61,17 @@ With `--json` a command prints one JSON object on stdout and nothing on stderr u
   `source_note`; a port taken from a project's documentation rather than seen in a running
   program is marked "(port from documentation, unverified)". `endpoints` lists the HTTP routes
   (from `API_ENDPOINTS`), and `sillytavern.found` the SillyTavern folders in the usual places
-  (`null` with `--no-probe`). Anything it cannot read is listed under `warnings`.
+  (`null` with `--no-probe`). Anything it cannot read is listed under `warnings`. `--json` prints
+  the summary (under 8 KB: command options, ids, kinds and URLs, `"full": false` and the `more`
+  command); `--json --full` prints every field of every row. A test holds the 8 KB ceiling for
+  `capabilities`, `doctor`, `route` and `--help`.
 - `route "<request>"` maps a plain request ("make a manga page", "import a SillyTavern card",
   "use my local ComfyUI", "export EPUB", "set up pictures", "is it working", "import my
   SillyTavern") to the view and its URL hash, the doc that matters and the first step. An unknown
   request exits 0 with the list of things it knows.
 - `verify` runs the three test gates (`node --test tests/`, the server suite, the headless
-  smoke) in parallel as one table with one verdict; `--quick` skips the browser smoke and says so;
+  smoke) in parallel as one table with one verdict; the server suite runs one process per test
+  file and reports one row (counts summed, the first failing file named as the cause); `--quick` skips the browser smoke and says so;
   `--json` ends with a `failures` list of `{check, cause}`. A check that cannot run (no Node, no
   browser, no `tests/` folder in a release archive) is reported as skipped with the reason and
   makes the verdict `incomplete`, never a pass. See `docs/TESTING.md`.
@@ -72,7 +79,9 @@ With `--json` a command prints one JSON object on stdout and nothing on stderr u
   `--version` anywhere on the command line answers the same before anything else loads, so
   `StoryForge.cmd --version` works too.
 - Every usage error names what was wrong and shows a working example; with `--json` it is
-  `{"ok": false, "error": {"code": "usage", "message", "example"}}` on stdout.
+  `{"ok": false, "error": {"code": "usage", "message", "example"}, "fix", "next"}` on stdout with
+  stderr empty and exit 2: `fix` says how to put it right and `next` is the exact command to run
+  next (it names a subcommand).
 
 ### Exit codes
 

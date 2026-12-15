@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -199,6 +200,35 @@ def real_tree_ready() -> str | None:
     return None if run.returncode == 0 else 'VERSION is not tracked yet (git add VERSION)'
 
 
+PRIVATE_PATTERNS = (
+    (re.compile(r'\b[A-Z]:[\\/](?:Users|Backup|Program Files)', re.I), 'a machine path'),
+    (re.compile(r'AppData[\\/]', re.I), 'a home folder'),
+    (re.compile(r'[\\/]Users[\\/](?!<|\w*example)[a-z0-9._-]+[\\/]', re.I), 'a user folder'),
+    (re.compile(r'[\w.+-]+@(?:gmail|outlook|hotmail|yahoo|proton(?:mail)?)\.\w+', re.I), 'an email address'),
+)
+TEXT_SUFFIXES = ('.md', '.py', '.js', '.json', '.yml', '.yaml', '.cmd', '.html', '.css', '.txt', '.toml')
+
+
+class PublicTextTests(unittest.TestCase):
+    def test_tracked_text_names_no_machine_path_or_private_address(self):
+        """Every tracked text file is public: the only name in it is SenjuWoo, never a machine path,
+        a user folder or a private address."""
+        if not GIT or not (REPO / '.git').exists():
+            self.skipTest('not a Git checkout')
+        files = subprocess.run(['git', '-C', str(REPO), 'ls-files', '-z'], capture_output=True, check=True).stdout
+        checked = 0
+        for rel in files.decode('utf-8').split('\0'):
+            if not rel.endswith(TEXT_SUFFIXES) or not (REPO / rel).is_file():
+                continue
+            text = (REPO / rel).read_text(encoding='utf-8', errors='replace')
+            checked += 1
+            for pattern, what in PRIVATE_PATTERNS:
+                match = pattern.search(text)
+                self.assertIsNone(match, f'{rel} holds {what}: {match.group(0) if match else ""}')
+        self.assertGreater(checked, 100)
+        self.assertIn('SenjuWoo', (REPO / 'README.md').read_text(encoding='utf-8'))
+
+
 class RealTreeTests(unittest.TestCase):
     def test_builds_identically_and_the_archive_passes_its_own_doctor(self):
         reason = real_tree_ready()
@@ -213,6 +243,15 @@ class RealTreeTests(unittest.TestCase):
                 self.assertIn(rel, paths)
             self.assertTrue(all(br.in_payload(p) for p in paths))
             self.assertFalse(any(p.startswith(('tests/', 'docs/', 'tools/')) for p in paths))
+            # Every product file the shipped README names (what a zip user runs or opens) is in the
+            # zip. Its docs/ links point at the repository on GitHub, by design (docs/ never ships).
+            readme = (REPO / 'README.md').read_text(encoding='utf-8')
+            named = {m for m in re.findall(r'`([A-Za-z0-9_./-]+\.(?:cmd|py|js|html|css|md))`', readme)
+                     if br.in_payload(m) or m in br.PAYLOAD_FILES}
+            self.assertIn('StoryForge.cmd', named)
+            self.assertIn('server/storyforge.py', named)
+            for rel in sorted(named):
+                self.assertIn(rel, paths, f'README names {rel}, which the release zip does not carry')
             check = br.check_archive(Path(tmp) / report['archive'])
             self.assertTrue(check['ok'], check['problems'])
             self.assertEqual(check['doctor']['groups'], {'toolchain': True, 'payload': True, 'library': True,

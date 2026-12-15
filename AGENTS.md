@@ -12,9 +12,9 @@
 
 | What | Where |
 | --- | --- |
-| The contract | `docs/SPEC.md`; references `docs/API.md`, `docs/API-WORLD.md` (engines), `docs/UI.md` (component kit), `docs/SHELL.md` (app frame, views, self-test), `docs/SERVER.md` (server and CLI) |
-| Feature guides | `docs/CHAT.md` (chat, group chat, the SillyTavern table), `docs/MACROS.md`, `docs/IMAGES.md` (routes and look lock), `docs/LIVING.md`, `docs/VOICE.md`, `docs/AUDIO.md` (scene music, sound effects, animated scenes), `docs/SETUP.md` (first run and SillyTavern import); real runs in `docs/EVIDENCE.md` |
-| Version | `app/js/version.js` owns it. `VERSION`, `package.json` and the top released `CHANGELOG.md` heading mirror it (work in progress goes under `## Unreleased`, which the bump renames); move all with `python tools/bump.py <version>` (a test fails on drift) |
+| The contract | `docs/SPEC.md`; `docs/API.md`, `docs/API-WORLD.md` (engines), `docs/UI.md` (kit), `docs/SHELL.md` (frame, views, self-test), `docs/SERVER.md` (server, CLI) |
+| Feature guides | `docs/CHAT.md`, `docs/MACROS.md`, `docs/IMAGES.md`, `docs/LIVING.md`, `docs/VOICE.md`, `docs/AUDIO.md`, `docs/SETUP.md`; real runs in `docs/EVIDENCE.md` |
+| Version | `app/js/version.js` owns it. `VERSION`, `package.json` and the top released `CHANGELOG.md` heading mirror it (`## Unreleased` is renamed by the bump); move all with `python tools/bump.py <version>` |
 | Views | `TOP_VIEWS` / `PROJECT_VIEWS` in `app/js/ui/router.js`, one module each in `app/js/ui/views/` |
 | Text and image routes | `PROVIDER_TEMPLATES` in `app/js/core/llm-providers.js`, `IMAGE_PROVIDERS` in `app/js/core/images-providers.js` |
 | Prompt text | `app/js/data/` |
@@ -60,21 +60,36 @@
 5. Update `STATE.md` at every milestone and `CHANGELOG.md` with every user-visible change.
 6. A lesson for the next maintainer: the bundle's `lesson.py drop .` (one file per finding, lands in `lesson-inbox/`).
 
-## Releases
+## Releases (the one path)
 
-`python tools/bump.py <version>`, fill in the changelog section, run `verify`, commit, tag
-`v<version>`, then `python tools/build_release.py --require-clean` (builds the archive twice from
-tracked files and compares) and `python tools/build_release.py --check`. Publish all three files
-from `build/`: the zip, `SHA256SUMS` and `manifest.json`; `release-verify.yml` rebuilds the release
-from its tag and fails unless the zip and the manifest are byte-identical. Nothing is pushed or published without the owner asking.
+Nothing is pushed, tagged or published without the owner asking.
+
+1. `python tools/bump.py <version>` (patch for fixes, minor when behaviour or the CLI changes) and
+   fill in the `## <version>` section of `CHANGELOG.md`.
+2. `python server/storyforge.py verify` must say `pass` with `release_ready: true`; commit on `main`.
+3. `python tools/build_release.py --require-clean` (builds twice from tracked files, compares) and
+   `python tools/build_release.py --check`; the zip, `SHA256SUMS` and `manifest.json` land in `build/`.
+4. Push `main`; wait for CI and CodeQL green on that exact SHA and zero open alerts.
+5. Tag `v<version>` on that SHA, push the tag, publish the GitHub release with the three files from
+   `build/`. `release-verify.yml` rebuilds from the tag and must match byte for byte. Never move a
+   published tag or replace a published asset: a mistake gets a new patch version.
+6. End on this PC (no separate install: the `storyforge` shim on PATH runs this checkout):
+   `storyforge --version` prints the new version and `storyforge doctor` says `Result: ready`.
 
 ## CLI (all with `--json`; exit codes in `docs/SERVER.md`)
 
+`storyforge` is `StoryForge.cmd` on Windows, or `python server/storyforge.py` anywhere. `--help`
+and `--version` never start the server; no command prompts.
+
 | Command | Does |
 | --- | --- |
-| `doctor` | health split into `toolchain`, `payload`, `library`, `port`, a fix per problem; local servers incl. ComfyUI |
-| `capabilities` | commands, views, text and image routes, formats, local servers, read from the code |
-| `route "<request>"` | view and URL hash, the doc, the first step |
+| `doctor` | health split into `toolchain`, `payload`, `library`, `port`, a fix per problem; local servers; configured paths that are gone (warnings) |
+| `capabilities` | commands, views, text and image routes, formats, local servers, read from the code; `--json` is a summary under 8 KB, `--full` gives every field |
+| `route "<request>"` | the plan step: view and URL hash, the doc, the first step |
 | `verify [--quick]` | the three gates, one verdict, a `failures` list |
 | `version`, `--version` | the version |
 | `serve` | the app on `http://localhost:7707/` (what `StoryForge.cmd` runs) |
+
+A usage error under `--json` is one object on stdout, stderr empty, exit 2:
+`{"ok": false, "error": {"code", "message", "example"}, "fix", "next"}` where `next` is the exact
+command to run next.

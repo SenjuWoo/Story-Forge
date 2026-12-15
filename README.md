@@ -224,10 +224,10 @@ want. You can also drop your own art anywhere a picture goes.
 |---|---|
 | `storyforge serve [--port N] [--library PATH] [--no-browser]` | start the app (what the double-click does) |
 | `storyforge doctor [--online]` | check Python, Node, a browser, the app files, the library, the port and local servers; one fix per problem; exit 1 when something is wrong |
-| `storyforge capabilities` | every command, view, provider, import and export format, read from the code |
+| `storyforge capabilities [--full]` | every command, view, provider, import and export format, read from the code (`--json` is a short summary; add `--full` for every field) |
 | `storyforge route "<what you want to do>"` | which view, setting or document to use |
 | `storyforge verify [--quick]` | run the test gates and give one verdict with the failures listed |
-| `storyforge --version` | the version |
+| `storyforge --version` | the version (`storyforge --help` lists the commands) |
 
 Every command takes `--json`. `storyforge` is `StoryForge.cmd` on Windows, or
 `python server/storyforge.py` anywhere.

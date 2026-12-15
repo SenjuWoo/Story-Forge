@@ -4,7 +4,7 @@
 Commands (every one but serve takes --json: one JSON object on stdout):
   serve        [--port 7707] [--library PATH] [--no-browser] [--allow-host HOST]... [--app PATH]
   doctor       [--online] [--json] [--port N] [--library PATH] [--app PATH]
-  capabilities [--json] [--no-probe]
+  capabilities [--json] [--full] [--no-probe]
   route        "<request>" [--json]
   verify       [--quick] [--json]
   version      [--json]          (--version anywhere answers too)
@@ -2331,14 +2331,36 @@ def check_payload(app: Path, expected_version: str) -> tuple[dict[str, Any], lis
     return info, problems, warnings
 
 
+def configured_path_warnings(environ: dict[str, str] | None = None) -> list[tuple[str, dict[str, str]]]:
+    """[(doctor group, warning)] for each configured path (environment variable) that no longer
+    leads anywhere. Every one of them is optional, so none is a problem."""
+    env = os.environ if environ is None else environ
+    found: list[tuple[str, dict[str, str]]] = []
+    library = (env.get('STORYFORGE_LIBRARY') or '').strip().strip('"')
+    if library and not Path(library).expanduser().exists():
+        found.append(('library', _issue(
+            'configured', f'STORYFORGE_LIBRARY points at a folder that does not exist: {library} '
+                          '(serve creates it empty)',
+            'Point STORYFORGE_LIBRARY at your library folder, or remove it to use the library/ folder beside the app')))
+    for name, finder, what in (('ASSETFORGE', find_assetforge, 'sound effects stay off'),
+                               ('BACKROOM_FORGE', find_backroom, 'the second opinion cannot start the Backroom forge')):
+        given = (env.get(name) or '').strip().strip('"')
+        if given and finder(env) is None:
+            found.append(('toolchain', _issue(
+                'configured', f'{name} is set to {given}, which is neither a file nor a command on PATH ({what})',
+                f'Set {name} to the tool\'s current path, or remove it so Story Forge looks on PATH')))
+    return found
+
+
 def doctor_report(app_dir: Path | str | None = None, library_dir: Path | str | None = None,
                   port: int = DEFAULT_PORT, online: bool = False,
                   local_targets: Iterable[Iterable[Any]] | None = None,
                   tools: dict[str, str | None] | None = None,
-                  sound: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Health split by cause. `tools` ({'node': path|None, 'browser': path|None}) and `sound` (a
-    sound_report) are injectable for tests. Sound is information, never a problem: every sound route
-    is optional."""
+                  sound: dict[str, Any] | None = None,
+                  environ: dict[str, str] | None = None) -> dict[str, Any]:
+    """Health split by cause. `tools` ({'node': path|None, 'browser': path|None}), `sound` (a
+    sound_report) and `environ` are injectable for tests. Sound is information, never a problem: every
+    sound route is optional. A configured path that is gone is a warning with its fix."""
     import concurrent.futures
     import platform
     app = Path(app_dir or DEFAULT_APP_DIR)
@@ -2393,6 +2415,8 @@ def doctor_report(app_dir: Path | str | None = None, library_dir: Path | str | N
     payload, payload_problems, payload_warnings = check_payload(app, server_version())
     issues['payload']['problems'].extend(payload_problems)
     issues['payload']['warnings'].extend(payload_warnings)
+    for group, item in configured_path_warnings(environ):
+        issues[group]['warnings'].append(item)
     if not writable:
         issues['library']['problems'].append(_issue(
             'writable', f'library folder is not writable: {library}',
@@ -2830,6 +2854,49 @@ def capabilities_report(app: Path | str = DEFAULT_APP_DIR, probe: bool = True) -
     }
 
 
+LISTING_CEILING = 8192  # bytes; a default listing stays under it (tests/server/test_cli.py holds it)
+
+
+def capabilities_summary(report: dict[str, Any]) -> dict[str, Any]:
+    """The default `capabilities --json`: every command, view, route, format, server and endpoint
+    by name, without the per-field detail (`--full` gives that). Stays under LISTING_CEILING."""
+    def option(arg: dict[str, Any]) -> str:
+        if arg['positional']:
+            return f"<{arg['dest']}>"
+        return arg['flags'][0] + (f" <{arg['dest']}>" if arg['takes_value'] else '')
+
+    sound = report.get('sound') or {}
+    af = sound.get('assetforge')
+    found = (report.get('sillytavern') or {}).get('found')
+    return {
+        'app': report['app'],
+        'version': report['version'],
+        'app_version': report['app_version'],
+        'full': False,
+        'more': 'python server/storyforge.py capabilities --full --json',
+        'global_options': [option(a) for a in report['global_options'] if not a['hidden']],
+        'commands': [{'name': c['name'], 'help': c['help'], 'example': c['example'],
+                      'options': [option(a) for a in c['arguments'] if not a['hidden']]} for c in report['commands']],
+        'exit_codes': report['exit_codes'],
+        'views': {key: report['views'][key] for key in ('top', 'project', 'helpers')},
+        'text_routes': [{'id': r['id'], 'kind': r.get('kind'), 'local': r.get('local'), 'needs_key': r.get('needs_key')}
+                        for r in report['text_routes']],
+        'image_routes': [{'id': r['id'], 'local': r.get('local'), 'needs_key': r.get('needs_key')}
+                         for r in report['image_routes']],
+        'formats': {kind: [f['id'] for f in rows] for kind, rows in report['formats'].items()},
+        'local_servers': [{'id': s.get('id'), 'name': s['name'], 'kind': s['kind'], 'url': s['url'], 'up': s['up']}
+                          for s in report['local_servers']],
+        'endpoints': [{'path': e['path'], 'methods': e['methods']} for e in report['endpoints']],
+        'sound': {'probed': sound.get('probed'), 'routes': sorted(sound.get('routes') or {}),
+                  'assetforge': {'found': af.get('found'), 'ready': af.get('ready')} if isinstance(af, dict) else None,
+                  'comfyui': [item.get('url') for item in sound['comfyui']] if sound.get('comfyui') else sound.get('comfyui')},
+        'sillytavern': {'found': None if found is None else [item.get('path') for item in found[:5]],
+                        'more': max(0, len(found) - 5) if found else 0},
+        'url': report['url'],
+        'warnings': report['warnings'][:10],
+    }
+
+
 def format_capabilities(report: dict[str, Any]) -> str:
     lines = [f"Story Forge {report['version']} capabilities"]
     lines.append('Commands:')
@@ -3112,8 +3179,12 @@ def verify_plan(root: Path, quick: bool, which: Callable[[str], str | None],
                                  'to run node --test tests/', 'requested': False}
     plan.append({'check': 'engine', 'command': [node or 'node', '--test', 'tests/'], 'skip': engine_skip})
     server_skip = None if (tests / 'server').is_dir() else {'reason': no_tests, 'requested': False}
-    plan.append({'check': 'server', 'command': [sys.executable, '-I', '-m', 'unittest', 'discover', '-s', 'tests/server',
-                                                '-p', 'test_*.py'], 'skip': server_skip})
+    discover = [sys.executable, '-I', '-m', 'unittest', 'discover', '-s', 'tests/server']
+    # One process per test file: the files isolate their ports (0) and temp folders, so the suite
+    # costs its slowest file instead of the sum. CI keeps the single discover run as the parity check.
+    files = sorted(p.name for p in (tests / 'server').glob('test_*.py')) if not server_skip else []
+    plan.append({'check': 'server', 'command': [*discover, '-p', 'test_*.py'], 'skip': server_skip,
+                 'shards': [[*discover, '-p', name] for name in files] if len(files) > 1 else None})
     smoke_skip = None
     if quick:
         smoke_skip = {'reason': '--quick skips the headless browser self-test', 'requested': True}
@@ -3169,34 +3240,72 @@ def summarize_check(check: str, code: int, output: str) -> tuple[str, str]:
     return summary[:300], cause[:300]
 
 
+def summarize_shards(check: str, results: list[tuple[str, int, str]]) -> tuple[int, str, str]:
+    """(exit code, summary, cause) of one check run as several processes [(file, code, output)].
+    The counts are summed; the first failing shard (in file order) gives the cause."""
+    if len(results) == 1:
+        _, code, output = results[0]
+        return (code, *summarize_check(check, code, output))
+    total = 0
+    skipped = 0
+    for _, _, output in results:
+        ran = re.search(r'^Ran (\d+) tests? in ', output, re.M)
+        total += int(ran.group(1)) if ran else 0
+        skips = re.search(r'^(?:OK|FAILED)\b.*?skipped=(\d+)', output, re.M)
+        skipped += int(skips.group(1)) if skips else 0
+    failing = [(name, code, output) for name, code, output in results if code != 0]
+    code = failing[0][1] if failing else 0
+    state = f"FAILED ({', '.join(name for name, _, _ in failing)})" if failing else 'OK'
+    summary = f'Ran {total} tests in {len(results)} files, {state}' + (f' (skipped={skipped})' if skipped else '')
+    cause = ''
+    if failing:
+        name, first_code, output = failing[0]
+        cause = f'{name}: ' + (summarize_check(check, first_code, output)[1] or f'exit {first_code}')
+    return code, summary[:300], cause[:300]
+
+
 def run_verify(root: Path | str = REPO_ROOT, quick: bool = False,
                runner: Callable[[list[str], Path, float], tuple[int, str]] | None = None,
                which: Callable[[str], str | None] | None = None,
                browser_finder: Callable[[], str | None] | None = None,
-               jobs: int = 3) -> dict[str, Any]:
-    """Run the gates (in parallel; each suite isolates its temp folders and ports) and give one verdict."""
+               jobs: int | None = None) -> dict[str, Any]:
+    """Run the gates (in parallel; each suite isolates its temp folders and ports) and give one verdict.
+    A check with shards (the server suite, one process per file) runs them in the same pool and
+    reports one row."""
     import concurrent.futures
     import shutil
     root = Path(root)
     runner = runner or run_subprocess
     plan = verify_plan(root, quick, which or shutil.which, browser_finder or find_browser)
+    tasks = [(item['check'], command) for item in plan if not item['skip']
+             for command in (item.get('shards') or [item['command']])]
 
-    def run(item: dict[str, Any]) -> dict[str, Any]:
+    def run_task(task: tuple[str, list[str]]) -> tuple[str, int, str, float]:
+        check, command = task
+        started = time.perf_counter()
+        code, output = runner(command, root, VERIFY_TIMEOUTS.get(check, 900))
+        return command[-1], code, output, time.perf_counter() - started
+
+    workers = jobs if jobs else min(len(tasks), max(3, os.cpu_count() or 3))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        results = list(pool.map(run_task, tasks))
+
+    checks = []
+    for item in plan:
         row = {'check': item['check'], 'command': ' '.join(Path(item['command'][0]).name if i == 0 else part
                                                             for i, part in enumerate(item['command']))}
+        if item.get('shards'):
+            row['command'] += f" (one process per file, {len(item['shards'])} files)"
         if item['skip']:
             row.update(status='skip', exit=None, seconds=0.0, summary='', reason=item['skip']['reason'],
                        requested=item['skip']['requested'])
-            return row
-        started = time.perf_counter()
-        code, output = runner(item['command'], root, VERIFY_TIMEOUTS.get(item['check'], 900))
-        summary, cause = summarize_check(item['check'], code, output)
+            checks.append(row)
+            continue
+        mine = [result for task, result in zip(tasks, results) if task[0] == item['check']]
+        code, summary, cause = summarize_shards(item['check'], [(name, c, out) for name, c, out, _ in mine])
         row.update(status='pass' if code == 0 else 'fail', exit=code,
-                   seconds=round(time.perf_counter() - started, 1), summary=summary, reason=cause)
-        return row
-
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
-        checks = list(pool.map(run, plan))
+                   seconds=round(max(seconds for *_, seconds in mine), 1), summary=summary, reason=cause)
+        checks.append(row)
     failures = [{'check': c['check'], 'cause': c['reason'] or f"exit {c['exit']}"} for c in checks if c['status'] == 'fail']
     unavailable = [c for c in checks if c['status'] == 'skip' and not c.get('requested')]
     verdict = 'fail' if failures else ('incomplete' if unavailable else 'pass')
@@ -3329,7 +3438,10 @@ def cmd_doctor(args: Any, out: Any = None) -> int:
 
 
 def cmd_capabilities(args: Any, out: Any = None) -> int:
-    emit(capabilities_report(args.app or DEFAULT_APP_DIR, probe=not args.no_probe), args.json, format_capabilities, out)
+    report = capabilities_report(args.app or DEFAULT_APP_DIR, probe=not args.no_probe)
+    if args.json and not args.full:
+        report = capabilities_summary(report)
+    emit(report, args.json, format_capabilities, out)
     return 0
 
 
@@ -3396,7 +3508,8 @@ def build_parser() -> Any:
     doctor.add_argument('--library', help='library folder to check')
     doctor.add_argument('--app', help=argparse.SUPPRESS)
     caps = add('capabilities', 'what this version can do, read from the code')
-    caps.add_argument('--json', action='store_true', help='print one JSON object')
+    caps.add_argument('--json', action='store_true', help='print one JSON object (the summary, under 8 KB)')
+    caps.add_argument('--full', action='store_true', help='with --json: every field of every row')
     caps.add_argument('--no-probe', action='store_true', help='do not probe the local model and image servers')
     caps.add_argument('--app', help=argparse.SUPPRESS)
     route = add('route', 'map a plain request to the view, the doc and the first step')
@@ -3411,10 +3524,19 @@ def build_parser() -> Any:
     return parser
 
 
-def report_usage_error(exc: UsageError, as_json: bool) -> int:
+def usage_envelope(exc: UsageError, command: str | None = None) -> dict[str, Any]:
+    """The --json usage error: what was wrong, how to fix it, and the exact command to run next."""
+    if command:
+        fix = f'see the options of {command}: python server/storyforge.py {command} --help'
+    else:
+        fix = 'name a command (serve, doctor, capabilities, route, verify, version): python server/storyforge.py --help'
+    return {'ok': False, 'error': {'code': 'usage', 'message': str(exc), 'example': exc.example},
+            'fix': fix, 'next': exc.example}
+
+
+def report_usage_error(exc: UsageError, as_json: bool, command: str | None = None) -> int:
     if as_json:
-        print(json.dumps({'ok': False, 'error': {'code': 'usage', 'message': str(exc), 'example': exc.example}}),
-              flush=True)
+        print(json.dumps(usage_envelope(exc, command)), flush=True)
     else:
         print(f'error: {exc}\nexample: {exc.example}\nhelp: python server/storyforge.py <command> --help',
               file=sys.stderr, flush=True)
@@ -3449,7 +3571,7 @@ def main(argv: list[str] | None = None, opener: Callable[[str], Any] | None = No
         command = next((arg for arg in argv if arg in EXAMPLES and arg != 'storyforge'), None)
         if command and exc.example == EXAMPLES['storyforge']:
             exc.example = EXAMPLES[command]
-        return report_usage_error(exc, as_json)
+        return report_usage_error(exc, as_json, command)
 
 
 if __name__ == '__main__':
