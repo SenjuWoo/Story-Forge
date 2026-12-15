@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/presentation/hero.png" alt="Story Forge banner: three painted worlds side by side, a fogbound harbour with a lighthouse, a drowned neon city and a candlelit throne hall, under the line 'A dark room with one lit page in it.'" width="100%">
+  <img src="https://raw.githubusercontent.com/SenjuWoo/Story-Forge/main/docs/presentation/hero.png" alt="Story Forge banner: three painted worlds side by side, a fogbound harbour with a lighthouse, a drowned neon city and a candlelit throne hall, under the line 'A dark room with one lit page in it.'" width="100%">
 </p>
 
 <p align="center">
@@ -16,8 +16,8 @@
   <a href="#a-short-tour">Tour</a> ·
   <a href="#where-the-words-and-pictures-come-from">Models</a> ·
   <a href="#the-same-character-in-every-picture">Consistent characters</a> ·
-  <a href="docs/CHAT.md">Chat</a> ·
-  <a href="docs/SETUP.md">Setup</a> ·
+  <a href="https://github.com/SenjuWoo/Story-Forge/blob/main/docs/CHAT.md">Chat</a> ·
+  <a href="https://github.com/SenjuWoo/Story-Forge/blob/main/docs/SETUP.md">Setup</a> ·
   <a href="#commands">Commands</a> ·
   <a href="#verified-and-not">Verified, and not</a> ·
   <a href="#troubleshooting">Troubleshooting</a>
@@ -76,21 +76,21 @@ rating and preset choices are yours.
 - **Living scenes.** The scene picture behaves like a living wallpaper: clouds drift, water
   ripples, lamps glow, and it reacts to the story as you read: lightning flashes the sky, a
   —SLAM— shakes the frame, the lights go out, rain starts. No video model, no GPU job.
-  [`docs/LIVING.md`](docs/LIVING.md).
+  [`docs/LIVING.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/docs/LIVING.md).
 - **Scene music, sound effects, clips.** Short themes from ACE-Step on your ComfyUI, effects from
   AssetForge for the sounds written into replies (cached, generated once), and looping clips where
-  a video model exists. Off by default; one GPU job at a time. [`docs/AUDIO.md`](docs/AUDIO.md).
+  a video model exists. Off by default; one GPU job at a time. [`docs/AUDIO.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/docs/AUDIO.md).
 - **OLED-first.** True black, one warm accent, serif page.
 - **Yours.** Stories are plain JSON in a folder on your disk. No telemetry, no sign-up, no server of
   ours. Keys stay in your browser.
 - **Nothing to install** beyond Python. No Node, no build step, no packages.
 
 <p align="center">
-  <img src="docs/presentation/home.jpg" alt="The Home screen on a black background under the line 'What do you want to do tonight?': Chat, Group chat and Adventure on the left, Write a story and Simulate on the right, then a shelf of painted character cards (Edda Vane, Ines Okafor, Maren Holt, Tobias Renn) with a line on each." width="100%">
+  <img src="https://raw.githubusercontent.com/SenjuWoo/Story-Forge/main/docs/presentation/home.jpg" alt="The Home screen on a black background under the line 'What do you want to do tonight?': Chat, Group chat and Adventure on the left, Write a story and Simulate on the right, then a shelf of painted character cards (Edda Vane, Ines Okafor, Maren Holt, Tobias Renn) with a line on each." width="100%">
 </p>
 
 <p align="center">
-  <img src="docs/presentation/chats.jpg" alt="The Chats page, 'Who do you want to talk to?': New chat, Group chat, Import a card and Bring my SillyTavern, a search box, the recent group chat 'Lanterns at the Gull' with its last line, and below it the characters you can chat with; the rail on the left groups an open world's views under Chat, Story and World." width="100%">
+  <img src="https://raw.githubusercontent.com/SenjuWoo/Story-Forge/main/docs/presentation/chats.jpg" alt="The Chats page, 'Who do you want to talk to?': New chat, Group chat, Import a card and Bring my SillyTavern, a search box, the recent group chat 'Lanterns at the Gull' with its last line, and below it the characters you can chat with; the rail on the left groups an open world's views under Chat, Story and World." width="100%">
 </p>
 
 ## Install
@@ -115,12 +115,12 @@ best one with a model, proves it with a test line and a test picture, and you pr
 With nothing installed it uses the free route. The same check lives in Settings:
 
 <p align="center">
-  <img src="docs/presentation/setup.jpg" alt="Settings, Models tab, Setup box: three lines, Words, Pictures and Voice, each saying in plain words what is in use and whether it works, a Change button on each, and the buttons Check everything again and Bring my SillyTavern." width="100%">
+  <img src="https://raw.githubusercontent.com/SenjuWoo/Story-Forge/main/docs/presentation/setup.jpg" alt="Settings, Models tab, Setup box: three lines, Words, Pictures and Voice, each saying in plain words what is in use and whether it works, a Change button on each, and the buttons Check everything again and Bring my SillyTavern." width="100%">
 </p>
 
 Then type a line and press **Forge**, bring your
 SillyTavern library over, or open a starter world: five ship with the app, three of them fully
-illustrated. Step by step: [`docs/SETUP.md`](docs/SETUP.md).
+illustrated. Step by step: [`docs/SETUP.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/docs/SETUP.md).
 
 `python server/storyforge.py doctor` checks the setup and names the fix for anything it finds. The
 `app/` folder also works as a plain static site (stories are then kept in the browser, and local
@@ -129,7 +129,7 @@ servers are out of reach).
 ## A short tour
 
 <p align="center">
-  <img src="docs/presentation/write.jpg" alt="The Write view: chapter list on the left, a serif manuscript page in the middle with the continue bar under it, and the outline beats on the right." width="100%">
+  <img src="https://raw.githubusercontent.com/SenjuWoo/Story-Forge/main/docs/presentation/write.jpg" alt="The Write view: chapter list on the left, a serif manuscript page in the middle with the continue bar under it, and the outline beats on the right." width="100%">
 </p>
 
 | | |
@@ -138,7 +138,7 @@ servers are out of reach).
 | **Forge** | One box: type an idea, drop a picture, or press *Surprise me*. Pick genres, rating, style, cast size. The world assembles stage by stage; skip a stage or stop and keep what was made. |
 | **Write** | Chapters and an outline. Continue with an optional steer, write a beat, regenerate with versions you can flip through. Select text to rewrite, describe with the five senses, expand, shorten or run your own tools; nothing is replaced until you say so. Brainstorm, twists, feedback, illustrations. Export to Markdown, text, HTML or EPUB. |
 | **Reader** | Immersive mode: the illustration behind the text moves, a voice reads to you, rain or fire plays underneath. |
-| **Play** | Step inside. An adventure with a narrator, a chat with one character, or a group where everyone answers as themselves and you choose who speaks next (or let them keep talking). Edit, swipe, regenerate, branch, checkpoint, hide, *Write for me*, fix the format, rewrite, check continuity, ask out of character, take it to a voice call. Adventures can be games: dice, sheets, a party panel and hot-seat co-op ([`docs/RPG.md`](docs/RPG.md)). Messages or a visual-novel Stage; faces blink and talk; the background follows the scene; pictures arrive on their own if you like. Guide and the "Coming from SillyTavern" table: [`docs/CHAT.md`](docs/CHAT.md). |
+| **Play** | Step inside. An adventure with a narrator, a chat with one character, or a group where everyone answers as themselves and you choose who speaks next (or let them keep talking). Edit, swipe, regenerate, branch, checkpoint, hide, *Write for me*, fix the format, rewrite, check continuity, ask out of character, take it to a voice call. Adventures can be games: dice, sheets, a party panel and hot-seat co-op ([`docs/RPG.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/docs/RPG.md)). Messages or a visual-novel Stage; faces blink and talk; the background follows the scene; pictures arrive on their own if you like. Guide and the "Coming from SillyTavern" table: [`docs/CHAT.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/docs/CHAT.md). |
 | **Visual novel** | A stage with living backgrounds, cut-out character sprites with expressions, a typewriter text box and branching choices. Build one from a chapter or a play session, paint what is missing, export a standalone player as one HTML file. |
 | **Manga** | Pages with real panel layouts, lettered balloons you can drag, panel art, right-to-left reading, PNG and CBZ export. |
 | **World** | The cast lives: schedules, a map of places inside places, talk, memory, changes of heart. At city scale and up, factions and crowds act too: treaties, wars, elections, shortages. Pick the scale (house, company, town, city, country, world) and your part: *Watch*, *Live in it*, *Lead it* as CEO, mayor, ruler or sovereign, or *Play god* with weather, disasters, miracles, time skips, checkpoints and rewind. Works with a model or on rules alone, with a hard cap on model calls. |
@@ -147,26 +147,26 @@ servers are out of reach).
 | **Gallery** | Every picture of a story, alive, with how it was made, *Same again*, *Variation* and *Bring this picture to life*. |
 
 <p align="center">
-  <img src="docs/presentation/vn.jpg" alt="The visual novel stage: a painted pub interior as the background, a cut-out character sprite standing in front of it and a text box with the line being spoken." width="100%">
+  <img src="https://raw.githubusercontent.com/SenjuWoo/Story-Forge/main/docs/presentation/vn.jpg" alt="The visual novel stage: a painted pub interior as the background, a cut-out character sprite standing in front of it and a text box with the line being spoken." width="100%">
 </p>
 
 <p align="center">
-  <img src="docs/presentation/play-stage.jpg" alt="A group chat in the Stage layout: the painted pub fills the view, three cut-out characters stand in it with the one who is speaking in front and the other two dimmed, her reply sits in a panel below, and under it are quick replies, the Do, Say and Story switch and the input box with the microphone, Write for me, suggest, continue and Send buttons." width="100%">
+  <img src="https://raw.githubusercontent.com/SenjuWoo/Story-Forge/main/docs/presentation/play-stage.jpg" alt="A group chat in the Stage layout: the painted pub fills the view, three cut-out characters stand in it with the one who is speaking in front and the other two dimmed, her reply sits in a panel below, and under it are quick replies, the Do, Say and Story switch and the input box with the microphone, Write for me, suggest, continue and Send buttons." width="100%">
 </p>
 
 <p align="center">
-  <img src="docs/presentation/codex.jpg" alt="The Codex: the entry list with small portraits on the left and a character sheet on the right, with her portrait, summary, identity fields and visual tags." width="49%">
-  <img src="docs/presentation/gallery.jpg" alt="The Gallery: a wall of the story's pictures, the cover, six places and four characters." width="49%">
+  <img src="https://raw.githubusercontent.com/SenjuWoo/Story-Forge/main/docs/presentation/codex.jpg" alt="The Codex: the entry list with small portraits on the left and a character sheet on the right, with her portrait, summary, identity fields and visual tags." width="49%">
+  <img src="https://raw.githubusercontent.com/SenjuWoo/Story-Forge/main/docs/presentation/gallery.jpg" alt="The Gallery: a wall of the story's pictures, the cover, six places and four characters." width="49%">
 </p>
 
 <p align="center">
-  <img src="docs/presentation/world.jpg" alt="The World view: a map of the town with the characters at their places, the event feed beside it and the clock controls." width="49%">
-  <img src="docs/presentation/manga.jpg" alt="The Manga view: a page with panels and lettered speech balloons." width="49%">
+  <img src="https://raw.githubusercontent.com/SenjuWoo/Story-Forge/main/docs/presentation/world.jpg" alt="The World view: a map of the town with the characters at their places, the event feed beside it and the clock controls." width="49%">
+  <img src="https://raw.githubusercontent.com/SenjuWoo/Story-Forge/main/docs/presentation/manga.jpg" alt="The Manga view: a page with panels and lettered speech balloons." width="49%">
 </p>
 
 <p align="center">
-  <img src="docs/presentation/world-scales.jpg" alt="Starting a world: the cast and places that will live in it, and the five sizes to choose from, House, Town, City, Country and World, each with a line on what its clock and events are like; Country is selected." width="49%">
-  <img src="docs/presentation/world-country.jpg" alt="A country running on rules alone in Play god mode: a zoomable map of regions with the capital and its five named people, the god tools beside it, and the Society panel listing each faction with bars for treasury, food, force and influence, its last move and its stance toward the others, one pair marked at war." width="49%">
+  <img src="https://raw.githubusercontent.com/SenjuWoo/Story-Forge/main/docs/presentation/world-scales.jpg" alt="Starting a world: the cast and places that will live in it, and the five sizes to choose from, House, Town, City, Country and World, each with a line on what its clock and events are like; Country is selected." width="49%">
+  <img src="https://raw.githubusercontent.com/SenjuWoo/Story-Forge/main/docs/presentation/world-country.jpg" alt="A country running on rules alone in Play god mode: a zoomable map of regions with the capital and its five named people, the god tools beside it, and the Society panel listing each faction with bars for treasury, food, force and influence, its last move and its stance toward the others, one pair marked at war." width="49%">
 </p>
 
 ## The same character in every picture
@@ -190,11 +190,11 @@ changes. This sheet is one click in the Codex, *Paint missing*, on a starter cha
 pictures in about 80 seconds on an RTX 4080 SUPER through SwarmUI.
 
 <p align="center">
-  <img src="docs/presentation/consistency.jpg" alt="Ten face crops of the same auburn-haired woman, labelled neutral, happy, sad, angry, surprised, flustered, smug, afraid, heated and tired: the same face, freckles and hair in every one, a different expression in each." width="100%">
+  <img src="https://raw.githubusercontent.com/SenjuWoo/Story-Forge/main/docs/presentation/consistency.jpg" alt="Ten face crops of the same auburn-haired woman, labelled neutral, happy, sad, angry, surprised, flustered, smug, afraid, heated and tired: the same face, freckles and hair in every one, a different expression in each." width="100%">
 </p>
 
 Each picture keeps its full record (model, seed, sampler, steps, prompt, starting picture), so the
-Gallery can paint it again exactly or make a variation. Details: [`docs/IMAGES.md`](docs/IMAGES.md).
+Gallery can paint it again exactly or make a variation. Details: [`docs/IMAGES.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/docs/IMAGES.md).
 
 ## Where the words and pictures come from
 
@@ -215,7 +215,7 @@ Gallery can paint it again exactly or make a variation. Details: [`docs/IMAGES.m
 | OpenRouter | paid | no | Image models through your key. |
 
 <p align="center">
-  <img src="docs/presentation/settings-pictures.jpg" alt="Settings, Pictures section: SwarmUI chosen as the image provider, the model list read from the server, the image profile and sampling fields, and a finished test picture of a lighthouse with its time, model and seed." width="100%">
+  <img src="https://raw.githubusercontent.com/SenjuWoo/Story-Forge/main/docs/presentation/settings-pictures.jpg" alt="Settings, Pictures section: SwarmUI chosen as the image provider, the model list read from the server, the image profile and sampling fields, and a finished test picture of a lighthouse with its time, model and seed." width="100%">
 </p>
 
 *Look for local servers* finds a running SwarmUI, ComfyUI or Automatic1111 and sets it up. With the
@@ -240,8 +240,8 @@ Every command takes `--json`. `storyforge` is `StoryForge.cmd` on Windows, or
 
 - Start with `python server/storyforge.py capabilities --json`: it is generated from the code, so it
   is never behind it. `route --json "<task>"` names the view, file or document for a task.
-- [`AGENTS.md`](AGENTS.md) is the runbook: rules, gates and where things live.
-  [`docs/SPEC.md`](docs/SPEC.md) is the contract.
+- [`AGENTS.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/AGENTS.md) is the runbook: rules, gates and where things live.
+  [`docs/SPEC.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/docs/SPEC.md) is the contract.
 - `app/js/core/` is DOM-free and runs in Node. Prompt text lives in `app/js/data/`; code imports it.
 - Done means `python server/storyforge.py verify --json` says `pass`.
 
@@ -250,13 +250,13 @@ Every command takes `--json`. `storyforge` is `StoryForge.cmd` on Windows, or
 Under the launcher, everything is plain JSON in `library/` next to the app (change it with
 `--library PATH`). Each save keeps the previous version beside it. Export one story or the whole
 library from the app at any time. Keys stay in your browser's local storage; they are never written
-into stories, exports, the library folder or logs. [`SECURITY.md`](SECURITY.md) lists every host the
+into stories, exports, the library folder or logs. [`SECURITY.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/SECURITY.md) lists every host the
 app can reach and how to report a problem.
 
 ## Verified, and not
 
-Run for real, with the evidence in [`docs/EVIDENCE.md`](docs/EVIDENCE.md) and
-[`docs/IMAGES.md`](docs/IMAGES.md):
+Run for real, with the evidence in [`docs/EVIDENCE.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/docs/EVIDENCE.md) and
+[`docs/IMAGES.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/docs/IMAGES.md):
 
 - A whole story through AI Horde with no key, in a browser through the launcher: forge (with the
   tab closed mid-run and the draft resumed), write, continue, outline, play, and a chapter adapted
@@ -308,20 +308,20 @@ python tests/e2e/smoke.py
 
 The third starts the server, opens the app in headless Edge or Chrome with `?selftest=1` and drives
 the real interface against the offline demo. `storyforge verify` runs all three and adds the
-release check. More in [`docs/TESTING.md`](docs/TESTING.md).
+release check. More in [`docs/TESTING.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/docs/TESTING.md).
 
 ## Layout
 
 | Path | What |
 |---|---|
 | `app/` | the whole product: HTML, CSS, ES modules, starter art |
-| `app/js/core/` | engines, DOM-free ([`docs/API.md`](docs/API.md), [`docs/API-WORLD.md`](docs/API-WORLD.md)) |
+| `app/js/core/` | engines, DOM-free ([`docs/API.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/docs/API.md), [`docs/API-WORLD.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/docs/API-WORLD.md)) |
 | `app/js/data/` | every built-in prompt, preset, style and starter world |
-| `app/js/ui/` | the interface ([`docs/SHELL.md`](docs/SHELL.md), [`docs/UI.md`](docs/UI.md), [`docs/LIVING.md`](docs/LIVING.md)) |
-| `server/storyforge.py` | launcher, library, proxy, CLI ([`docs/SERVER.md`](docs/SERVER.md)) |
-| `tools/` | version bump and reproducible release build ([`docs/UPDATING.md`](docs/UPDATING.md)) |
+| `app/js/ui/` | the interface ([`docs/SHELL.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/docs/SHELL.md), [`docs/UI.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/docs/UI.md), [`docs/LIVING.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/docs/LIVING.md)) |
+| `server/storyforge.py` | launcher, library, proxy, CLI ([`docs/SERVER.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/docs/SERVER.md)) |
+| `tools/` | version bump and reproducible release build ([`docs/UPDATING.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/docs/UPDATING.md)) |
 | `tests/` | engine, server and interface tests |
-| `docs/` | the contract ([`docs/SPEC.md`](docs/SPEC.md)), references, evidence, [`DECISIONS.md`](DECISIONS.md) |
+| `docs/` | the contract ([`docs/SPEC.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/docs/SPEC.md)), references, evidence, [`DECISIONS.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/DECISIONS.md) |
 
 ## Licence
 

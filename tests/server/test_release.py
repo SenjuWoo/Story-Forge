@@ -229,6 +229,73 @@ class PublicTextTests(unittest.TestCase):
         self.assertIn('SenjuWoo', (REPO / 'README.md').read_text(encoding='utf-8'))
 
 
+REPO_URLS = ('https://github.com/SenjuWoo/Story-Forge/blob/main/',
+             'https://raw.githubusercontent.com/SenjuWoo/Story-Forge/main/')
+LINK_RE = re.compile(r'\]\(([^)\s]+)\)|\b(?:src|href)="([^"]+)"')
+REPO_LINK_RE = re.compile(r'\[[^\]]*\]\((?:' + '|'.join(re.escape(u) for u in REPO_URLS) + r')[^)\s]+\)')
+BACKTICK_FILE_RE = re.compile(r'`([A-Za-z0-9_./-]+\.[A-Za-z0-9]+)`')
+
+
+def tracked_files() -> set[str]:
+    out = subprocess.run(['git', '-C', str(REPO), '-c', 'core.quotepath=off', 'ls-files', '-z'],
+                         capture_output=True, check=True).stdout
+    return {rel for rel in out.decode('utf-8').split('\0') if rel}
+
+
+def readme_reference_problems(readme: str, shipped: set[str], tracked: set[str]) -> list[str]:
+    """Every markdown link, <img src> and <a href> target, and every repository file named in
+    backticks, is either a file the zip carries or an absolute GitHub URL of a tracked file.
+    Anchors, mailto and other hosts pass. A relative link to a file the zip lacks is a dead link
+    for a zip user, so it is a problem even when the file exists in the repository."""
+    problems = []
+    for match in LINK_RE.finditer(readme):
+        target = (match.group(1) or match.group(2)).split('#')[0]
+        if not target or re.match(r'^(mailto:|data:)', target):
+            continue
+        repo_url = next((u for u in REPO_URLS if target.startswith(u)), None)
+        if repo_url:
+            if target[len(repo_url):] not in tracked:
+                problems.append(f'{target}: GitHub URL of a file the repository does not track')
+        elif re.match(r'^[a-z]+:', target, re.I):
+            continue  # another host
+        elif target not in shipped:
+            problems.append(f'{target}: relative link to a file the release zip does not carry')
+    # A file named in backticks outside a link to GitHub is something the zip user is told to open.
+    for name in BACKTICK_FILE_RE.findall(REPO_LINK_RE.sub('', readme)):
+        if name in tracked and name not in shipped:
+            problems.append(f'{name}: named in the README, not in the release zip and not linked on GitHub')
+    return problems
+
+
+def payload_of(tracked: set[str]) -> set[str]:
+    return {rel for rel in tracked if br.in_payload(rel)}
+
+
+class ReadmeReferenceTests(unittest.TestCase):
+    def test_a_relative_docs_link_or_image_fails_and_a_github_url_passes(self):
+        tracked = {'README.md', 'LICENSE', 'StoryForge.cmd', 'docs/CHAT.md', 'docs/presentation/hero.png',
+                   'AGENTS.md', 'server/storyforge.py'}
+        shipped = payload_of(tracked)
+        bad = ('<img src="docs/presentation/hero.png" alt="x">\n<a href="docs/CHAT.md">Chat</a>\n'
+               '[`AGENTS.md`](AGENTS.md)\nOpen `docs/CHAT.md`.\n'
+               '[x](https://github.com/SenjuWoo/Story-Forge/blob/main/docs/GONE.md)\n')
+        problems = readme_reference_problems(bad, shipped, tracked)
+        self.assertEqual(len(problems), 6, problems)  # img, href, link, two backtick names, missing URL
+        good = ('<img src="https://raw.githubusercontent.com/SenjuWoo/Story-Forge/main/docs/presentation/hero.png">\n'
+                '<a href="https://github.com/SenjuWoo/Story-Forge/blob/main/docs/CHAT.md">Chat</a>\n'
+                '[`AGENTS.md`](https://github.com/SenjuWoo/Story-Forge/blob/main/AGENTS.md#rules)\n'
+                '<a href="LICENSE">l</a> <a href="#install">i</a> [`server/storyforge.py`](server/storyforge.py)\n'
+                'Run `StoryForge.cmd`. [AI Horde](https://aihorde.net/)\n')
+        self.assertEqual(readme_reference_problems(good, shipped, tracked), [])
+
+    @unittest.skipUnless(GIT and (REPO / '.git').exists(), 'not a Git checkout')
+    def test_the_real_readme_names_only_shipped_files_or_github_urls(self):
+        tracked = tracked_files()
+        readme = (REPO / 'README.md').read_text(encoding='utf-8')
+        self.assertEqual(readme_reference_problems(readme, payload_of(tracked), tracked), [])
+        self.assertIn('https://raw.githubusercontent.com/SenjuWoo/Story-Forge/main/docs/presentation/hero.png', readme)
+
+
 class RealTreeTests(unittest.TestCase):
     def test_builds_identically_and_the_archive_passes_its_own_doctor(self):
         reason = real_tree_ready()
@@ -243,15 +310,10 @@ class RealTreeTests(unittest.TestCase):
                 self.assertIn(rel, paths)
             self.assertTrue(all(br.in_payload(p) for p in paths))
             self.assertFalse(any(p.startswith(('tests/', 'docs/', 'tools/')) for p in paths))
-            # Every product file the shipped README names (what a zip user runs or opens) is in the
-            # zip. Its docs/ links point at the repository on GitHub, by design (docs/ never ships).
+            # Every file the shipped README names, links or shows is in the zip, or is an absolute
+            # GitHub URL of a file this repository tracks (docs/ never ships).
             readme = (REPO / 'README.md').read_text(encoding='utf-8')
-            named = {m for m in re.findall(r'`([A-Za-z0-9_./-]+\.(?:cmd|py|js|html|css|md))`', readme)
-                     if br.in_payload(m) or m in br.PAYLOAD_FILES}
-            self.assertIn('StoryForge.cmd', named)
-            self.assertIn('server/storyforge.py', named)
-            for rel in sorted(named):
-                self.assertIn(rel, paths, f'README names {rel}, which the release zip does not carry')
+            self.assertEqual(readme_reference_problems(readme, set(paths), tracked_files()), [])
             check = br.check_archive(Path(tmp) / report['archive'])
             self.assertTrue(check['ok'], check['problems'])
             self.assertEqual(check['doctor']['groups'], {'toolchain': True, 'payload': True, 'library': True,

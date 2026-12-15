@@ -26,6 +26,9 @@ test('every local link and picture in the documents exists', () => {
       ...[...text.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1])
     ];
     for (const t of targets) {
+      // An absolute link to this repository on GitHub (how the shipped README reaches docs/) names a real file.
+      const own = /^https:\/\/(?:github\.com\/SenjuWoo\/Story-Forge\/blob\/main|raw\.githubusercontent\.com\/SenjuWoo\/Story-Forge\/main)\/([^#?]+)/.exec(t);
+      if (own) { assert.ok(fs.existsSync(path.join(root, own[1])), `${doc} links to ${t}, which does not exist`); continue; }
       if (/^(https?:|mailto:|#|data:)/.test(t) || /[<>{}*$`'\s]/.test(t) || !/[./]/.test(t)) continue; // not a file link
       const file = t.split('#')[0];
       if (!file) continue;

@@ -23,6 +23,10 @@
 - `storyforge --help` (and `-h`, `/?`) lists every command instead of only `serve`'s options, and
   `storyforge --json` or `--version` as the first argument answers through the CLI instead of
   starting the launcher (which could stop on a "press any key" pause).
+- The README in the release zip no longer has dead links and broken pictures: its links to the
+  guides, `AGENTS.md`, `SECURITY.md` and `DECISIONS.md` and its screenshots are absolute GitHub
+  URLs, since `docs/` never ships. A release test fails when the README links, shows or names a
+  file that is neither in the zip nor a tracked file on GitHub.
 
 ## 0.5.1
 
