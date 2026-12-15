@@ -14,18 +14,17 @@
   `verify --json`.
 - **Release**: the one path is the Releases section of `AGENTS.md`.
 - **Logs**: `logs/storyforge.log` (server, rotates at about 1 MB). User data: `library/` (git-ignored).
-- **Last known good**: tag and release `v0.5.1` @ `af3f7fe` (CI, CodeQL and release-verify green;
-  0 open alerts; release assets match `SHA256SUMS`).
+- **Last known good**: tag and release `v0.6.0` @ `8feb84c` (CI, CodeQL and release-verify green;
+  0 open alerts; release assets match `SHA256SUMS` and a local rebuild byte for byte).
 
 ## NEXT ACTION
-- Release 0.6.0 by the AGENTS.md release path (built and verified locally, not pushed).
-- Then PLAN.md rows in order: T66 (Hermes look check, needs the GPU free), T68 (a first-load
+- PLAN.md rows in order: T66 (Hermes look check, needs the GPU free), T68 (a first-load
   module failure seen once), T67 (the pre-0.5.0 library backup, owner's call).
 - Not run for real: the list in `docs/EVIDENCE.md` ("Not run for real").
 
 ## Done
 - 0.1.0-0.5.1: see `CHANGELOG.md` (and `git log`).
-- 0.6.0 (not yet tagged): `storyforge --help` shows every command, bounded `capabilities --json`
+- 0.6.0 (released): `storyforge --help` shows every command, bounded `capabilities --json`
   with `--full`, usage errors carry `fix` and `next`, doctor names configured paths that are gone,
   verify runs the server suite one process per file, STATE/PLAN trimmed to current truth, README
   shots of Home and Chats retaken from the running app (headless Edge, offline demo).
