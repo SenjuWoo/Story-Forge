@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.0
+
+### Added
+- `capabilities --json --full` gives every field of every row; plain `capabilities --json` is now a
+  summary under 8 KB (command options, ids, kinds and URLs) with `"full": false` and the command
+  for the rest.
+- A usage error under `--json` also carries `fix` (how to put it right) and `next` (the exact
+  command to run next); stderr stays empty and the exit code stays 2.
+- `doctor` warns when `STORYFORGE_LIBRARY`, `ASSETFORGE` or `BACKROOM_FORGE` point at something
+  that is no longer there, with the fix. Warnings only: the forge stays ready.
+- `CLAUDE.md` points at `AGENTS.md`, the one home of the agent contract.
+
+### Changed
+- `verify` runs the server suite as one process per test file and reports it as one row (counts
+  summed, the first failing file named), so the gate takes about half the time.
+- `AGENTS.md` holds the one release path, ending with the check on this PC.
+- The README shows the current Home screen and the Chats page.
+
+### Fixed
+- `storyforge --help` (and `-h`, `/?`) lists every command instead of only `serve`'s options, and
+  `storyforge --json` or `--version` as the first argument answers through the CLI instead of
+  starting the launcher (which could stop on a "press any key" pause).
+
 ## 0.5.1
 
 ### Changed
