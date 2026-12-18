@@ -14,7 +14,7 @@
       "id": "asset-forge",
       "kind": "github-release",
       "source": "SenjuWoo/AssetForge",
-      "tested": "0.26.0",
+      "tested": "0.26.1",
       "adopt": "docs/AUDIO.md",
       "note": "Local sound-effect provider the launcher starts (--version, providers --json, init --json, run --json audio-sfx); version shows in the doctor sound line and in docs/EVIDENCE.md."
     },

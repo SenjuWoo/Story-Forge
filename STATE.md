@@ -29,7 +29,7 @@
   verify runs the server suite one process per file, STATE/PLAN trimmed to current truth, README
   shots of Home and Chats retaken from the running app (headless Edge, offline demo).
 - 2026-12-17 (no release, nothing shipped changed): `upstreams.json` brought level with the update
-  watch: AssetForge 0.26.0 and ComfyUI 0.49.0 (source now `Comfy-Org/ComfyUI`) tested and recorded
+  watch: AssetForge 0.26.1 (doctor sound line `AssetForge ready 0.26.1`, sound and CLI server tests 55 OK) and ComfyUI 0.49.0 (source now `Comfy-Org/ComfyUI`) tested and recorded
   in `docs/AUDIO.md` and `docs/EVIDENCE.md`; the AssetForge stand-in in `tests/server/` answers in
   the 0.26 shape. `verify` pass.
 
