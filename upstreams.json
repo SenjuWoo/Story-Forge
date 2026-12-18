@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "owner": "story-forge",
+  "upstreams": [
+    {
+      "id": "comfyui",
+      "kind": "github-release",
+      "source": "comfyanonymous/ComfyUI",
+      "tested": "0.45.0",
+      "adopt": "docs/AUDIO.md",
+      "note": "Music needs a ComfyUI with the ACE-Step 1.5 nodes; docs say tested with 0.45.0."
+    },
+    {
+      "id": "asset-forge",
+      "kind": "github-release",
+      "source": "SenjuWoo/AssetForge",
+      "tested": "0.11.2",
+      "adopt": "docs/AUDIO.md",
+      "note": "Local sound-effect provider the launcher starts; version shows in the doctor sound line and in docs/EVIDENCE.md."
+    },
+    {
+      "id": "ace-step",
+      "kind": "manual",
+      "source": "ACE-Step 1.5 (music model run through ComfyUI)",
+      "tested": "1.5",
+      "adopt": "docs/AUDIO.md",
+      "note": "Version shows in docs/AUDIO.md and in the model file name ace_step_1.5_turbo_aio.safetensors."
+    },
+    {
+      "id": "moss-soundeffect",
+      "kind": "manual",
+      "source": "MOSS-SoundEffect (sound-effect model used by the AssetForge audio-sfx provider)",
+      "tested": "v2",
+      "adopt": "docs/AUDIO.md",
+      "note": "Version named in the docs/AUDIO.md sound-effects table."
+    },
+    {
+      "id": "swarmui",
+      "kind": "manual",
+      "source": "SwarmUI (local image backend, default port 7801)",
+      "tested": "unpinned",
+      "adopt": "docs/IMAGES.md",
+      "note": "No version is documented."
+    },
+    {
+      "id": "stable-audio-open",
+      "kind": "manual",
+      "source": "Stable Audio Open (sound-effect model run through ComfyUI)",
+      "tested": "unpinned",
+      "adopt": "docs/AUDIO.md",
+      "note": "No version is documented."
+    }
+  ]
+}
