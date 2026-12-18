@@ -32,6 +32,10 @@
   watch: AssetForge 0.26.1 (doctor sound line `AssetForge ready 0.26.1`, sound and CLI server tests 55 OK) and ComfyUI 0.49.0 (source now `Comfy-Org/ComfyUI`) tested and recorded
   in `docs/AUDIO.md` and `docs/EVIDENCE.md`; the AssetForge stand-in in `tests/server/` answers in
   the 0.26 shape. `verify` pass.
+- 2026-12-18 (no release, `AGENTS.md` is not in the release archive): learning loop in `AGENTS.md`
+  (lesson-inbox judged on merits and closed with `lesson.py done`; findings for another owner go to
+  that owner by `lesson.py drop <owner>`). AGENTS.md sits 1 byte under the 6144-byte cap
+  `test_agent_contract_has_one_home_and_holds` enforces; that test and `consistency.test.js` pass.
 
 ## Open items
 - See PLAN.md.
