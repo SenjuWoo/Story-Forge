@@ -161,6 +161,22 @@ Found on the way:
 | A ComfyUI that SwarmUI started and left running after SwarmUI closed failed every sampler (the ACE-Step encoder, `KSampler`, `SwarmKSampler`) with `OSError: [Errno 22]`: its console is gone, so the progress bar cannot be written | The music runs above used the same install started as its own ComfyUI with its output in a log file. The app now explains this error and what to do (start SwarmUI again, start ComfyUI from a terminal, or set another address) |
 | A key reader took "banana" for B major | Only a mode may follow the root |
 
+### Update check: AssetForge 0.26.0 and ComfyUI 0.49.0 (2026-12-17)
+
+No sound or music was generated for this check (the card was shared); it covers the surface Story
+Forge talks to. Upstream notes read: AssetForge 0.12.0 to 0.26.1 (0.23.0 made `providers --json`
+a bounded list of `{id, available, version, path}` and added `fix`/`next` to `--json` errors,
+`error.message` kept), and the ComfyUI 0.45.0 to 0.49.0 compare (the ACE-Step 1.5 nodes, the
+audio save nodes, `ModelSamplingAuraFlow` and `/system_stats` unchanged; 0.49.0 adds the separate
+ACE Music Flash nodes).
+
+| What | Result |
+|---|---|
+| AssetForge 0.26.0, the published release zip (checksum matched), through `find_assetforge`, `assetforge_status`, `sound_report` and `ensure_sound_project` | Found and ready, version `0.26.0`, `audio-sfx` available, in 1.5 s; `init --json .` made the work project. |
+| The `run --json audio-sfx` argument list `run_sfx` builds, with `--dry-run` | Exit 0, stderr empty, recipe `audio-sfx` with `seconds` 3, `takes` 1, `seed` 7, ogg mono. A missing prompts file gives exit 2 and `error.message`, which the launcher reports. |
+| The installed AssetForge (0.26.1 build) through the same probe | Found and ready, version `0.26.1`. |
+| ComfyUI 0.49.0 (`comfyui_version` from `/system_stats`), started on CPU without custom nodes, with `detectAce` and `buildAceGraph` from Node | All-in-one turbo checkpoint found, `SaveAudioAdvanced`, 34 keys, 4 time signatures, 51 languages; every node and input of the 8-node graph is known to the server and every choice value is among its options. |
+
 ## Second opinion through the local Backroom forge (0.5.0)
 
 - **When**: 2026-12-08. **Route**: `reviewReply` (core/critic.js) from Node, the critic role on the

@@ -247,7 +247,7 @@ test('sound settings: GPU work off by default, scenes Living, clamped, unknown k
 function fakeLauncher({ ready = true, calls = [], status = 200 } = {}) {
   return async (url, opts = {}) => {
     calls.push({ url, method: opts.method || 'GET', body: opts.body ? JSON.parse(opts.body) : null });
-    if (url.endsWith('/api/sound')) return json({ app: 'storyforge', ok: true, assetforge: { found: true, ready, version: '0.11.2', reason: ready ? '' : 'no runtime' }, comfyui: [] });
+    if (url.endsWith('/api/sound')) return json({ app: 'storyforge', ok: true, assetforge: { found: true, ready, version: '0.26.0', reason: ready ? '' : 'no runtime' }, comfyui: [] });
     if (url.endsWith('/api/sound/sfx')) {
       if (status !== 200) return json({ error: { code: 'sfx_failed', message: 'it broke' } }, status);
       return new Response(new Uint8Array([0x4f, 0x67, 0x67, 0x53, 0, 2]), { status: 200, headers: { 'Content-Type': 'audio/ogg' } });

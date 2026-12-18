@@ -1,8 +1,8 @@
 """A stand-in for the AssetForge CLI (tests/server/test_sound.py). It records every argument list it
-gets in the folder FAKE_AF_LOG (one JSON file each) and answers like `assetforge` 0.11 does:
+gets in the folder FAKE_AF_LOG (one JSON file each) and answers like `assetforge` 0.26 does:
 
-  --version                 'assetforge 0.11.2'
-  providers --json          {"providers": [{"id": "audio-sfx", "available": <FAKE_AF_READY != '0'>}]}
+  --version                 'assetforge 0.26.0'
+  providers --json          {"schema": 1, "providers": [{"id": "audio-sfx", "available": <FAKE_AF_READY != '0'>, ...}], "full": false}
                             FAKE_AF_SLOW_PROVIDERS=<seconds> sleeps first (a full provider sweep)
   init --json .             writes assetforge.json in the current folder
   run --json audio-sfx ...  FAKE_AF_MODE: ok (default) | exit5 | fail | hang
@@ -24,11 +24,12 @@ if log:
     (Path(log) / f'{time.time_ns()}-{os.getpid()}.json').write_text(json.dumps({'argv': args, 'cwd': os.getcwd()}), encoding='utf-8')
 
 if args[:1] == ['--version']:
-    print('assetforge 0.11.2')
+    print('assetforge 0.26.0')
     sys.exit(0)
 if args[:1] == ['providers']:
     time.sleep(float(os.environ.get('FAKE_AF_SLOW_PROVIDERS') or 0))
-    print(json.dumps({'providers': [{'id': 'audio-sfx', 'available': os.environ.get('FAKE_AF_READY', '1') != '0'}]}))
+    print(json.dumps({'schema': 1, 'providers': [{'id': 'audio-sfx', 'available': os.environ.get('FAKE_AF_READY', '1') != '0',
+                                                 'version': '2.9.1+cu128', 'path': None}], 'full': False}))
     sys.exit(0)
 if args[:1] == ['init']:
     Path('assetforge.json').write_text('{"name": "fake"}', encoding='utf-8')
@@ -45,8 +46,9 @@ if args[:1] == ['run']:
         time.sleep(120)
         sys.exit(0)
     if mode == 'fail':
-        print(json.dumps({'error': {'code': 'gpu', 'message': 'GPU busy at C:\\Users\\someone\\models\\x.bin'}}))
-        sys.exit(3)
+        print(json.dumps({'schema': 1, 'error': {'code': 6, 'kind': 'run', 'message': 'GPU busy at C:\\Users\\someone\\models\\x.bin'},
+                      'fix': 'see the job log', 'next': 'assetforge status --last --json'}))
+        sys.exit(6)
     out = Path('assets') / asset / 'audio'
     out.mkdir(parents=True, exist_ok=True)
     (out / 'cue.ogg').write_bytes(b'OggS\x00\x02fake-' + json.dumps(prompts).encode('utf-8'))

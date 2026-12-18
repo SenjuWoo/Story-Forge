@@ -121,7 +121,7 @@ class SoundEndpointTests(SoundCase):
         status, _, data = self.call('GET', '/api/sound')
         self.assertEqual(status, 200)
         doc = json.loads(data)
-        self.assertEqual(doc['assetforge'], {'found': True, 'ready': True, 'version': '0.11.2', 'reason': ''})
+        self.assertEqual(doc['assetforge'], {'found': True, 'ready': True, 'version': '0.26.0', 'reason': ''})
         self.assertEqual(doc['comfyui'], [])
         self.assertNotIn(str(FAKE), data.decode())
 
@@ -259,7 +259,7 @@ class SoundReportTests(unittest.TestCase):
         finally:
             os.environ.pop('FAKE_AF_SLOW_PROVIDERS', None)
         af = report['assetforge']
-        self.assertEqual((af['found'], af['ready'], af['version']), (True, False, '0.11.2'))
+        self.assertEqual((af['found'], af['ready'], af['version']), (True, False, '0.26.0'))
         self.assertIn('did not answer within 1.5 s', af['reason'])
 
     def test_doctor_and_capabilities_report_sound_as_optional(self):
