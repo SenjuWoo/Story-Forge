@@ -39,6 +39,10 @@
 - 2026-12-18 (no release, nothing shipped changed): AssetForge 0.26.2 tested (upstream change is
   its AGENTS.md learning loop only); doctor sound line `AssetForge ready 0.26.2`, sound and CLI
   server tests 55 OK; `upstreams.json` bumped.
+- 2026-12-18 (no release, nothing shipped changed): AssetForge 0.27.0 tested (adds an audio-sfx
+  tail check, WARN by default; `run_sfx` already accepts exit 0 and 5 and reads only the audio
+  artifact). Live `run_sfx` through AssetForge 0.27.0 made a valid 1.25 s Vorbis take in 80 s;
+  sound and CLI server tests 55 OK; `upstreams.json` bumped.
 
 ## Open items
 - See PLAN.md.
