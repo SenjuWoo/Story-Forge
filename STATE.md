@@ -36,6 +36,9 @@
   (lesson-inbox judged on merits and closed with `lesson.py done`; findings for another owner go to
   that owner by `lesson.py drop <owner>`). AGENTS.md sits 1 byte under the 6144-byte cap
   `test_agent_contract_has_one_home_and_holds` enforces; that test and `consistency.test.js` pass.
+- 2026-12-18 (no release, nothing shipped changed): AssetForge 0.26.2 tested (upstream change is
+  its AGENTS.md learning loop only); doctor sound line `AssetForge ready 0.26.2`, sound and CLI
+  server tests 55 OK; `upstreams.json` bumped.
 
 ## Open items
 - See PLAN.md.
