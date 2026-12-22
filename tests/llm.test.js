@@ -390,7 +390,7 @@ test('listModels: OpenRouter mapping (free, moderated, vision, imageOutput, pric
   const by = Object.fromEntries(list.map((m) => [m.id, m]));
   assert.deepEqual(by['minimax/minimax-m4'], {
     id: 'minimax/minimax-m4', name: 'MiniMax: MiniMax M4', context: 1000000, maxOutput: 524288, free: false,
-    moderated: false, vision: true, imageOutput: false, pricePrompt: 0.8, priceCompletion: 3.1,
+    moderated: false, vision: true, reasons: false, imageOutput: false, pricePrompt: 0.8, priceCompletion: 3.1,
     description: 'Long-context multimodal model.', queue: null
   });
   assert.equal(by['openrouter/free'].free, true);
@@ -414,7 +414,7 @@ test('listModels: AI Horde shape with x_horde queue', async () => {
   assert.equal(list.length, 2);
   assert.deepEqual(list[0], {
     id: 'koboldcpp/L3-8B-Stheno-v3.2', name: 'koboldcpp/L3-8B-Stheno-v3.2', context: 2048, maxOutput: 256, free: true,
-    moderated: null, vision: false, imageOutput: false, pricePrompt: 0, priceCompletion: 0, description: '',
+    moderated: null, vision: false, reasons: false, imageOutput: false, pricePrompt: 0, priceCompletion: 0, description: '',
     queue: { workers: 1, queued: 512, eta: null }
   });
   assert.deepEqual(list[1].queue, { workers: 4, queued: 0, eta: 12 });

@@ -144,7 +144,7 @@ test('summary roll-up runs after a turn once history outgrows half the context',
   assert.equal(sum.updated, true);
   assert.equal(s.summary, 'Kit kept asking; Maren kept dodging.');
   assert.equal(s.summarizedUpTo, s.messages.length - 12);
-  assert.deepEqual(requests.map((r) => r.meta.task), ['play.turn', 'memory.summarize']);
+  assert.deepEqual([...new Set(requests.map((r) => r.meta.task))], ['play.turn', 'memory.summarize'], 'the roll-up follows the turn');
   // a failing roll-up never rejects
   const { ctx: bad } = scriptedContext(byTask({ 'play.turn': 'Ok.', 'memory.summarize': new LLMError('server') }), { settings: { contextBudget: 600 } });
   for (let i = 0; i < 20; i++) s.messages.push(newMsg('narrator', `More filler number ${i} about the harbour and its many quiet troubles.`));

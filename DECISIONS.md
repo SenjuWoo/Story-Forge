@@ -3,6 +3,15 @@
 Why Story Forge is the way it is. Newest first. A decision stays until a later entry replaces it;
 where a rule is enforced, the code or test is named.
 
+## 0.7.0
+
+- **Automatic context goes to 128k, not to the model's maximum.** 32k cut a story at 24,000 words
+  for models that read ten times that. 128k holds a whole novel; past it every turn on a paid
+  model costs real money and minutes, so more is a choice (Settings, a preset, a mode's size).
+- **Reply ceilings stay in the tasks.** They stop weak models from rambling. A reply that hits one
+  is asked for again with room, and a model that reasons starts with room, so a strong model is not
+  cut by a number sized for a small one.
+
 ## 0.6.0
 
 - **Records hold current truth only.** `STATE.md` keeps the version, the last known-good release,
@@ -116,7 +125,7 @@ where a rule is enforced, the code or test is named.
   previously decorative: a preset's max_tokens now sets the reply cap (caller > task ceiling >
   preset > passage length; WooJuice 40000 gives reasoning models room to think instead of
   answering empty), and a preset's max_context caps the call's context (the Settings context
-  budget still caps everything; an explicit preset size may exceed the automatic 32k cap).
+  budget still caps everything; an explicit preset size may exceed the automatic cap).
   Already equivalent: squash_system_messages (one system message by construction), streaming
   (provider capability), impersonate/continue/group nudges (tasks), world/scenario/personality
   formats (slot wrappers). Deliberately not carried: tool/function calling (Story Forge tools are

@@ -370,6 +370,9 @@ class StoryForgeServer(ThreadingHTTPServer):
     # On Windows SO_REUSEADDR lets a second process bind a busy port; use exclusive binding.
     allow_reuse_address = os.name != 'nt'
     allow_reuse_port = False
+    # The page loads a few hundred modules over parallel connections, and a full accept queue
+    # answers with a reset. At the library's default of 5, a burst loses connections.
+    request_queue_size = 128
 
     def __init__(self, port: int = DEFAULT_PORT, app_dir: Path | str | None = None,
                  library_dir: Path | str | None = None, log_dir: Path | str | None = None,

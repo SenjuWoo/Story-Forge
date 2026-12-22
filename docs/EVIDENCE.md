@@ -177,6 +177,22 @@ ACE Music Flash nodes).
 | The installed AssetForge (0.26.1 build) through the same probe | Found and ready, version `0.26.1`. |
 | ComfyUI 0.49.0 (`comfyui_version` from `/system_stats`), started on CPU without custom nodes, with `detectAce` and `buildAceGraph` from Node | All-in-one turbo checkpoint found, `SaveAudioAdvanced`, 34 keys, 4 time signatures, 51 languages; every node and input of the 8-node graph is known to the server and every choice value is among its options. |
 
+### Update check: AssetForge 0.30.0 (2026-12-22)
+
+No sound was generated (the card was shared). Between 0.27.0, whose live `run_sfx` made a valid take,
+and 0.30.0 no audio source file or audio recipe of AssetForge changed.
+
+| What | Result |
+|---|---|
+| The installed AssetForge through `doctor --json` | Found and ready, version `0.30.0`. |
+| The `run --json audio-sfx` argument list `run_sfx` builds, with `--dry-run` | Exit 0, stderr empty. |
+
+### First page load: refused connections (2026-12-22)
+
+150 connections at once, ten times, against the real server on Windows: with Python's default accept
+queue of 5, 796 of 1500 requests failed (766 reset, 30 refused); with 128, none did.
+The failed page load itself was seen once (0.6.0 shots) and not reproduced in a browser.
+
 ## Second opinion through the local Backroom forge (0.5.0)
 
 - **When**: 2026-12-08. **Route**: `reviewReply` (core/critic.js) from Node, the critic role on the

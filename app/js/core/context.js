@@ -20,7 +20,11 @@ export { cleanProse, cleanText, joinContinuation, completeProse, stripOverlap } 
 
 const MAX_CONTINUATIONS = 3;
 const DEFAULT_CONTEXT = 8192;
-const CONTEXT_CAP = 32000;
+// The most context "Automatic" uses: a whole novel (about 96,000 words). A bigger one is a choice
+// (the Settings budget, a preset or a mode's own size), because every call pays for it.
+const CONTEXT_CAP = 131072;
+// Room for a model that reasons before it answers: its thinking counts against the reply cap.
+const THINK_ROOM = 8192;
 
 /**
  * Size in billions of parameters parsed from a model id ("L3-8B" -> 8, "8x7B" -> 56,
@@ -74,6 +78,7 @@ function mergeInfos(infos) {
     context: pos('context').length ? Math.min(...pos('context')) : 0,
     maxOutput: pos('maxOutput').length ? Math.min(...pos('maxOutput')) : 0,
     vision: list.every((m) => m.vision),
+    reasons: list.some((m) => m.reasons),
     ids: list.map((m) => m.id)
   };
 }
@@ -138,6 +143,7 @@ export function persistTurnState(project, session, built) {
 }
 
 export function createContext({ store = null, settings, presets, fetchImpl, keyStorage, log, proxyBase } = {}) {
+  const thinkers = new Set(); // models seen to reason, as `provider|model`
   const listeners = new Map();
   const modelCache = new Map();
 
@@ -290,7 +296,7 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
       return null;
     },
 
-    /** Context length for a ModelInfo: a set budget wins (bounded by the model), else the model's, else 8192; capped at 32000 without a budget. */
+    /** Context length for a ModelInfo: a set budget wins (bounded by the model), else the model's, else 8192; up to 128k without a budget. */
     contextLengthFor(info) {
       const budget = Number(ctx.settings && ctx.settings.contextBudget) || 0;
       const model = info && Number(info.context) > 0 ? Number(info.context) : 0;
@@ -406,7 +412,7 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
       // Context size for this call (0.4.7 preset, 0.4.8 per-mode setting): the story's own
       // per-mode context size wins, then the preset sampler's `max_context`, then the resolved
       // model context under the global Settings budget. An explicit size may exceed the
-      // automatic 32k cap; the global budget still caps everything.
+      // automatic 128k cap; the global budget still caps everything.
       const laneCtxKeys = { write: 'contextWrite', chat: 'contextChat', call: 'contextChat', play: 'contextPlay', rpg: 'contextRpg', sim: 'contextSim', vn: 'contextVn' };
       const laneCtx = Number(laneSettings && laneSettings[laneCtxKeys[presetLane(taskId, opts.session)]]) || 0;
       const presetCtx = Number(sampler && sampler.max_context) || 0;
@@ -429,8 +435,12 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
         || (Number(task.params && task.params.max_tokens) || 0)
         || samplerMax
         || (words ? Math.round(words * 1.5 + 64) : 600);
-      if (info && Number(info.maxOutput) > 0) maxTokens = Math.min(maxTokens, Number(info.maxOutput));
-      maxTokens = Math.max(16, Math.min(maxTokens, Math.floor(effectiveCtx / 2)));
+      const replyRoom = (n) => Math.max(16, Math.min(n, (info && Number(info.maxOutput)) || Infinity, Math.floor(effectiveCtx / 2)));
+      // A ceiling sized for the answer starves a model that thinks first, so one known to reason
+      // (its model list says so, or it did earlier) starts with room for that.
+      const modelKey = `${provider.id}|${resolved.model || (resolved.models || [])[0] || ''}`;
+      if ((info && info.reasons) || thinkers.has(modelKey)) maxTokens = Math.max(maxTokens, Math.min(THINK_ROOM, Math.floor(effectiveCtx / 4)));
+      maxTokens = replyRoom(maxTokens);
       params.max_tokens = maxTokens;
 
       let built;
@@ -488,6 +498,7 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
           onDelta, onReasoning: opts.onReasoning, onStatus: opts.onStatus, meta: { ...meta, attempt },
           extra: opts.extra && typeof opts.extra === 'object' ? opts.extra : undefined
         });
+        if (r.reasoning) thinkers.add(modelKey);
         if (r.reasoning) reasoning = reasoning ? `${reasoning}\n\n${r.reasoning}` : r.reasoning;
         if (r.usage && (Number(r.usage.promptTokens) || Number(r.usage.completionTokens))) {
           addUsage(usage, r.usage);
@@ -511,9 +522,24 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
           return await call(messages, onDelta, attempt);
         } catch (err) {
           if (!(err instanceof LLMError) || err.code !== 'empty') throw err;
-          const cap = Math.floor(effectiveCtx / 2);
-          params.max_tokens = Math.max(16, Math.min(Math.max(params.max_tokens * 2, 8192), cap));
+          params.max_tokens = replyRoom(Math.max(params.max_tokens * 2, THINK_ROOM));
           return call(messages, onDelta, attempt + 1);
+        }
+      };
+
+      // A JSON or text reply that ran into its ceiling is half an answer (a sheet with its last
+      // fields gone, a summary that stops mid-sentence). Ask once more with room; the second reply
+      // replaces the first, so it is not streamed on top of it. One-word answers are left alone.
+      const callWhole = async (messages, attempt) => {
+        const first = await callWithEmptyRetry(messages, opts.onDelta, attempt);
+        const room = replyRoom(Math.max(params.max_tokens * 4, first.reasoning ? THINK_ROOM : 0));
+        if (first.finishReason !== 'length' || params.max_tokens < 100 || room <= params.max_tokens) return first;
+        params.max_tokens = room;
+        try {
+          return await call(messages, undefined, attempt + 1);
+        } catch (err) {
+          if (err && err.code === 'aborted') throw err;
+          return first;
         }
       };
 
@@ -533,15 +559,12 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
                 ? [...built.messages, { role: 'assistant', content: lastRaw || '(no reply)' }, { role: 'user', content: correction }]
                 : built.messages;
               try {
-                const r = await call(msgs, opts.onDelta, calls + 1);
+                const r = await callWhole(msgs, calls + 1);
                 finishReason = r.finishReason;
                 lastRaw = r.text;
               } catch (err) {
+                // Still empty with headroom: the correction attempt gets its turn.
                 if (!(err instanceof LLMError) || err.code !== 'empty') throw err;
-                // Empty/reasoning-only (0.4.8): the correction attempt asks with real headroom,
-                // the same floor as prose retries, instead of starving again at the task cap.
-                const cap = Math.floor(effectiveCtx / 2);
-                params.max_tokens = Math.max(16, Math.min(Math.max((params.max_tokens || 0) * 2, 8192), cap));
                 lastRaw = '';
               }
               return lastRaw;
@@ -578,7 +601,7 @@ export function createContext({ store = null, settings, presets, fetchImpl, keyS
           // community worker), so plain cut-off prose counts too.
           if (opts.trimIncomplete !== false && (finishReason === 'length' || looksCutOff(text))) text = completeProse(text);
         } else {
-          const r = await callWithEmptyRetry(built.messages, opts.onDelta, 1);
+          const r = await callWhole(built.messages, 1);
           finishReason = r.finishReason;
           text = cleanText(r.text);
         }

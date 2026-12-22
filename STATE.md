@@ -1,11 +1,12 @@
 # STATE - Story Forge
 
-- **Version**: 0.6.0 (owner `app/js/version.js`; `VERSION`, `package.json` and the top released
-  `CHANGELOG.md` heading mirror it; move all with `python tools/bump.py <version>`)
+- **Version**: 0.7.0 in the tree, committed locally, not pushed or released (owner
+  `app/js/version.js`; `VERSION`, `package.json` and the top released `CHANGELOG.md` heading mirror
+  it; move all with `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
 - **Repository**: https://github.com/SenjuWoo/Story-Forge (public, MIT), branch `main`. CI:
-  `.github/workflows/ci.yml` (three gates, four jobs, plus the `gate` job) and
+  `.github/workflows/ci.yml` (three gates on Ubuntu 3.10 and Windows 3.14, plus the `gate` job on Ubuntu 3.14) and
   `.github/workflows/release-verify.yml` (rebuilds a release from its tag). CodeQL default setup
   and Dependabot (github-actions) are on.
 - **Run**: `StoryForge.cmd` (double-click) or `python server/storyforge.py serve` -> http://localhost:7707/
@@ -18,31 +19,9 @@
   0 open alerts; release assets match `SHA256SUMS` and a local rebuild byte for byte).
 
 ## NEXT ACTION
-- PLAN.md rows in order: T66 (Hermes look check, needs the GPU free), T68 (a first-load
-  module failure seen once), T67 (the pre-0.5.0 library backup, owner's call).
+- Release 0.7.0 by the Releases section of `AGENTS.md` when the owner says so, then PLAN.md: T66
+  (Hermes look check, needs the GPU free), T67 (the pre-0.5.0 library backup, owner's call).
 - Not run for real: the list in `docs/EVIDENCE.md` ("Not run for real").
-
-## Done
-- 0.1.0-0.5.1: see `CHANGELOG.md` (and `git log`).
-- 0.6.0 (released): `storyforge --help` shows every command, bounded `capabilities --json`
-  with `--full`, usage errors carry `fix` and `next`, doctor names configured paths that are gone,
-  verify runs the server suite one process per file, STATE/PLAN trimmed to current truth, README
-  shots of Home and Chats retaken from the running app (headless Edge, offline demo).
-- 2026-12-17 (no release, nothing shipped changed): `upstreams.json` brought level with the update
-  watch: AssetForge 0.26.1 (doctor sound line `AssetForge ready 0.26.1`, sound and CLI server tests 55 OK) and ComfyUI 0.49.0 (source now `Comfy-Org/ComfyUI`) tested and recorded
-  in `docs/AUDIO.md` and `docs/EVIDENCE.md`; the AssetForge stand-in in `tests/server/` answers in
-  the 0.26 shape. `verify` pass.
-- 2026-12-18 (no release, `AGENTS.md` is not in the release archive): learning loop in `AGENTS.md`
-  (lesson-inbox judged on merits and closed with `lesson.py done`; findings for another owner go to
-  that owner by `lesson.py drop <owner>`). AGENTS.md sits 1 byte under the 6144-byte cap
-  `test_agent_contract_has_one_home_and_holds` enforces; that test and `consistency.test.js` pass.
-- 2026-12-18 (no release, nothing shipped changed): AssetForge 0.26.2 tested (upstream change is
-  its AGENTS.md learning loop only); doctor sound line `AssetForge ready 0.26.2`, sound and CLI
-  server tests 55 OK; `upstreams.json` bumped.
-- 2026-12-18 (no release, nothing shipped changed): AssetForge 0.27.0 tested (adds an audio-sfx
-  tail check, WARN by default; `run_sfx` already accepts exit 0 and 5 and reads only the audio
-  artifact). Live `run_sfx` through AssetForge 0.27.0 made a valid 1.25 s Vorbis take in 80 s;
-  sound and CLI server tests 55 OK; `upstreams.json` bumped.
 
 ## Open items
 - See PLAN.md.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext, pickHordeModels, modelSizeB, cleanProse, cleanText, joinContinuation } from '../app/js/core/context.js';
 import { configureLLM, providerFromTemplate, LLMError } from '../app/js/core/llm.js';
-import { newAppSettings, newProject } from '../app/js/core/schema.js';
+import { newAppSettings, newProject, newEntry } from '../app/js/core/schema.js';
 import { setKey } from '../app/js/core/settings.js';
 import { TASKS, RATINGS } from '../app/js/data/index.js';
 import { fakeFetch, streamResponse, jsonResponse, sse, delta } from './fixtures/http.js';
@@ -213,18 +213,78 @@ test('model resolution: horde picks models (sent as models), forwards onStatus; 
   await assert.rejects(empty.run('write.continue', { history: [] }), (e) => e.code === 'bad_request' && /Settings/.test(e.message));
 });
 
-test('context length: a set budget wins (bounded by the model), else the model, capped at 32000', async () => {
+test('context length: a set budget wins (bounded by the model), else the model, up to 128k on its own', async () => {
   const { ctx } = scriptedContext(() => 'Text.', { settings: { contextBudget: 3000 } });
   await ctx.run('write.continue', { history: [] });
   assert.equal(ctx.lastReport.contextTokens, 3000);
   ctx.settings.contextBudget = 0;
   await ctx.run('write.continue', { history: [] });
   assert.equal(ctx.lastReport.contextTokens, 8192, 'mock model context');
-  assert.equal(ctx.contextLengthFor({ context: 200000 }), 32000);
+  assert.equal(ctx.contextLengthFor({ context: 1000000 }), 131072);
+  assert.equal(ctx.contextLengthFor({ context: 100000 }), 100000);
   ctx.settings.contextBudget = 100000;
   assert.equal(ctx.contextLengthFor({ context: 200000 }), 100000);
   assert.equal(ctx.contextLengthFor({ context: 4096 }), 4096);
   assert.equal(await ctx.contextLength('writer'), 8192);
+});
+
+/** A remote model with a big context; `reply(call, n)` answers chat call n. */
+function remote(reply, model = {}) {
+  const chats = [];
+  const f = fakeFetch((call) => {
+    if (isModels(call)) return jsonResponse({ data: [{ id: 'm1', context_length: 131072, ...model }] });
+    chats.push(call);
+    return jsonResponse({ choices: [reply(call, chats.length)] });
+  });
+  const provider = { id: 'c1', kind: 'openai', name: 'Remote', baseUrl: 'https://llm.example.com/v1', streaming: false, headers: {} };
+  return { chats, ctx: createContext({ settings: newAppSettings({ providers: [provider], roles: { writer: { providerId: 'c1', model: 'm1' } } }), fetchImpl: f }) };
+}
+const answer = (content, reason = 'stop', reasoning) => ({ message: { content, ...(reasoning ? { reasoning } : {}) }, finish_reason: reason });
+
+test('a JSON or text reply cut at its ceiling is asked for again with room, not kept in half', async () => {
+  const whole = { title: 'Fog', summary: 'Ines arrived. The lamp was out. She lit it.' };
+  const j = remote((c, n) => (n === 1 ? answer('{"title": "Fog", "summary": "Ines arr', 'length') : answer(JSON.stringify(whole))));
+  const r = await j.ctx.run('memory.chapter', { project: newProject(), vars: { text: 'x' } });
+  assert.deepEqual(r.value, whole);
+  assert.equal(j.chats.length, 2);
+  assert.ok(j.chats[1].body.max_tokens > j.chats[0].body.max_tokens);
+
+  const t = remote((c, n) => (n === 1 ? answer('Maren lied about the', 'length') : answer('Maren lied about the key.')));
+  assert.equal((await t.ctx.run('memory.summarize', { project: newProject(), vars: { text: 'x', words: 50 } })).text, 'Maren lied about the key.');
+
+  // A model that cannot give more, or a second try that fails, still returns what came first.
+  const full = remote(() => answer('Maren lied about the', 'length'), { max_completion_tokens: 256 });
+  assert.ok((await full.ctx.run('memory.summarize', { project: newProject(), vars: { text: 'x', words: 50 } })).text.startsWith('Maren lied'));
+  assert.equal(full.chats.length, 1);
+});
+
+test('a model that thinks first gets room for it, and never more than it can give', async () => {
+  const known = remote(() => answer('A whole reply.'), { supported_parameters: ['reasoning', 'max_tokens'] });
+  await known.ctx.run('write.continue', { words: 100, history: [] });
+  assert.equal(known.chats[0].body.max_tokens, 8192, 'the list says it reasons');
+  const learnt = remote(() => answer('A whole reply.', 'stop', 'let me see'));
+  await learnt.ctx.run('write.continue', { words: 100, history: [] });
+  await learnt.ctx.run('write.continue', { words: 100, history: [] });
+  assert.deepEqual(learnt.chats.map((c) => c.body.max_tokens), [214, 8192], 'learnt from its first reply');
+  const small = remote(() => answer('A whole reply.'), { supported_parameters: ['reasoning'], max_completion_tokens: 2000 });
+  await small.ctx.run('write.continue', { words: 100, history: [] });
+  assert.equal(small.chats[0].body.max_tokens, 2000);
+});
+
+test('helper calls see as much of the story as the model can hold', async () => {
+  const p = newProject({ premise: 'A lighthouse keeper lies.' });
+  for (let i = 0; i < 60; i++) p.codex.push(newEntry('character', { name: `Person ${i}`, summary: `Keeps the ${i}th key and tells nobody why, not even the harbour master who asks each spring.` }));
+  const tail = Array.from({ length: 900 }, (_, i) => `Line ${i} of the story so far, with the keeper on the wall and the boats below.`).join('\n\n');
+  const sys = async (context) => {
+    const m = remote(() => answer('["a","b","c"]'), { context_length: context });
+    await m.ctx.run('write.suggest', { project: p, tail });
+    return m.chats[0].body.messages[0].content;
+  };
+  const big = await sys(131072);
+  assert.ok(big.includes('Person 59') && big.includes('59th key'), 'the whole cast, not the first 600 tokens');
+  assert.ok(big.includes('Line 250 of') && big.includes('Line 899 of'));
+  const little = await sys(8192);
+  assert.ok(!little.includes('Line 250 of') && little.includes('Line 899 of'), 'a small model still gets what fits');
 });
 
 test('API keys come from key storage at call time and never enter settings', async () => {

@@ -179,7 +179,7 @@ AppSettings = {
     vision:  { providerId, model },   // picture input (null = writer if it has vision)
     image:   { providerId, model }    // image provider id from core/images.js
   },
-  contextBudget: 0,               // tokens; 0 = use the model's context length, capped to 32000
+  contextBudget: 0,               // tokens; 0 = use the model's context length, up to 131072
   ui: { themeId: 'oled', font: 'serif', textSize: 18, reduceMotion: false, typewriter: true,
         tts: false, ttsVoice: '', livingImages: true },
   onboarded: false
@@ -501,7 +501,7 @@ ctx.on(event, fn) -> unsubscribe                     // 'call' ({ phase: start|e
 ctx.settings, ctx.presets, ctx.store
 ```
 `run` behaviour: resolve the task's role to provider and model; context length = the model's
-(`ModelInfo.context`), else `settings.contextBudget`, else 8192, capped at 32000 unless the user
+(`ModelInfo.context`), else `settings.contextBudget`, else 8192, up to 131072 unless the user
 set a budget; `max_tokens` = from `words` (`words * 1.5 + 64`) or the task's `params.max_tokens`,
 clamped to `ModelInfo.maxOutput` when known. Sampler = project sampler preset for prose tasks,
 `UTILITY_PARAMS` for json/text tasks, then the task's own params, then `opts.params`.
@@ -510,6 +510,8 @@ clamped to `ModelInfo.maxOutput` when known. Sampler = project sampler preset fo
   streaming through the same `onDelta`. Result text is trimmed, thinking stripped, and a leading
   echo of the instruction or a leading "Sure, here" style preface line is removed.
 - json: `buildUtility` -> `generateJson` (one retry) -> `coerceShape`. `value` holds the result.
+- json and text replies that end on `length` are asked for once more at four times the ceiling (a
+  model that cannot give more keeps its first reply).
 - text: `buildUtility` -> `chat`; text trimmed, wrapping quotes and code fences removed.
 - vision tasks: if the vision role's model lacks `vision`, reject with
   `LLMError{code:'bad_request', message: 'The selected model cannot read images ...'}`.
@@ -529,7 +531,8 @@ pruneMemories(agent, keepMax = MEMORY.keepMax)   // drops oldest, lowest-importa
 summarizeChapter(ctx, project, chapter, { signal }) -> { title, summary }   // memory.chapter; sets fields
 updateSessionSummary(ctx, project, session, { signal, keepTurns = 12 })
   // when the history exceeds half the context: fold everything but the last keepTurns messages
-  // into session.summary via memory.summarize and advance summarizedUpTo
+  // into session.summary via memory.summarize (all of them, one call per 60% of the helper's
+  // context) and advance summarizedUpTo; the summary is 250 to 1500 words by the writer's context
 updateContinuity(ctx, project, target, recentText, { signal })   // target = project.memory or a session
 ```
 
@@ -1614,7 +1617,7 @@ still. Reference: `docs/LIVING.md` ("Regions", "Scene beats").
 - **Honoured**: a preset's `max_tokens` is the reply cap when the caller and task set none
   (prose and explicit-lane calls), clamped by the model and by half the effective context; a
   preset's `max_context` caps the call context (Settings context budget still caps all; an
-  explicit preset size may exceed the automatic 32k cap). See DECISIONS.md 0.4.7 for the
+  explicit preset size may exceed the automatic cap). See DECISIONS.md 0.4.7 for the
   fields deliberately not carried (tool calling, `n` > 1, per-source model fields).
 - **Empty completions**: a prose or text call that comes back empty or reasoning-only retries
   once at double the reply cap (`callWithEmptyRetry`); still empty surfaces the guiding error

@@ -124,7 +124,7 @@ Python), else `assetforge` on PATH. Missing is fine: the routes say so and the a
   message, paths removed), 504 `sfx_timeout`.
 - The log has one line per job (`SOUND sfx job <id> pid <pid> (<s> s, <n> take(s))`), never the
   prompt. These routes get the same Origin and fetch-site checks as `/api/detect`.
-- `doctor` shows AssetForge as information (`sound sfx AssetForge ready 0.26.0 ...` or
+- `doctor` shows AssetForge as information (`sound sfx AssetForge ready 0.30.0 ...` or
   `not found (optional: sound effects stay off)`), never as a problem. `capabilities` lists the
   routes, AssetForge and the ComfyUI servers that answer.
 

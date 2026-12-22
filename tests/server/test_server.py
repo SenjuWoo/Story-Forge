@@ -365,6 +365,27 @@ class ApiTests(ServerCase):
         self.assertRegex(text, rf'GET /api/proxy/http/127\.0\.0\.1:{self.upstream.port}/\.\.\. \d{{3}} ')
         self.assertNotIn('SECRETPROMPT', text)
 
+    def test_a_burst_of_connections_is_never_refused(self):
+        # A page load asks for every module at once; a full accept queue answers with a reset, and
+        # one missing module stops the whole app from starting.
+        failed, gate = [], threading.Barrier(120)
+
+        def one():
+            gate.wait()
+            try:
+                if self.request('GET', '/index.html')[0] != 200:
+                    failed.append('status')
+            except OSError as err:
+                failed.append(type(err).__name__)
+
+        for _ in range(4):
+            threads = [threading.Thread(target=one) for _ in range(120)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(30)
+        self.assertEqual(failed, [])
+
     def test_second_server_cannot_take_the_port(self):
         with self.assertRaises(OSError):
             sf.StoryForgeServer(port=self.port, app_dir=self.app, library_dir=self.library)

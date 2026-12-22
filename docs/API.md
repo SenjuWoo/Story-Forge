@@ -293,7 +293,7 @@ Builders are pure (no model calls). Matching helpers from `prompt-render.js` are
 | `sessionHistory(project, session, { uptoMsgId })` | Messages after `summarizedUpTo`; player turns formatted by input mode; chat-mode character lines prefixed `Name: `; system -> user `[...]`. |
 | `contentText(content)` | Text of a string or content-part array. |
 | `renderEntry(entry, { detail = 'full' \| 'summary', project })`, `entrySummaryLine(entry)` | Codex entry as prompt text (`### Name (also called ...)` + labelled rows; empty fields omitted). |
-| `buildDigest(project, { maxTokens = 600 })` | Story bible: title, premise, logline, world, rules, characters, places, outline; shrinks to fit. |
+| `buildDigest(project, { maxTokens = 600 })` | Story bible: title, premise, logline, world, rules, characters, places, outline; shrinks to fit. Helper tasks pass a tenth of the context (600 at least). |
 | `playerName(project, session)` | Played character, else persona name, else `'You'`; `'the reader'` without a session. |
 | `formatInput(input, mode = 'do', name)` | do: name + action (`'I open the door'` -> `Ines open the door`: a leading "I" is replaced, verbs are not conjugated; input already starting with the name is kept); say: `Name says: "..."`; story: unchanged. |
 | `normalizeForMatch`, `lastWordMatch`, `findTerms(text, terms)`, `characterTerms(entry)`, `entryTerms(entry)` | Matching primitives (`findTerms` -> last match index or -1). |
@@ -360,7 +360,7 @@ active one, and data bank documents (`project.memory.documents`) in scope.
 | `ctx.on('call', fn)` | `{ phase: 'start' \| 'end' \| 'error', taskId, kind, role, providerId, model, models?, usage?, attempts?, calls?, ms?, error?, report? }`. Returns an unsubscribe function. |
 | `ctx.models(providerId, { refresh, signal })` | Cached `listModels`; failures are not cached. A mock with a `models` array returns it. |
 | `ctx.resolve(role)` | -> `{ role, provider, model, models, info, contextTokens }`. Empty model id: horde -> top 3 of `pickHordeModels` sent as `models`; openrouter -> `'openrouter/free'`; others -> first listed model; nothing -> `LLMError('bad_request')`. |
-| `ctx.modelInfo(role)`, `ctx.contextLength(role)`, `ctx.contextLengthFor(info)` | ModelInfo (merged min context/maxOutput across Horde picks) or null; context tokens: `settings.contextBudget` wins (bounded by the model), else the model's (or 8192 when unknown) capped at 32000. `contextLength` never rejects. |
+| `ctx.modelInfo(role)`, `ctx.contextLength(role)`, `ctx.contextLengthFor(info)` | ModelInfo (merged min context/maxOutput across Horde picks) or null; context tokens: `settings.contextBudget` wins (bounded by the model), else the model's (or 8192 when unknown) up to 131072. `contextLength` never rejects. |
 | `ctx.lastReport` | Report of the latest run (context meter). |
 | `pickHordeModels(list, { count = 3 })` | Drops debug/embedding models and sizes under 3B; prefers context >= 4096 (falls back to the rest); sorts by workers (most first), then queue (shortest). -> top `count` ModelInfo. |
 | `modelSizeB(id)` | Parameter count in billions from a model id (`'L3-70B'` -> 70), else null. |
@@ -371,8 +371,10 @@ active one, and data bank documents (`project.memory.documents`) in scope.
 `context-text.js` only.
 
 `max_tokens`: `words * 1.5 + 64` when a length is known (`opts.words`, `vars.words` or the project
-length), else the task's `params.max_tokens`, else 600; clamped to the model's max output and to
-half the context. Image input to a model that reports `vision: false` (OpenRouter, Horde, a mock
+length), else the task's `params.max_tokens`, else 600; at least 8192 (a quarter of the context if that is
+less) for a model known to reason (`ModelInfo.reasons`, or it did earlier); clamped to the model's
+max output and to half the context. A json or text reply that ends on `length` is asked for once
+more at four times the ceiling. Image input to a model that reports `vision: false` (OpenRouter, Horde, a mock
 with `models`) rejects with `LLMError('bad_request')` before any call. A bare mock provider (no
 `handler`) runs the offline demo. Keys are attached to a runtime copy of the provider only.
 

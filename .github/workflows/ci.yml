@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, python: '3.14' }
+          # The gate job runs the same suites on Ubuntu with Python 3.14.
           - { os: ubuntu-latest, python: '3.10' }
           - { os: windows-latest, python: '3.14' }
     steps:

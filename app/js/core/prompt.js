@@ -830,7 +830,9 @@ export function buildUtility(opts) {
   if (str(opts.extraSystem)) sys.unshift(str(opts.extraSystem));
   const ctxKind = task.context || 'none';
   if (project && (ctxKind === 'digest' || ctxKind === 'scene')) {
-    const digest = buildDigest(project);
+    // The bible may take a tenth of the context (600 tokens at least), so a big cast is not cut
+    // for a model that can read it whole.
+    const digest = buildDigest(project, { maxTokens: Math.max(600, Math.floor((opts.contextTokens || 0) / 10)) });
     if (digest) sys.push(`STORY BIBLE\n${digest}`);
   }
   const cast = project ? castInPlay(project, { ids: (session && session.castIds) || [] }) : [];
@@ -868,7 +870,7 @@ export function buildUtility(opts) {
       let room = 1500;
       if (opts.contextTokens) {
         const used = tok(sys.join('\n\n')) + tok(user) + 16;
-        room = Math.max(0, Math.min(3000, opts.contextTokens - (opts.maxOutputTokens || 512) - 64 - used));
+        room = Math.max(0, Math.min(Math.max(3000, Math.floor(opts.contextTokens / 8)), opts.contextTokens - (opts.maxOutputTokens || 512) - 64 - used));
       }
       const cut = truncateToTokens(tail, room, { from: 'end' });
       if (cut !== tail) cuts.push(`tail: trimmed to the last ${room} tokens of the story`);

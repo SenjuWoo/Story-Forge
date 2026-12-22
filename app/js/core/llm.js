@@ -512,6 +512,7 @@ export function mapModel(m, provider) {
     free: !!free,
     moderated: typeof top.is_moderated === 'boolean' ? top.is_moderated : null,
     vision: input.includes('image'),
+    reasons: Array.isArray(m.supported_parameters) && m.supported_parameters.includes('reasoning'),
     imageOutput: output.includes('image'),
     pricePrompt: pricing ? pricePerMillion(pricing.prompt) : (free ? 0 : null),
     priceCompletion: pricing ? pricePerMillion(pricing.completion) : (free ? 0 : null),

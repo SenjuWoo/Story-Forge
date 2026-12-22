@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.7.0
+
+### Changed
+- "Automatic" context goes up to 128k tokens (about 96,000 words, a whole novel) when the model can
+  take it; it stopped at 32k. On a paid model a very long story then costs more per reply: set a
+  size in Settings > Models to spend less. Small and local models are used as before.
+- Helper calls (suggestions, rewrites, manga pages, visual novel scripts and the forge stages) see
+  a story bible of up to a tenth of the context instead of 600 tokens, and more of the latest text,
+  so a big cast is no longer cut for a model that can read it.
+- The running summary of a long chat grows with the writer's context: 250 words at 8k, up to 1500.
+- A model that reasons before it answers gets room for that from the first call, so it no longer
+  spends the whole reply on thinking and answers nothing.
+
+### Fixed
+- Folding a long chat into its summary read only the last 6,000 tokens of what it folded and marked
+  the rest as summarised, so older events were lost. It now reads all of it, in as many calls as
+  it takes, and a fold that fails half way changes nothing. A long chapter is summarised from its
+  beginning too.
+- A character sheet, outline or summary that ran into its length limit was kept with the end
+  missing. It is asked for once more with room.
+- The first page load could fail with "A file of the app could not be loaded": the server dropped
+  connections when many arrived at once.
+
 ## 0.6.0
 
 ### Added

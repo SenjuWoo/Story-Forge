@@ -82,11 +82,12 @@ test('updateSessionSummary rolls up when history exceeds half the context, and h
     s.messages.push(newMsg('narrator', `Maren answers question ${i} with a long, evasive story about the harbour, the cannery and the fog.`));
   }
   const res = await updateSessionSummary(ctx, p, s, { keepTurns: 12 });
+  const calls = requests.length;
   assert.equal(res.updated, true);
   assert.equal(s.summarizedUpTo, 48);
   assert.equal(s.summary, 'Ines asked many questions; Maren dodged them.');
   assert.equal(sessionHistory(p, s).length, 12);
-  const sent = requests[0].messages[1].content;
+  const sent = requests.map((r) => r.messages[1].content).join('\n');
   assert.ok(sent.includes('Ines ask question number 0'), 'player lines formatted with the persona name');
   assert.ok(!sent.includes('question number 29'), 'the kept turns are not folded');
   assert.ok(sent.includes('EXISTING SUMMARY:\n(nothing yet)'));
@@ -95,7 +96,40 @@ test('updateSessionSummary rolls up when history exceeds half the context, and h
   const short = newSession();
   short.messages.push(newMsg('player', 'hi'), newMsg('narrator', 'hello'));
   assert.equal((await updateSessionSummary(ctx, p, short)).updated, false);
-  assert.equal(requests.length, 1);
+  assert.equal(requests.length, calls);
+});
+
+test('a long chat or chapter is folded whole: every message reaches the summary, in order', async () => {
+  const folded = (reqs) => reqs.filter((r) => r.meta.task === 'memory.summarize').map((r) => r.messages[1].content);
+  const mk = () => scriptedContext(byTask({
+    'memory.summarize': (r, i) => `Summary number ${i}.`,
+    'memory.chapter': { title: 'T', summary: 'S.' }
+  }), { settings: { contextBudget: 4096 } });
+  const p = newProject();
+  const s = newSession();
+  for (let i = 0; i < 400; i++) s.messages.push(newMsg('narrator', `Mark ${i}: the keeper walks the wall and counts the lamps, the boats and the bells before the tide turns again.`));
+  const a = mk();
+  const res = await updateSessionSummary(a.ctx, p, s, { keepTurns: 12 });
+  const seen = folded(a.requests);
+  assert.ok(seen.length > 1, 'more than one call can read');
+  assert.deepEqual(seen.join('\n').match(/Mark \d+:/g), Array.from({ length: 388 }, (_, i) => `Mark ${i}:`));
+  assert.ok(seen[1].includes('EXISTING SUMMARY:\nSummary number 0.'), 'each call builds on the one before');
+  assert.equal(s.summarizedUpTo, 388);
+  assert.equal(s.summary, res.summary);
+
+  const ch = newChapter({ title: '' });
+  for (let i = 0; i < 300; i++) ch.blocks.push(newBlock('prose', `Mark ${i}: the keeper walks the wall and counts the lamps, the boats and the bells before the tide turns.`));
+  const b = mk();
+  await summarizeChapter(b.ctx, p, ch);
+  assert.deepEqual(b.requests.map((r) => r.messages[1].content).join('\n').match(/Mark \d+:/g), Array.from({ length: 300 }, (_, i) => `Mark ${i}:`));
+
+  // A fold that dies half way leaves the chat as it was: nothing is marked as summarised.
+  const t = newSession();
+  t.messages.push(...s.messages.map((m) => newMsg('narrator', m.versions ? m.versions[0].text : 'x')));
+  const c = scriptedContext((r, i) => { if (i) throw new Error('gone'); return 'Half.'; }, { settings: { contextBudget: 4096 } });
+  await assert.rejects(updateSessionSummary(c.ctx, p, t, { keepTurns: 12 }));
+  assert.equal(t.summary || '', '');
+  assert.equal(Number(t.summarizedUpTo) || 0, 0);
 });
 
 test('updateContinuity writes the ledger to the target', async () => {
