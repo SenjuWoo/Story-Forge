@@ -25,6 +25,9 @@
 
 ## Open items
 - See PLAN.md.
+- A first page load that stopped with "A file of the app could not be loaded" was seen once (0.6.0
+  shots) and never reproduced in a browser. The refused connections fixed in 0.7.0 are the likely
+  cause, not a proven one: if it comes back, read the browser's network log for the file that failed.
 - Headless Edge under `--virtual-time-budget` freezes CSS animations and animation frames: the
   self-test must run on timers.
 - Known trade-off: when a provider does not report `length`, a final line of six or more words

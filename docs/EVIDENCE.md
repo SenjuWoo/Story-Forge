@@ -187,11 +187,12 @@ and 0.30.0 no audio source file or audio recipe of AssetForge changed.
 | The installed AssetForge through `doctor --json` | Found and ready, version `0.30.0`. |
 | The `run --json audio-sfx` argument list `run_sfx` builds, with `--dry-run` | Exit 0, stderr empty. |
 
-### First page load: refused connections (2026-12-22)
+### Connections refused in a burst (2026-12-22)
 
 150 connections at once, ten times, against the real server on Windows: with Python's default accept
 queue of 5, 796 of 1500 requests failed (766 reset, 30 refused); with 128, none did.
-The failed page load itself was seen once (0.6.0 shots) and not reproduced in a browser.
+A page load that failed on a missing module was seen once (0.6.0 shots). It was not reproduced in a
+browser, so refused connections are its likely cause, not a proven one.
 
 ## Second opinion through the local Backroom forge (0.5.0)
 

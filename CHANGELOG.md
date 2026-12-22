@@ -20,8 +20,8 @@
   beginning too.
 - A character sheet, outline or summary that ran into its length limit was kept with the end
   missing. It is asked for once more with room.
-- The first page load could fail with "A file of the app could not be loaded": the server dropped
-  connections when many arrived at once.
+- The server refused or reset connections when many arrived at once (the accept queue held 5, now
+  128). The app loads its files over several connections at a time.
 
 ## 0.6.0
 
