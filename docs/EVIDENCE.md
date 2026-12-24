@@ -187,6 +187,19 @@ and 0.30.0 no audio source file or audio recipe of AssetForge changed.
 | The installed AssetForge through `doctor --json` | Found and ready, version `0.30.0`. |
 | The `run --json audio-sfx` argument list `run_sfx` builds, with `--dry-run` | Exit 0, stderr empty. |
 
+### Update check: AssetForge 0.32.1 (2026-12-23)
+
+No sound was generated (the card was shared). The audio code did change since 0.30.0, so the diff was
+read: `audio-sfx` keeps its parameters, defaults and exit codes and its `asset.artifacts` answer. New are
+the end of the caps on takes and steps (the launcher keeps its own of 1 to 4 takes and 1 to 30 s),
+`loudness=keep`, and a finished file that keeps its level when its channel count changes.
+`ASSETFORGE_AUDIO_GPU_WAIT` still caps the wait; a busy card is now reported with the job that holds it.
+
+| What | Result |
+|---|---|
+| The installed AssetForge through `find_assetforge`, `assetforge_status` and `ensure_sound_project` | Found and ready, version `0.32.1`, `audio-sfx` available; `init --json .` made the work project. |
+| The `run --json audio-sfx` argument list `run_sfx` builds, with `--dry-run` | Exit 0, stderr empty, recipe `audio-sfx` with `seconds` 3, `takes` 1, `seed` 7, ogg mono. An unknown parameter gives exit 2 and `error.message`, which the launcher reports. |
+
 ### Connections refused in a burst (2026-12-22)
 
 150 connections at once, ten times, against the real server on Windows: with Python's default accept

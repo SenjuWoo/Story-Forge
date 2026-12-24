@@ -1,7 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.7.0 in the tree, committed locally, not pushed or released (owner
-  `app/js/version.js`; `VERSION`, `package.json` and the top released `CHANGELOG.md` heading mirror
+- **Version**: 0.7.0, released 2026-12-22 (owner `app/js/version.js`; `VERSION`, `package.json` and the top released `CHANGELOG.md` heading mirror
   it; move all with `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
@@ -15,12 +14,12 @@
   `verify --json`.
 - **Release**: the one path is the Releases section of `AGENTS.md`.
 - **Logs**: `logs/storyforge.log` (server, rotates at about 1 MB). User data: `library/` (git-ignored).
-- **Last known good**: tag and release `v0.6.0` @ `8feb84c` (CI, CodeQL and release-verify green;
-  0 open alerts; release assets match `SHA256SUMS` and a local rebuild byte for byte).
+- **Last known good**: tag and release `v0.7.0` @ `80a91f4` (CI, CodeQL and release-verify green;
+  0 open alerts; release assets match `SHA256SUMS`, and the zip equals the local build).
 
 ## NEXT ACTION
-- Release 0.7.0 by the Releases section of `AGENTS.md` when the owner says so, then PLAN.md: T66
-  (Hermes look check, needs the GPU free), T67 (the pre-0.5.0 library backup, owner's call).
+- PLAN.md: T66 (Hermes look check, needs the GPU free), T67 (the pre-0.5.0 library backup, owner's
+  call). AssetForge 0.32.1 was checked without making a sound (`docs/EVIDENCE.md`).
 - Not run for real: the list in `docs/EVIDENCE.md` ("Not run for real").
 
 ## Open items
