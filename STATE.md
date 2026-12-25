@@ -14,7 +14,7 @@
   `verify --json`.
 - **Release**: the one path is the Releases section of `AGENTS.md`.
 - **Logs**: `logs/storyforge.log` (server, rotates at about 1 MB). User data: `library/` (git-ignored).
-- **Last known good**: tag and release `v0.7.0` @ `80a91f4` (CI, CodeQL and release-verify green;
+- **Last known good**: tag and release `v0.7.1` @ `97c426f` (CI, CodeQL and release-verify green;
   0 open alerts; release assets match `SHA256SUMS`, and the zip equals the local build).
 
 ## NEXT ACTION
