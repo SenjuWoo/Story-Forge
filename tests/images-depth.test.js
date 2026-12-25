@@ -49,20 +49,20 @@ const ctxFor = (fetchImpl, providerId = 'comfyui', baseUrl = 'http://127.0.0.1:8
 function comfy(info = { DepthAnythingV2Preprocessor: DA2 }, { onPrompt } = {}) {
   let polls = 0;
   return fakeFetch((u, init) => {
-    if (u.pathname.startsWith('/object_info/')) {
+    if (u.pathname.startsWith('/api/object_info/')) {
       const k = decodeURIComponent(u.pathname.split('/').pop());
       return info[k] ? json({ [k]: info[k] }) : json({});
     }
-    if (u.pathname === '/upload/image') return json({ name: 'storyforge-in.png', subfolder: '', type: 'input' });
-    if (u.pathname === '/prompt') {
+    if (u.pathname === '/api/upload/image') return json({ name: 'storyforge-in.png', subfolder: '', type: 'input' });
+    if (u.pathname === '/api/prompt') {
       onPrompt?.(JSON.parse(init.body).prompt);
       return json({ prompt_id: 'D1', number: 1, node_errors: {} });
     }
-    if (u.pathname === '/history/D1') {
+    if (u.pathname === '/api/history/D1') {
       polls++;
       return json(polls < 2 ? {} : { D1: { status: { status_str: 'success', completed: true }, outputs: { 3: { images: [{ filename: 'storyforge-depth_0001.png', subfolder: '', type: 'output' }] } } } });
     }
-    if (u.pathname === '/view') return new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } });
+    if (u.pathname === '/api/view') return new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } });
     return new Error(`unexpected ${u}`);
   });
 }

@@ -10,6 +10,7 @@ import {
   validateWorkflow, fillWorkflow, explainComfyErrors, pickModel, composePrompt, mergeTags,
   characterImageRequest, expressionImageRequest, locationImageRequest, ruleSceneRequest, characterVisual, seedFor, repeatImageRequest
 } from '../app/js/core/images.js';
+import { comfyApi } from '../app/js/core/images-net.js';
 import { setImageProvider, setImageOption, imageProviderOptions } from '../app/js/core/settings.js';
 import { bytesToBase64 } from '../app/js/core/cards.js';
 import { IMAGE_PROFILES, COMFY_WORKFLOWS, COMFY_WORKFLOW_EXAMPLES, LOOK_REFERENCE, IMAGE_FRAMES, EXPRESSIONS, ART_STYLES } from '../app/js/data/visuals.js';
@@ -191,27 +192,33 @@ function comfyServer({ queueReply, history, onPrompt, running = false } = {}) {
   let polls = 0;
   const f = fakeFetch((url, init, n, body) => {
     const u = new URL(url);
-    if (u.pathname.startsWith('/object_info/')) {
+    if (u.pathname.startsWith('/api/object_info/')) {
       const k = u.pathname.split('/').pop();
       return OBJECT_INFO[k] ? json(OBJECT_INFO[k]) : json({}, 404);
     }
-    if (u.pathname === '/upload/image') return json({ name: 'storyforge-x.png', subfolder: '', type: 'input' });
-    if (u.pathname === '/prompt') {
+    if (u.pathname === '/api/upload/image') return json({ name: 'storyforge-x.png', subfolder: '', type: 'input' });
+    if (u.pathname === '/api/prompt') {
       if (onPrompt) onPrompt(body);
       return queueReply ? queueReply(body) : json({ prompt_id: 'P1', number: 1, node_errors: {} });
     }
-    if (u.pathname === '/history/P1') {
+    if (u.pathname === '/api/history/P1') {
       polls++;
       if (history) return history(polls);
       return json(polls < 2 ? {} : { P1: { status: { status_str: 'success', completed: true, messages: [] }, outputs: { 7: { images: [{ filename: 'StoryForge_0001.png', subfolder: '', type: 'output' }] } } } });
     }
-    if (u.pathname === '/queue' && (init.method || 'GET') === 'GET') return json(running ? { queue_running: [[1, 'P1', {}]], queue_pending: [] } : { queue_running: [], queue_pending: [[1, 'P1', {}]] });
-    if (u.pathname === '/queue' || u.pathname === '/interrupt') return json({});
-    if (u.pathname === '/view') return image();
+    if (u.pathname === '/api/queue' && (init.method || 'GET') === 'GET') return json(running ? { queue_running: [[1, 'P1', {}]], queue_pending: [] } : { queue_running: [], queue_pending: [[1, 'P1', {}]] });
+    if (u.pathname === '/api/queue' || u.pathname === '/api/interrupt') return json({});
+    if (u.pathname === '/api/view') return image();
     return new Error(`unexpected ${url}`);
   });
   return f;
 }
+
+test('comfyui: every call goes to /api, also when the address already ends in it', () => {
+  assert.equal(comfyApi('http://127.0.0.1:8188'), 'http://127.0.0.1:8188/api');
+  assert.equal(comfyApi('http://127.0.0.1:7801/ComfyBackendDirect'), 'http://127.0.0.1:7801/ComfyBackendDirect/api');
+  assert.equal(comfyApi('http://127.0.0.1:8188/api'), 'http://127.0.0.1:8188/api');
+});
 
 test('comfyui: built-in graph picks an image checkpoint, fills the numbers, polls history, fetches /view', async () => {
   let graph = null;
@@ -521,7 +528,7 @@ test('picture settings helpers keep the role model with its provider', () => {
 test('findLocalImageServers asks the usual ports through the proxy and never throws', async () => {
   const f = fakeFetch((url) => {
     if (url.includes('127.0.0.1:7801/API/GetNewSession')) return json({ session_id: 'x' });
-    if (url.includes('127.0.0.1:8188/system_stats')) return json({ system: { os: 'x' } });
+    if (url.includes('127.0.0.1:8188/api/system_stats')) return json({ system: { os: 'x' } });
     if (url.includes('127.0.0.1:7821')) return json({ error: { code: 'upstream_unreachable' } }, 502);
     return new TypeError('Failed to fetch');
   });

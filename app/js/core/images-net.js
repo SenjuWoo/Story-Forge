@@ -274,6 +274,8 @@ export async function whilePolling(work, tick, ms, signal) {
 
 /** Trim a base URL, default when empty. */
 export const baseOf = (url, fallback) => String(url || fallback || '').trim().replace(/\/+$/, '');
+/** Where a ComfyUI server's API lives: 0.50.0 calls the same routes without /api deprecated, older versions have both. */
+export const comfyApi = (base) => (/\/api$/i.test(base) ? base : `${base}/api`);
 
 /** Words of a model name/architecture compared without punctuation. */
 /** The words of a model name: split at punctuation, camelCase and letter/digit borders, lowercased. */

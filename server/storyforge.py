@@ -137,9 +137,9 @@ SERVER_TABLE: tuple[dict[str, Any], ...] = (
     {'id': 'a1111', 'kind': 'image', 'name': 'Stable Diffusion WebUI', 'port': 7860, 'path': '/', 'identify': None,
      'provider': 'a1111', 'source': 'sillytavern'},
     {'id': 'comfyui', 'kind': 'image', 'name': 'ComfyUI', 'port': 8188, 'path': '/',
-     'identify': ('/system_stats', 'system'), 'provider': 'comfyui', 'source': 'sillytavern'},
+     'identify': ('/api/system_stats', 'system'), 'provider': 'comfyui', 'source': 'sillytavern'},
     {'id': 'comfyui', 'kind': 'image', 'name': 'ComfyUI (SwarmUI backend)', 'port': 7821, 'path': '/',
-     'identify': ('/system_stats', 'system'), 'provider': 'comfyui', 'source': 'table'},
+     'identify': ('/api/system_stats', 'system'), 'provider': 'comfyui', 'source': 'table'},
     {'id': 'llamacpp', 'kind': 'text', 'name': 'llama.cpp server', 'port': 8080, 'path': '/v1',
      'identify': ('/props', 'default_generation_settings'), 'provider': 'llamacpp', 'source': 'sillytavern'},
     {'id': 'tabby', 'kind': 'text', 'name': 'TabbyAPI', 'port': 5000, 'path': '/v1',
@@ -1357,11 +1357,11 @@ def _detect_a1111(port: int, row: dict[str, Any]) -> dict[str, Any]:
 
 
 def _detect_comfyui(port: int, row: dict[str, Any]) -> dict[str, Any]:
-    status, stats = _call(port, 'GET', '/system_stats')
+    status, stats = _call(port, 'GET', '/api/system_stats')
     if status != 200 or not isinstance(stats, dict) or not isinstance(stats.get('system'), dict):
         return {'ok': False}
-    _status, checkpoints = _call(port, 'GET', '/models/checkpoints')
-    _status, diffusion = _call(port, 'GET', '/models/diffusion_models')
+    _status, checkpoints = _call(port, 'GET', '/api/models/checkpoints')
+    _status, diffusion = _call(port, 'GET', '/api/models/diffusion_models')
     return {'ok': True, 'version': str(stats['system'].get('comfyui_version') or '') or None,
             'models': _ids(checkpoints, 'name'), 'diffusionModels': len(_ids(diffusion, 'name'))}
 
@@ -2183,7 +2183,7 @@ def probe_comfy_audio(ports: Iterable[int] = SOUND_PORTS) -> list[dict[str, Any]
     def one(port: int) -> dict[str, Any] | None:
         if not _port_open(port):
             return None
-        status, stats = _call(port, 'GET', '/system_stats')
+        status, stats = _call(port, 'GET', '/api/system_stats')
         if status != 200 or not isinstance(stats, dict) or not isinstance(stats.get('system'), dict):
             return None
         return {'url': f'http://{BIND_HOST}:{port}', 'version': str(stats['system'].get('comfyui_version') or '')}

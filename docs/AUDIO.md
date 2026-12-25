@@ -124,7 +124,7 @@ Python), else `assetforge` on PATH. Missing is fine: the routes say so and the a
   message, paths removed), 504 `sfx_timeout`.
 - The log has one line per job (`SOUND sfx job <id> pid <pid> (<s> s, <n> take(s))`), never the
   prompt. These routes get the same Origin and fetch-site checks as `/api/detect`.
-- `doctor` shows AssetForge as information (`sound sfx AssetForge ready 0.32.1 ...` or
+- `doctor` shows AssetForge as information (`sound sfx AssetForge ready 0.34.2 ...` or
   `not found (optional: sound effects stay off)`), never as a problem. `capabilities` lists the
   routes, AssetForge and the ComfyUI servers that answer.
 
@@ -132,7 +132,7 @@ Python), else `assetforge` on PATH. Missing is fine: the routes say so and the a
 
 - **Sound effects**: install AssetForge and its sound-effect runtime: `assetforge audio-setup sfx`.
   Check with `assetforge providers --json` (`audio-sfx` available) or the **Check** button.
-- **Music**: a ComfyUI recent enough to have the ACE-Step 1.5 nodes (tested with 0.49.0, nodes and graph; the music runs in `docs/EVIDENCE.md` were on 0.45.0; SwarmUI's ComfyUI backend works too) with an ACE-Step 1.5 model;
+- **Music**: a ComfyUI recent enough to have the ACE-Step 1.5 nodes (tested with 0.50.0, nodes and graph; the music runs in `docs/EVIDENCE.md` were on 0.45.0; SwarmUI's ComfyUI backend works too) with an ACE-Step 1.5 model;
   comfy-forge installs them with `TOOLS\Install-MusicModels.ps1` (the all-in-one turbo checkpoint
   is enough). **Try a theme** makes 15 s and plays it.
 - **Stable Audio Open** (effects without AssetForge): its checkpoint in `models/checkpoints` and

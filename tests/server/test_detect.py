@@ -73,9 +73,9 @@ FAKES = {
         ('GET', '/sdapi/v1/sd-models'): (200, [{'title': 'ponyDiffusion [abc]', 'model_name': 'ponyDiffusion'}]),
         ('GET', '/sdapi/v1/options'): (200, {'sd_model_checkpoint': 'ponyDiffusion [abc]'})},
     'ComfyUI': {
-        ('GET', '/system_stats'): (200, {'system': {'comfyui_version': '0.3.40'}, 'devices': []}),
-        ('GET', '/models/checkpoints'): (200, ['sdxl/base.safetensors']),
-        ('GET', '/models/diffusion_models'): (200, ['flux1-dev.safetensors', 'wan2.1.safetensors'])},
+        ('GET', '/api/system_stats'): (200, {'system': {'comfyui_version': '0.3.40'}, 'devices': []}),
+        ('GET', '/api/models/checkpoints'): (200, ['sdxl/base.safetensors']),
+        ('GET', '/api/models/diffusion_models'): (200, ['flux1-dev.safetensors', 'wan2.1.safetensors'])},
     'Kokoro-FastAPI': {('GET', '/v1/audio/voices'): (200, {'voices': ['af_bella', 'am_adam']})},
     'AllTalk TTS': {('GET', '/api/voices'): (200, {'status': 'success', 'voices': ['female_01.wav']})},
     'XTTS API server': {('GET', '/speakers_list'): (200, ['calm_female', 'old_man'])},

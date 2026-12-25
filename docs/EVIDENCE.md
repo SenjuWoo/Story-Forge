@@ -200,6 +200,20 @@ the end of the caps on takes and steps (the launcher keeps its own of 1 to 4 tak
 | The installed AssetForge through `find_assetforge`, `assetforge_status` and `ensure_sound_project` | Found and ready, version `0.32.1`, `audio-sfx` available; `init --json .` made the work project. |
 | The `run --json audio-sfx` argument list `run_sfx` builds, with `--dry-run` | Exit 0, stderr empty, recipe `audio-sfx` with `seconds` 3, `takes` 1, `seed` 7, ogg mono. An unknown parameter gives exit 2 and `error.message`, which the launcher reports. |
 
+### Update check: ComfyUI 0.50.0 and AssetForge 0.34.2 (2026-12-25)
+
+No picture, sound or music was generated: the server ran on CPU without custom nodes, with empty
+model files. ComfyUI 0.50.0 logs a deprecation warning for every API route called without `/api`
+("will be removed"), so the app and the launcher now call `/api/...`.
+
+| What | Result |
+|---|---|
+| ComfyUI 0.50.0 (`comfyui_version` from `/api/system_stats`) with the app's own code from Node: `detectAce`, `buildAceGraph`, `comfyModels`, `comfySamplers`, `comfyLoras`, `upload`, and `runGraph` for the music graph and the built-in picture graph | All-in-one turbo checkpoint found, `SaveAudioAdvanced`, 34 keys, 4 time signatures, 51 languages; both graphs pass the server's validation and stop where they must, at the empty model file, with ComfyUI's own message. No call without `/api`, no deprecation line in the server's log; one unprefixed call made by hand does log it. |
+| ComfyUI 0.49.3, the build SwarmUI installs, through `probe_comfy_audio` and the ComfyUI detector | Found with its version and models through the same `/api` routes. |
+| ComfyUI 0.50.0 through the same two launcher functions | Found with its version and models. |
+| The installed AssetForge 0.34.2 through `find_assetforge`, `assetforge_status`, `sound_report` and `ensure_sound_project` | Found and ready in 0.3 s; `init --json .` made the work project. |
+| The `run --json audio-sfx` argument list `run_sfx` builds, with `--dry-run` | Exit 0, stderr empty, `seconds` 3, `takes` 1, `seed` 7, ogg mono. An unknown parameter gives exit 2 and `error.message`. |
+
 ### Connections refused in a burst (2026-12-22)
 
 150 connections at once, ten times, against the real server on Windows: with Python's default accept

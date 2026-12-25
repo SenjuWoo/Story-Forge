@@ -45,7 +45,7 @@ With `--json` a command prints one JSON object on stdout and nothing on stderr u
   text-generation-webui 5000, llama.cpp server 8080, TabbyAPI 5000, vLLM 8000), pictures (SwarmUI
   7801, Stable Diffusion WebUI 7860, ComfyUI 8188 and the ComfyUI backend SwarmUI runs on 7821)
   and voice (Kokoro-FastAPI 8880, AllTalk 7851, XTTS API server 8020). 2 s parallel probes; a port
-  only counts when its identifying path answers the expected JSON (ComfyUI `GET /system_stats`).
+  only counts when its identifying path answers the expected JSON (ComfyUI `GET /api/system_stats`).
   The human output shows each server's kind. `--online` also checks openrouter.ai and aihorde.net.
   `--json` prints `ok, health, version, python, app, library, port, local, online, toolchain,
   payload, problems, warnings`; `health` is `{ok, groups: {<group>: {ok, problems, warnings}}}`
@@ -147,7 +147,7 @@ read too) in parallel and answers within about 6 s whatever happens: a closed po
   `/api/v0/models`, Ollama `/api/version` (then `/api/tags` and `/api/ps`), KoboldCpp `/api/extra/version`, text-generation-webui
   `/v1/internal/model/info`, llama.cpp `/props`, TabbyAPI `/v1/model`, vLLM `/version` plus
   `owned_by: "vllm"`, SwarmUI `GetNewSession` + `ListModels`, Stable Diffusion WebUI
-  `/sdapi/v1/sd-models`, ComfyUI `/system_stats` + `/models/checkpoints`, Kokoro
+  `/sdapi/v1/sd-models`, ComfyUI `/api/system_stats` + `/api/models/checkpoints`, Kokoro
   `/v1/audio/voices`, AllTalk `/api/voices`, XTTS `/speakers_list`). Something else on the port
   gives `note: "something else answers on this port"`; a closed port `"not running"`; a late one
   `"did not answer in time"`.

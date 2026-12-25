@@ -5,7 +5,7 @@
 import { sleep } from './util.js';
 import {
   ImageError, send, sendQuiet, ensureOk, readJson, getJson, postJson, fetchImageData, b64ToDataUrl,
-  wasAborted, aborted, whilePolling, cachedList, baseOf, familyText, nameTokens
+  wasAborted, aborted, whilePolling, cachedList, baseOf, comfyApi, familyText, nameTokens
 } from './images-net.js';
 import { FACE_PASS, VIDEO_FAMILIES, VIDEO_DEFAULTS } from '../data/visuals.js';
 import { loraName } from './images-look.js';
@@ -355,7 +355,7 @@ export async function probeServer(env, providerId) {
       return Array.isArray(await getJson(env, `${base}/sdapi/v1/sd-models`, 'Automatic1111'));
     }
     if (providerId === 'comfyui') {
-      const r = await getJson(env, `${base}/system_stats`, 'ComfyUI');
+      const r = await getJson(env, `${comfyApi(base)}/system_stats`, 'ComfyUI');
       return !!(r && r.system);
     }
   } catch {

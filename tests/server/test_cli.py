@@ -255,14 +255,14 @@ class DoctorGroupTests(unittest.TestCase):
         rows = {row[0]: sf.local_target(row) for row in sf.LOCAL_SERVERS}
         self.assertEqual(rows['ComfyUI'][1], 8188)
         self.assertEqual(rows['ComfyUI (SwarmUI backend)'][1], 7821)
-        self.assertEqual(rows['ComfyUI'][3], ('/system_stats', 'system'))
+        self.assertEqual(rows['ComfyUI'][3], ('/api/system_stats', 'system'))
         comfy = FakeHttp(200, {'system': {'os': 'nt'}, 'devices': []})
         impostor = FakeHttp(200, {'status': 'ok'})
         try:
-            self.assertTrue(sf.probe_local(('ComfyUI', comfy.port, '/', ('/system_stats', 'system'))))
-            self.assertFalse(sf.probe_local(('ComfyUI', impostor.port, '/', ('/system_stats', 'system'))))
+            self.assertTrue(sf.probe_local(('ComfyUI', comfy.port, '/', ('/api/system_stats', 'system'))))
+            self.assertFalse(sf.probe_local(('ComfyUI', impostor.port, '/', ('/api/system_stats', 'system'))))
             self.assertTrue(sf.probe_local(('Any', impostor.port, '/')))  # no identify step: any answer is up
-            self.assertFalse(sf.probe_local(('ComfyUI', free_port(), '/', ('/system_stats', 'system'))))
+            self.assertFalse(sf.probe_local(('ComfyUI', free_port(), '/', ('/api/system_stats', 'system'))))
         finally:
             comfy.close()
             impostor.close()

@@ -1,6 +1,6 @@
 # STATE - Story Forge
 
-- **Version**: 0.7.0, released 2026-12-22 (owner `app/js/version.js`; `VERSION`, `package.json` and the top released `CHANGELOG.md` heading mirror
+- **Version**: 0.7.1, 2026-12-25 (owner `app/js/version.js`; `VERSION`, `package.json` and the top released `CHANGELOG.md` heading mirror
   it; move all with `python tools/bump.py <version>`)
 - **Goal**: free, local-first, unrestricted story engine: prose, roleplay, visual novels, manga and
   a living-world simulation, from an idea or a picture. OLED-first. Contract: `docs/SPEC.md`.
@@ -19,7 +19,7 @@
 
 ## NEXT ACTION
 - PLAN.md: T66 (Hermes look check, needs the GPU free), T67 (the pre-0.5.0 library backup, owner's
-  call). AssetForge 0.32.1 was checked without making a sound (`docs/EVIDENCE.md`).
+  call). AssetForge 0.34.2 and ComfyUI 0.50.0 were checked without making a sound or a picture (`docs/EVIDENCE.md`).
 - Not run for real: the list in `docs/EVIDENCE.md` ("Not run for real").
 
 ## Open items

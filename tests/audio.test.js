@@ -68,16 +68,16 @@ function fakeComfy({ nodes = ACE_NODES, ckpts = ['ace_step_1.5_turbo_aio.safeten
   };
   return async (url, opts = {}) => {
     calls.push(`${opts.method || 'GET'} ${url}`);
-    const m = /\/object_info\/(.+)$/.exec(url);
+    const m = /\/api\/object_info\/(.+)$/.exec(url);   // without /api: deprecated since ComfyUI 0.50.0
     if (m) {
       const cls = decodeURIComponent(m[1]);
       const known = nodes.includes(cls) || save.includes(cls) || cls in info;
       if (!known || (ACE_NODES.includes(cls) && !nodes.includes(cls))) return json({});
       return json({ [cls]: info[cls] || { input: { required: {} } } });
     }
-    if (url.endsWith('/prompt')) return json({ prompt_id: 'p1', number: 1, node_errors: {} });
-    if (url.includes('/history/p1')) return json({ p1: { status: { completed: true, status_str: 'success' }, outputs: { 17: { audio: [{ filename: 'storyforge_00001_.mp3', subfolder: 'audio', type: 'output' }] } } } });
-    if (url.includes('/view?')) return new Response(new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0]), { status: 200, headers: { 'Content-Type': 'audio/mpeg' } });
+    if (url.endsWith('/api/prompt')) return json({ prompt_id: 'p1', number: 1, node_errors: {} });
+    if (url.includes('/api/history/p1')) return json({ p1: { status: { completed: true, status_str: 'success' }, outputs: { 17: { audio: [{ filename: 'storyforge_00001_.mp3', subfolder: 'audio', type: 'output' }] } } } });
+    if (url.includes('/api/view?')) return new Response(new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0]), { status: 200, headers: { 'Content-Type': 'audio/mpeg' } });
     return json({}, 404);
   };
 }

@@ -1,12 +1,12 @@
 // Direct ComfyUI: built-in checkpoint graphs (data/visuals.js COMFY_WORKFLOWS) or a user workflow in
-// API format with %placeholders%. Queues through /prompt, follows /history/<id>, fetches through
-// /view, uploads the starting picture through /upload/image and cancels only its own job. DOM-free.
+// API format with %placeholders%. Under /api it queues through /prompt, follows /history/<id>, fetches
+// through /view, uploads the starting picture through /upload/image and cancels only its own job. DOM-free.
 
 import { sleep } from './util.js';
 import { COMFY_WORKFLOWS, COMFY_DEFAULTS } from '../data/visuals.js';
 import {
   ImageError, send, ensureOk, readJson, readText, getJson, fetchImageData, dataUrlToBytes, dataUrlMime, sniffMime,
-  wasAborted, aborted, cachedList, baseOf, familyText
+  wasAborted, aborted, cachedList, baseOf, comfyApi, familyText
 } from './images-net.js';
 import { pickModel } from './images-local.js';
 
@@ -174,7 +174,7 @@ function comboList(spec) {
 
 async function nodeInputs(env, base, nodeClass) {
   try {
-    const j = await getJson(env, `${base}/object_info/${nodeClass}`, 'ComfyUI');
+    const j = await getJson(env, `${comfyApi(base)}/object_info/${nodeClass}`, 'ComfyUI');
     const n = j && j[nodeClass];
     return n && n.input ? { ...(n.input.required || {}), ...(n.input.optional || {}) } : null;
   } catch (err) {
@@ -232,7 +232,7 @@ export async function upload(env, base, dataUrl) {
   form.append('image', new Blob([bytes], { type: mime }), name);
   form.append('type', 'input');
   form.append('overwrite', 'true');
-  const j = await readJson(await ensureOk(await send(env, `${base}/upload/image`, { method: 'POST', body: form }), 'ComfyUI upload'), 'ComfyUI upload');
+  const j = await readJson(await ensureOk(await send(env, `${comfyApi(base)}/upload/image`, { method: 'POST', body: form }), 'ComfyUI upload'), 'ComfyUI upload');
   if (!j || !j.name) throw new ImageError('failed', 'ComfyUI did not accept the starting picture');
   return j.subfolder ? `${j.subfolder}/${j.name}` : j.name;
 }
@@ -240,9 +240,9 @@ export async function upload(env, base, dataUrl) {
 /** Remove our job from the queue, or interrupt it when it is the one running. Never throws. */
 async function cancelJob(env, base, id) {
   try {
-    const q = await getJson(env, `${base}/queue`, 'ComfyUI', { signal: null });
+    const q = await getJson(env, `${comfyApi(base)}/queue`, 'ComfyUI', { signal: null });
     const has = (list) => (Array.isArray(list) ? list : []).some((x) => Array.isArray(x) && x[1] === id);
-    const post = (path, body) => send(env, `${base}${path}`, { method: 'POST', signal: null, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+    const post = (path, body) => send(env, `${comfyApi(base)}${path}`, { method: 'POST', signal: null, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
     if (has(q.queue_pending)) await post('/queue', { delete: [id] });
     if (has(q.queue_running)) {
       await post('/interrupt', { prompt_id: id });
@@ -250,7 +250,7 @@ async function cancelJob(env, base, id) {
       // caller sees a settled server.
       for (let i = 0; i < 20; i++) {
         await sleep(250);
-        const q2 = await getJson(env, `${base}/queue`, 'ComfyUI', { signal: null });
+        const q2 = await getJson(env, `${comfyApi(base)}/queue`, 'ComfyUI', { signal: null });
         if (!has(q2.queue_running) && !has(q2.queue_pending)) break;
       }
     }
@@ -352,7 +352,7 @@ async function knownLoras(env, loras) {
  * lists to look in: images, and gifs / videos for video nodes). Cancels only its own job.
  */
 export async function runGraph(env, base, graph, seed, keys = ['images']) {
-  const res = await send(env, `${base}/prompt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: graph, client_id: `storyforge-${seed}` }) });
+  const res = await send(env, `${comfyApi(base)}/prompt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: graph, client_id: `storyforge-${seed}` }) });
   if (res.status === 400) {
     const text = await readText(res);
     let body = null;
@@ -376,7 +376,7 @@ export async function runGraph(env, base, graph, seed, keys = ['images']) {
         await cancelJob(env, base, id);
         throw new ImageError('failed', 'ComfyUI took too long; the job was cancelled');
       }
-      const h = await getJson(env, `${base}/history/${encodeURIComponent(id)}`, 'ComfyUI');
+      const h = await getJson(env, `${comfyApi(base)}/history/${encodeURIComponent(id)}`, 'ComfyUI');
       const entry = h && h[id];
       if (entry) {
         const st = entry.status || {};
@@ -385,7 +385,7 @@ export async function runGraph(env, base, graph, seed, keys = ['images']) {
         if (!img && st.completed) throw new ImageError('failed', 'ComfyUI finished without a picture. Does the workflow end in a SaveImage or PreviewImage node?');
         if (img) break;
       } else if (typeof env.onProgress === 'function') {
-        const q = await getJson(env, `${base}/queue`, 'ComfyUI');
+        const q = await getJson(env, `${comfyApi(base)}/queue`, 'ComfyUI');
         const running = (q.queue_running || []).some((x) => Array.isArray(x) && x[1] === id);
         const pending = (q.queue_pending || []).filter(Array.isArray).sort((a, b) => a[0] - b[0]).findIndex((x) => x[1] === id);
         env.onProgress({ processing: running ? 1 : 0, queue: running ? 0 : pending + 1, wait: 0, done: false });
@@ -400,7 +400,7 @@ export async function runGraph(env, base, graph, seed, keys = ['images']) {
     throw err;
   }
   const q = new URLSearchParams({ filename: img.filename, subfolder: img.subfolder || '', type: img.type || 'output' });
-  return { file: img, dataUrl: await fetchImageData(env, `${base}/view?${q.toString()}`, 'ComfyUI') };
+  return { file: img, dataUrl: await fetchImageData(env, `${comfyApi(base)}/view?${q.toString()}`, 'ComfyUI') };
 }
 
 /**

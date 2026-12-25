@@ -263,15 +263,15 @@ test('comfyui: LoraLoader chain rewires model and clip; unknown LoRAs are droppe
   let graph = null;
   const f = fakeFetch((url, init, body) => {
     const u = new URL(url);
-    if (u.pathname === '/object_info/CheckpointLoaderSimple') return json({ CheckpointLoaderSimple: { input: { required: { ckpt_name: [['sdxl.safetensors']] } } } });
-    if (u.pathname === '/object_info/LoraLoader') return json({ LoraLoader: { input: { required: { lora_name: [['chars\\Isla.safetensors']] } } } });
-    if (u.pathname.startsWith('/object_info/')) return json({}, 404);
-    if (u.pathname === '/prompt') {
+    if (u.pathname === '/api/object_info/CheckpointLoaderSimple') return json({ CheckpointLoaderSimple: { input: { required: { ckpt_name: [['sdxl.safetensors']] } } } });
+    if (u.pathname === '/api/object_info/LoraLoader') return json({ LoraLoader: { input: { required: { lora_name: [['chars\\Isla.safetensors']] } } } });
+    if (u.pathname.startsWith('/api/object_info/')) return json({}, 404);
+    if (u.pathname === '/api/prompt') {
       graph = body.prompt;
       return json({ prompt_id: 'P1', node_errors: {} });
     }
-    if (u.pathname === '/history/P1') return json({ P1: { status: { status_str: 'success', completed: true }, outputs: { 7: { images: [{ filename: 'x.png', type: 'output' }] } } } });
-    if (u.pathname === '/view') return bytes(PNG, 'image/png');
+    if (u.pathname === '/api/history/P1') return json({ P1: { status: { status_str: 'success', completed: true }, outputs: { 7: { images: [{ filename: 'x.png', type: 'output' }] } } } });
+    if (u.pathname === '/api/view') return bytes(PNG, 'image/png');
     return new Error(`unexpected ${url}`);
   });
   const e = ISLA();
@@ -288,7 +288,7 @@ test('LoRA lists: SwarmUI ListModels LoRA, A1111 /sdapi/v1/loras, ComfyUI LoraLo
   assert.deepEqual(await listImageLoras(ctxFor(s, 'swarmui'), 'swarmui'), [{ id: 'Anima/Styles/x', name: 'X style', hint: 'anima' }]);
   const a = fakeFetch((url) => (url.endsWith('/sdapi/v1/loras') ? json([{ name: 'isla', alias: 'Isla' }]) : new Error(url)));
   assert.deepEqual(await listImageLoras(ctxFor(a, 'a1111'), 'a1111'), [{ id: 'isla', name: 'Isla', hint: '' }]);
-  const c = fakeFetch((url) => (url.endsWith('/object_info/LoraLoader') ? json({ LoraLoader: { input: { required: { lora_name: [['d\\isla.safetensors']] } } } }) : new Error(url)));
+  const c = fakeFetch((url) => (url.endsWith('/api/object_info/LoraLoader') ? json({ LoraLoader: { input: { required: { lora_name: [['d\\isla.safetensors']] } } } }) : new Error(url)));
   assert.deepEqual(await listImageLoras(ctxFor(c, 'comfyui'), 'comfyui'), [{ id: 'd\\isla.safetensors', name: 'isla', hint: '' }]);
   assert.deepEqual(await listImageLoras(ctxFor(null, 'pollinations'), 'pollinations'), []);
 });

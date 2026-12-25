@@ -23,14 +23,14 @@ function fakeComfy(calls) {
   return async (input, init = {}) => {
     const url = String(input && input.url ? input.url : input);
     calls.push({ url, method: init.method || 'GET' });
-    const node = (url.match(/\/object_info\/(\w+)/) || [])[1];
+    const node = (url.match(/\/api\/object_info\/(\w+)/) || [])[1];
     if (node) return info[node] ? json(info[node]) : json({}, 404);
-    if (/\/prompt$/.test(url)) return json({ prompt_id: 'ST1', number: 1, node_errors: {} });
-    if (/\/history\/ST1$/.test(url)) {
+    if (/\/api\/prompt$/.test(url)) return json({ prompt_id: 'ST1', number: 1, node_errors: {} });
+    if (/\/api\/history\/ST1$/.test(url)) {
       return json({ ST1: { status: { status_str: 'success', completed: true, messages: [] }, outputs: { 7: { images: [{ filename: 'selftest.png', subfolder: '', type: 'output' }] } } } });
     }
-    if (/\/queue$/.test(url)) return json({ queue_running: [], queue_pending: [] });
-    if (/\/view\?/.test(url)) {
+    if (/\/api\/queue$/.test(url)) return json({ queue_running: [], queue_pending: [] });
+    if (/\/api\/view\?/.test(url)) {
       const bytes = Uint8Array.from(atob(PNG_1PX), (c) => c.charCodeAt(0));
       return new Response(new Blob([bytes], { type: 'image/png' }), { status: 200, headers: { 'Content-Type': 'image/png' } });
     }

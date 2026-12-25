@@ -18,7 +18,7 @@ import {
   MUSIC_FORMAT, MUSIC_LOOP_TAGS, MUSIC_MOODS, STABLE_AUDIO, SFX_FORMAT
 } from '../data/sound.js';
 import { runGraph, COMFY_DEFAULT_URL } from './images-comfy.js';
-import { ImageError, send, getJson, readText, imageState, cachedList, baseOf, wasAborted, aborted, blobToDataUrl } from './images-net.js';
+import { ImageError, send, getJson, readText, imageState, cachedList, baseOf, comfyApi, wasAborted, aborted, blobToDataUrl } from './images-net.js';
 import { gpuQueue } from './gpu-queue.js';
 import { soundSettings } from './sound-settings.js';
 import { uid, nowIso, isAbortError } from './util.js';
@@ -275,7 +275,7 @@ function comboOf(spec) {
 
 async function nodeInfo(env, base, cls) {
   try {
-    const j = await getJson(env, `${base}/object_info/${encodeURIComponent(cls)}`, 'ComfyUI');
+    const j = await getJson(env, `${comfyApi(base)}/object_info/${encodeURIComponent(cls)}`, 'ComfyUI');
     const n = j && j[cls];
     return n && n.input ? { ...(n.input.required || {}), ...(n.input.optional || {}) } : null;
   } catch (err) {

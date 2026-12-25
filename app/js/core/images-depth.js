@@ -4,7 +4,7 @@
 // estimate. Absent when no such node is installed. DOM-free; docs/LIVING.md "Sharper depth".
 
 import { DEPTH_NODES } from '../data/visuals.js';
-import { getJson, baseOf, wasAborted } from './images-net.js';
+import { getJson, baseOf, comfyApi, wasAborted } from './images-net.js';
 import { upload, runGraph, COMFY_DEFAULT_URL } from './images-comfy.js';
 import { imageEnv } from './images-providers.js';
 import { uid, nowIso } from './util.js';
@@ -84,7 +84,7 @@ export async function depthSupport(ctx, { signal, refresh = false } = {}) {
   const info = {};
   for (const n of DEPTH_NODES) {
     try {
-      const j = await getJson(env, `${base}/object_info/${encodeURIComponent(n.cls)}`, 'ComfyUI');
+      const j = await getJson(env, `${comfyApi(base)}/object_info/${encodeURIComponent(n.cls)}`, 'ComfyUI');
       if (isObj(j) && isObj(j[n.cls])) { info[n.cls] = j[n.cls]; break; }
     } catch (err) {
       if (wasAborted(env, err)) throw err;

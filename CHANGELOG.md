@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.1
+
+### Changed
+- ComfyUI is called under `/api`. ComfyUI 0.50.0 warns that the same addresses without it will be
+  removed; older versions already have both, so nothing changes for them. An address in Settings
+  that already ends in `/api` works too.
+- Checked with ComfyUI 0.50.0 and AssetForge 0.34.2.
+
 ## 0.7.0
 
 ### Changed
