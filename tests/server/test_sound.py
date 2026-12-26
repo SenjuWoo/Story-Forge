@@ -137,6 +137,9 @@ class SoundEndpointTests(SoundCase):
         self.assertEqual(run[0], ['run', '--json', 'audio-sfx', '--input', 'prompts=prompts-job_1.json', '--set', 'seconds=2',
                                   '--set', 'takes=1', '--set', 'seed=0', '--asset', 'sf-job_1'])
         self.assertFalse(any('door' in a for a in run[0]), 'the prompt is never an argument')
+        calls = [json.loads(p.read_text(encoding='utf-8')) for p in self.log.glob('*.json')]
+        self.assertEqual({tuple(c['waits']) for c in calls if c['argv'][0] == 'run'}, {('120', '120')},
+                         'a full or busy card is waited for two minutes, not the tool\'s own limits')
         work = self.root / 'work'
         self.assertFalse((work / 'prompts-job_1.json').exists(), 'prompts file removed')
         self.assertFalse((work / 'assets' / 'sf-job_1').exists(), 'asset folder removed')

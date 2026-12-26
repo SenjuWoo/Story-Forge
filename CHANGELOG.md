@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.2
+
+### Fixed
+- A sound effect gives up after two minutes when another program fills the graphics card. AssetForge
+  0.35.0 waits for free memory, five minutes unless told otherwise, and the reply's sound was held up that long.
+
+### Changed
+- Checked with AssetForge 0.35.0.
+
 ## 0.7.1
 
 ### Changed

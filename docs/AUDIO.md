@@ -112,7 +112,8 @@ Python), else `assetforge` on PATH. Missing is fine: the routes say so and the a
   folder (`storyforge-sound`). The prompt is written to the prompts file, never into an argument,
   and an argument cmd.exe would interpret is refused before a `.cmd` shim runs.
 - `seconds` 1-30 (default 3), `takes` 1-4 (default 1), `job` matches `^[A-Za-z0-9_-]{1,64}$`; the
-  prompt is one line of at most 400 characters. AssetForge's GPU-lock wait is capped at 120 s.
+  prompt is one line of at most 400 characters. AssetForge waits at most 120 s for its turn
+  on the card and, since AssetForge 0.35.0, at most 120 s for memory that another program holds.
 - One job at a time; a job is recorded by the PID of the process the launcher started, and cancel,
   a timeout (600 s) or closing the launcher stops that process and its children by that PID
   (`taskkill /PID <pid> /T /F` on Windows, the process group elsewhere). Nothing is ever stopped by
@@ -124,7 +125,7 @@ Python), else `assetforge` on PATH. Missing is fine: the routes say so and the a
   message, paths removed), 504 `sfx_timeout`.
 - The log has one line per job (`SOUND sfx job <id> pid <pid> (<s> s, <n> take(s))`), never the
   prompt. These routes get the same Origin and fetch-site checks as `/api/detect`.
-- `doctor` shows AssetForge as information (`sound sfx AssetForge ready 0.34.2 ...` or
+- `doctor` shows AssetForge as information (`sound sfx AssetForge ready 0.35.0 ...` or
   `not found (optional: sound effects stay off)`), never as a problem. `capabilities` lists the
   routes, AssetForge and the ComfyUI servers that answer.
 

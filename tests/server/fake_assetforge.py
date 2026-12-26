@@ -21,7 +21,9 @@ log = os.environ.get('FAKE_AF_LOG')
 if log:
     # One file per call: the launcher runs two probes at once, and appends would interleave.
     Path(log).mkdir(parents=True, exist_ok=True)
-    (Path(log) / f'{time.time_ns()}-{os.getpid()}.json').write_text(json.dumps({'argv': args, 'cwd': os.getcwd()}), encoding='utf-8')
+    (Path(log) / f'{time.time_ns()}-{os.getpid()}.json').write_text(json.dumps({
+        'argv': args, 'cwd': os.getcwd(),
+        'waits': [os.environ.get(k) for k in ('ASSETFORGE_AUDIO_GPU_WAIT', 'ASSETFORGE_GPU_MEMORY_WAIT')]}), encoding='utf-8')
 
 if args[:1] == ['--version']:
     print('assetforge 0.26.0')

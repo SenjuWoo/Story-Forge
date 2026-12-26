@@ -1812,7 +1812,8 @@ SOUND_PROBE_TIMEOUT = 30.0     # seconds `assetforge --version` / `providers --j
 # a busy machine, which made a plain doctor run take as long.
 SOUND_REPORT_TIMEOUT = 10.0
 SOUND_STATUS_TTL = 60.0        # seconds the probe result is reused
-SOUND_GPU_WAIT = '120'         # ASSETFORGE_AUDIO_GPU_WAIT for our jobs: fail soon instead of waiting hours
+SOUND_GPU_WAIT = '120'         # seconds our jobs wait for the card, once for another AssetForge job (its default: hours)
+                               # and once for memory another program holds (since 0.35.0; its default: 300)
 SOUND_MAX_SECONDS = 30         # MOSS-SoundEffect v2 makes at most 30 s
 SOUND_MAX_TAKES = 4
 SOUND_PROMPT_MAX = 400
@@ -1985,6 +1986,7 @@ def _is_batch(cmd: list[str]) -> bool:
 def _sound_env() -> dict[str, str]:
     env = dict(os.environ)
     env['ASSETFORGE_AUDIO_GPU_WAIT'] = SOUND_GPU_WAIT
+    env['ASSETFORGE_GPU_MEMORY_WAIT'] = SOUND_GPU_WAIT
     env['PYTHONIOENCODING'] = 'utf-8'
     return env
 

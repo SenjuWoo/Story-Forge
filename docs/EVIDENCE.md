@@ -214,6 +214,19 @@ model files. ComfyUI 0.50.0 logs a deprecation warning for every API route calle
 | The installed AssetForge 0.34.2 through `find_assetforge`, `assetforge_status`, `sound_report` and `ensure_sound_project` | Found and ready in 0.3 s; `init --json .` made the work project. |
 | The `run --json audio-sfx` argument list `run_sfx` builds, with `--dry-run` | Exit 0, stderr empty, `seconds` 3, `takes` 1, `seed` 7, ogg mono. An unknown parameter gives exit 2 and `error.message`. |
 
+### Update check: AssetForge 0.35.0 (2026-12-25)
+
+Its `audio-sfx` now waits for free memory on the card before it loads the model, 300 s unless
+`ASSETFORGE_GPU_MEMORY_WAIT` says otherwise. The launcher sets that to 120 s, like the wait for another AssetForge job.
+
+| What | Result |
+|---|---|
+| The installed AssetForge 0.35.0 through `find_assetforge`, `assetforge_status` and `ensure_sound_project` | Found and ready; the work project was made. |
+| One real effect through `run_sfx` ("a heavy wooden door slams shut", 3 s, 1 take, model loaded from disk) | `audio/ogg`, mono, 1.5 s after trimming, peak -0.9 dB, in 70 s; prompts file and asset folder removed. Nobody listened to it. |
+| The `run --json audio-sfx` argument list with `--dry-run`, and with an unknown parameter | Exit 0, stderr empty; exit 2 and `error.message`. |
+
+Not run: a card that is really full.
+
 ### Connections refused in a burst (2026-12-22)
 
 150 connections at once, ten times, against the real server on Windows: with Python's default accept
