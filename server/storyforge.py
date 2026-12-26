@@ -1985,8 +1985,9 @@ def _is_batch(cmd: list[str]) -> bool:
 
 def _sound_env() -> dict[str, str]:
     env = dict(os.environ)
-    env['ASSETFORGE_AUDIO_GPU_WAIT'] = SOUND_GPU_WAIT
-    env['ASSETFORGE_GPU_MEMORY_WAIT'] = SOUND_GPU_WAIT
+    # A value the user set wins: AssetForge's own messages name these variables as the way to wait longer.
+    env.setdefault('ASSETFORGE_AUDIO_GPU_WAIT', SOUND_GPU_WAIT)
+    env.setdefault('ASSETFORGE_GPU_MEMORY_WAIT', SOUND_GPU_WAIT)
     env['PYTHONIOENCODING'] = 'utf-8'
     return env
 
@@ -2106,7 +2107,7 @@ def _clean_message(text: str, work: Path) -> str:
     msg = str(text or '').replace(str(work), '<work>').replace(str(work).replace('\\', '/'), '<work>')
     msg = re.sub(r'[A-Za-z]:[\\/][^\s"\']+', '<path>', msg)
     msg = re.sub(r'(?<![\w<])/(?:home|Users|tmp|var)/[^\s"\']+', '<path>', msg)
-    return msg.strip()[:300]
+    return msg.strip()[:500]       # room for the advice at its end
 
 
 def sound_prompt(text: Any) -> str:

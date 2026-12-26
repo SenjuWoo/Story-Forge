@@ -18,6 +18,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / 'server' / 'storyforge.py'
@@ -70,11 +71,12 @@ class SoundCase(unittest.TestCase):
         (app / 'index.html').write_text('<!doctype html><title>t</title>', encoding='utf-8')
         self.log = root / 'argv'
         self.child = root / 'child.pid'
-        self._env = {k: os.environ.get(k) for k in ('FAKE_AF_LOG', 'FAKE_AF_MODE', 'FAKE_AF_READY', 'FAKE_AF_CHILD')}
+        self._env = {k: os.environ.get(k) for k in ('FAKE_AF_LOG', 'FAKE_AF_MODE', 'FAKE_AF_READY', 'FAKE_AF_CHILD',
+                                                       'ASSETFORGE_AUDIO_GPU_WAIT', 'ASSETFORGE_GPU_MEMORY_WAIT')}
         os.environ['FAKE_AF_LOG'] = str(self.log)
         os.environ['FAKE_AF_CHILD'] = str(self.child)
-        os.environ.pop('FAKE_AF_MODE', None)
-        os.environ.pop('FAKE_AF_READY', None)
+        for k in set(self._env) - {'FAKE_AF_LOG', 'FAKE_AF_CHILD'}:
+            os.environ.pop(k, None)
         self.server = sf.StoryForgeServer(port=0, app_dir=app, library_dir=root / 'library', log_dir=root / 'logs')
         self.server.sound_tool = [sys.executable, str(FAKE)]
         self.server.sound_work = root / 'work'
@@ -146,6 +148,19 @@ class SoundEndpointTests(SoundCase):
         log = (self.root / 'logs' / 'storyforge.log').read_text(encoding='utf-8')
         self.assertRegex(log, r'SOUND sfx job job_1 pid \d+ \(2 s, 1 take\(s\)\)')
         self.assertNotIn('door', log)
+
+    def test_the_waits_a_user_set_are_kept(self):
+        names = ('ASSETFORGE_AUDIO_GPU_WAIT', 'ASSETFORGE_GPU_MEMORY_WAIT')
+        with mock.patch.dict(os.environ):
+            for k in names:
+                os.environ.pop(k, None)
+            self.assertEqual([sf._sound_env()[k] for k in names], ['120', '120'])
+            os.environ[names[1]] = '30'
+            self.assertEqual([sf._sound_env()[k] for k in names], ['120', '30'])
+
+    def test_a_long_reason_keeps_its_advice(self):
+        text = 'x' * 340 + ' close one, or let the job wait longer (ASSETFORGE_GPU_MEMORY_WAIT, in seconds)'
+        self.assertEqual(sf._clean_message(text, self.root), text)
 
     def test_values_are_clamped_and_exit_5_still_returns_the_file(self):
         os.environ['FAKE_AF_MODE'] = 'exit5'

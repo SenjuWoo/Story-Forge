@@ -113,7 +113,8 @@ Python), else `assetforge` on PATH. Missing is fine: the routes say so and the a
   and an argument cmd.exe would interpret is refused before a `.cmd` shim runs.
 - `seconds` 1-30 (default 3), `takes` 1-4 (default 1), `job` matches `^[A-Za-z0-9_-]{1,64}$`; the
   prompt is one line of at most 400 characters. AssetForge waits at most 120 s for its turn
-  on the card and, since AssetForge 0.35.0, at most 120 s for memory that another program holds.
+  on the card and, since AssetForge 0.35.0, at most 120 s for memory that another program holds
+  (`ASSETFORGE_AUDIO_GPU_WAIT` and `ASSETFORGE_GPU_MEMORY_WAIT`, in seconds, change that).
 - One job at a time; a job is recorded by the PID of the process the launcher started, and cancel,
   a timeout (600 s) or closing the launcher stops that process and its children by that PID
   (`taskkill /PID <pid> /T /F` on Windows, the process group elsewhere). Nothing is ever stopped by

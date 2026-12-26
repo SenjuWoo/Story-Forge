@@ -217,7 +217,8 @@ model files. ComfyUI 0.50.0 logs a deprecation warning for every API route calle
 ### Update check: AssetForge 0.35.0 (2026-12-25)
 
 Its `audio-sfx` now waits for free memory on the card before it loads the model, 300 s unless
-`ASSETFORGE_GPU_MEMORY_WAIT` says otherwise. The launcher sets that to 120 s, like the wait for another AssetForge job.
+`ASSETFORGE_GPU_MEMORY_WAIT` says otherwise. The launcher sets that to 120 s, like the wait for another AssetForge job,
+unless the user set them.
 
 | What | Result |
 |---|---|
