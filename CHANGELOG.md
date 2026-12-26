@@ -6,7 +6,8 @@
 - A sound effect gives up after two minutes when another program fills the graphics card. AssetForge
   0.35.0 waits for free memory, five minutes unless told otherwise, and the reply's sound was held up that long.
 - `ASSETFORGE_AUDIO_GPU_WAIT` and `ASSETFORGE_GPU_MEMORY_WAIT` set by you are respected; the launcher replaced the first.
-- The reason AssetForge gives is shown up to 500 characters; it was cut in the middle of the advice.
+- The reason AssetForge gives keeps its end, where it says what to do. It was cut at 300 characters; a
+  long one now loses its middle.
 
 ### Changed
 - Checked with AssetForge 0.35.0.

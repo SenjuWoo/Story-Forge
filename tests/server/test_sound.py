@@ -157,10 +157,15 @@ class SoundEndpointTests(SoundCase):
             self.assertEqual([sf._sound_env()[k] for k in names], ['120', '120'])
             os.environ[names[1]] = '30'
             self.assertEqual([sf._sound_env()[k] for k in names], ['120', '30'])
+            os.environ[names[1]] = ' '
+            self.assertEqual([sf._sound_env()[k] for k in names], ['120', '120'], 'blank is not set')
 
     def test_a_long_reason_keeps_its_advice(self):
         text = 'x' * 340 + ' close one, or let the job wait longer (ASSETFORGE_GPU_MEMORY_WAIT, in seconds)'
         self.assertEqual(sf._clean_message(text, self.root), text)
+        longer = sf._clean_message('The card is full: ' + 'program.exe, ' * 60 + text[340:], self.root)
+        self.assertLessEqual(len(longer), 500)
+        self.assertTrue(longer.startswith('The card is full: ') and longer.endswith(text[340:]), longer)
 
     def test_values_are_clamped_and_exit_5_still_returns_the_file(self):
         os.environ['FAKE_AF_MODE'] = 'exit5'
