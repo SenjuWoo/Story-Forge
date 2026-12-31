@@ -228,6 +228,11 @@ unless the user set them.
 
 Not run: a card that is really full.
 
+### Update check: AssetForge 0.36.1 (2026-12-31)
+
+Found and ready through `find_assetforge` and `assetforge_status`; `init --json .` and the `audio-sfx` argument
+list with `--dry-run` exit 0 with stderr empty, and an unknown parameter exits 2 with `error.message`. No sound was made.
+
 ### Connections refused in a burst (2026-12-22)
 
 150 connections at once, ten times, against the real server on Windows: with Python's default accept
